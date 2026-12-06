@@ -162,14 +162,17 @@
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
         "CRON_PROFILE": "reduced",
         "R2_ACCOUNT_ID": "",
-        "R2_FILES_BUCKET": "memewhirl-files-production"
+        "R2_FILES_BUCKET": "memewhirl-files-production",
+        // 注册验证与验证码邮件经 Resend 发出（发信域 mail.memewhirl.com），RESEND_API_KEY 随首发密钥上传
+        "EMAIL_TRANSPORT": "resend",
+        "EMAIL_FROM": "MemeWhirl <noreply@mail.memewhirl.com>"
       },
 
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-production" }],
-      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000006" }],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "8646a751341d41c0b4bb89948568ccf6" }],
       "hyperdrive": [
-        { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000007" },
-        { "binding": "HYPERDRIVE_CACHED", "id": "00000000000000000000000000000008" }
+        { "binding": "HYPERDRIVE", "id": "563449b9b29e4852a8a71745ae3e287b" },
+        { "binding": "HYPERDRIVE_CACHED", "id": "4d80218e9eba4e968d9b5a6f817968fc" }
       ],
       "workflows": [
         {
