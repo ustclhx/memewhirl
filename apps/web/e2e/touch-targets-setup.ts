@@ -1,14 +1,11 @@
 import { CREDIT_PACKS } from '@memewhirl/billing'
-import { readLocalEnv } from '@memewhirl/db/worktree-env'
 import { newId } from '@memewhirl/shared'
 import catalogSetup from './catalog-setup.ts'
 import { fixtureDb } from './fixtures.ts'
-import { deactivateSmokeCatalog } from './smoke-setup.ts'
 
 // 截图套件需要三个有报价的积分包。给缺少在售价格的档位建立独立夹具，保留原商品与价格的上下架状态。
 export default async function touchTargetsSetup() {
   await catalogSetup()
-  await deactivateSmokeCatalog(readLocalEnv('DATABASE_URL') as string)
   const sql = fixtureDb()
   try {
     const fixtureIds = await sql.begin(async (tx) => {

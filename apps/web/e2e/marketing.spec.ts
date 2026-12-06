@@ -26,14 +26,37 @@ for (const lang of [defaultLocale, ...otherLocales]) {
         `${prefix}/${meme.slug}`,
       )
     }
-    // 横版示例放进竖框时必须保留整张画面，尤其是拥抱图边缘的两个角色。
-    for (const example of await page.locator('main video').all()) {
-      await expect(example).toHaveCSS('object-fit', 'contain')
-    }
+    const examples = page.locator('main video')
+    await expect(examples).toHaveCount(Math.min(memes.length, 2))
     await expect(page.locator('#steps li')).toHaveCount(templateConfig.marketing.steps.length)
     await expect(page.locator(`footer a[href="${prefix}/legal/refund"]`)).toBeVisible()
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 })
+      for (const example of await examples.all()) {
+        await expect
+          .poll(() => example.evaluate((video: HTMLVideoElement) => video.videoWidth))
+          .toBeGreaterThan(0)
+        await expect(example).toHaveCSS('object-fit', 'cover')
+        const size = await example.evaluate((video: HTMLVideoElement) => {
+          const frame = video.parentElement as HTMLElement
+          const style = getComputedStyle(frame)
+          return {
+            width: Number.parseFloat(style.width),
+            height: Number.parseFloat(style.height),
+            sourceHeight: video.videoHeight,
+            sourceWidth: video.videoWidth,
+            videoSize: [video.clientWidth, video.clientHeight],
+            frameSize: [frame.clientWidth, frame.clientHeight],
+          }
+        })
+        const label = `${await example.getAttribute('src')} at ${width}px`
+        expect(size.videoSize, label).toEqual(size.frameSize)
+        // 容器尺寸可能因像素取整产生不足 1px 的误差。
+        expect(
+          Math.abs(size.height - (size.width * size.sourceHeight) / size.sourceWidth),
+          label,
+        ).toBeLessThan(1)
+      }
       const bounds = await choices.locator('ul').boundingBox()
       expect(bounds?.x).toBe(width === 390 ? 16 : 80)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
@@ -85,9 +108,9 @@ for (const lang of [defaultLocale, ...otherLocales]) {
       expect(response?.status(), slug).toBe(200)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     }
-    // 退款政策说明默认不退款与申请途径（tasks.md 3.5）
+    // 退款政策说明付款规则及申请途径（tasks.md 3.5）
     const article = page.locator('article')
-    await expect(article).toContainText(lang === 'zh' ? '默认不退款' : 'not refunded by default')
+    await expect(article).toContainText(lang === 'zh' ? '默认不退款' : 'not automatically refunded')
     await expect(article).toContainText(lang === 'zh' ? '申请退款' : 'Request refund')
     // 模板占位邮箱不公开展示，配置真实地址后才显示。
     if (/@example\./.test(templateConfig.app.supportEmail)) {

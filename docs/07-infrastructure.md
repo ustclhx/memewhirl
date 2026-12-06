@@ -275,7 +275,7 @@ jobs 用 `wrangler deploy --config wrangler.deploy.json --env staging --dry-run 
 
 ### 本地冒烟 e2e
 
-为缩短 PR 出结果的时间，CI 不跑本冒烟（见 [CI 规范](ci.md) §1）；改登录、支付或首页主流程时在本地按下面命令运行并写进 PR。冒烟使用独立 Postgres 17 服务，先初始化角色并应用现有迁移，再由 Playwright 启动本地 `vite dev`。只运行 `playwright.smoke.config.ts` 选中的一个主流程用例：注册进入个人空间、真实退出后密码登录、打开模拟收银页、取消后余额不变、重新购买并确认积分入账。job 预算 6 分钟，Chromium headless shell 按 Playwright 版本缓存；无 PR secrets，认证签名密钥在临时 runner 随机生成。
+为缩短 PR 出结果的时间，CI 不跑本冒烟（见 [CI 规范](ci.md) §1）；改登录、支付或首页主流程时在本地按下面命令运行并写进 PR。冒烟使用独立 Postgres 17 服务，先初始化角色并应用现有迁移，再由 Playwright 启动本地 `vite dev`。`playwright.smoke.config.ts` 的付款用例覆盖注册、退出、密码登录、付款前下架报价、恢复后入账、取消结账及刷新购买链接时不重复创建订单。job 预算 6 分钟，Chromium headless shell 按 Playwright 版本缓存；无 PR secrets，认证签名密钥在临时 runner 随机生成。
 
 在已完成 Orca setup 的 worktree 中，确保本地 PG 已启动、认证 `.dev.vars` 按模板配置，且本 worktree 的 dev 端口空闲，运行：
 
@@ -285,7 +285,7 @@ pnpm --filter @memewhirl/web exec playwright install --only-shell chromium
 pnpm --filter @memewhirl/web test:e2e:smoke
 ```
 
-夹具只接受 localhost 上的 `memewhirl_wt_*` 隔离数据库（CI 使用 `memewhirl_ci_e2e`），仅写入测试套餐，用户和付款通过应用产生。专用开发服务器使用 development 构建标识、`PAYMENT_MODE=test` 和 `BILLING_MOCK=enabled`。服务端依据构建时写入的环境标识判断是否允许模拟收款，允许值为 development、staging、smoke。浏览器通过应用的模拟收银页确认付款，复用真实支付服务与 Webhook 去重和入账流程。浏览器复用现有 Turnstile stub；Worker 的 siteverify 返回本地响应，其余外部 fetch 被阻止。五项支付凭据在 dev 子进程中清空，不复用已有服务，不访问 Stripe、PayPal 或 staging；该用例不代表真实平台联通验收。
+夹具只接受 localhost 上的 `memewhirl_wt_*` 隔离数据库（CI 使用 `memewhirl_ci_e2e`），使用首发 100 积分包的 4.99 美元报价，用例结束时恢复套餐与报价的原上下架状态；用户和付款通过应用产生。专用开发服务器使用 development 构建标识、`PAYMENT_MODE=test` 和 `BILLING_MOCK=enabled`。服务端依据构建时写入的环境标识判断是否允许模拟收款，允许值为 development、staging、smoke。浏览器通过应用的模拟收银页确认付款，复用真实支付服务与 Webhook 去重和入账流程。浏览器复用现有 Turnstile stub；Worker 的 siteverify 返回本地响应，其余外部 fetch 被阻止。五项支付凭据在 dev 子进程中清空，不复用已有服务，不访问 Stripe、PayPal 或 staging；该用例不代表真实平台联通验收。
 
 失败时 CI 只上传 `apps/web/playwright-report/` HTML 报告，保留 7 天；此配置始终禁用 trace、video、截图，不上传 `test-results` 或服务端日志。其余离线 e2e 仍用 `pnpm --filter @memewhirl/web test:e2e`。
 

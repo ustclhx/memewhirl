@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { login, register, simulateClientIp } from './fixtures.ts'
-import { setSmokePriceActive } from './smoke-setup.ts'
+import { setSmokePriceActive, smokePackKey } from './smoke-setup.ts'
 import { stubTurnstile } from './turnstile.ts'
+
+const smokePackPath = `/app?pack=${smokePackKey}`
 
 test('register, sign out/in, and buy a credit pack through the local provider', async ({
   page,
@@ -30,15 +32,15 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   })
   expect(signedOut.ok()).toBe(true)
   await page.goto('/pricing')
-  const buy = page.getByRole('link', { name: 'Buy CI smoke credits', exact: true })
-  await expect(buy).toHaveAttribute('href', '/app?pack=ci-smoke-credit-pack')
+  const buy = page.getByRole('link', { name: 'Buy 100 credits', exact: true })
+  await expect(buy).toHaveAttribute('href', smokePackPath)
   await buy.click()
   await expect(page).toHaveURL(/\/login\?/)
-  expect(new URL(page.url()).searchParams.get('redirect')).toBe('/app?pack=ci-smoke-credit-pack')
+  expect(new URL(page.url()).searchParams.get('redirect')).toBe(smokePackPath)
   await login(page, email, page.url())
   await expect(page).toHaveURL(/\/billing-return\?/, { timeout: 20_000 })
   await expect(page.getByRole('button', { name: 'Simulate payment' })).toBeVisible()
-  await expect(page.getByText('$10.00', { exact: true })).toBeVisible()
+  await expect(page.getByText('$4.99', { exact: true })).toBeVisible()
   await setSmokePriceActive(false)
   try {
     await page.getByRole('button', { name: 'Simulate payment' }).click()
@@ -54,19 +56,16 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   await page.goto('/pricing')
   await buy.click()
   await expect(page).toHaveURL(/\/billing-return\?/, { timeout: 20_000 })
-  await expect(page.getByText('$10.00', { exact: true })).toBeVisible()
+  await expect(page.getByText('$4.99', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Cancel', exact: true }).click()
   await expect(page.getByText('Available credits: 100', { exact: false })).toBeVisible()
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(2)
   // 收藏或刷新积分包链接只显示该包；只有新的购买点击可以再创建订单。
-  await page.goto('/app?pack=ci-smoke-credit-pack')
-  await expect(
-    page.getByRole('button', { name: 'Buy CI smoke credits', exact: true }),
-  ).toBeEnabled()
+  await page.goto(smokePackPath)
+  const buyAgain = page.getByRole('button', { name: 'Buy 100 credits', exact: true })
+  await expect(buyAgain).toBeEnabled()
   await page.reload()
-  await expect(
-    page.getByRole('button', { name: 'Buy CI smoke credits', exact: true }),
-  ).toBeEnabled()
+  await expect(buyAgain).toBeEnabled()
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(2)
   expect(externalRequests).toEqual([])
 })
