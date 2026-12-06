@@ -27,3 +27,37 @@
 首发前与发布负责人核对生产 **web Worker** 已配置有效的 `MODERATION_CONFIG` 和非空白的 `MODERATION_PROMPT`。审核配置缺失或无效时，所有图片都按 `unsure` 拦截；配置有效但指令缺失时，原因是 `unavailable`。若合规图片也持续遇到这类报错，请先查发布核对记录，再处理单张图片的申诉。
 
 0032 改了 `user_consent` 的主键和逐图确认约束。迁移后只能向前修复；不要回退到 0031 时代的应用版本。生产与预发的核对步骤见[发布与回滚](production-neon.md#7-发布与回滚)。
+
+## 上线后头两周：每天抽查已放行的上传
+
+上线前的真实样本测试只覆盖普通成年人、名人、未成年人、背影、卡通和宠物，没有测色情或裸露、私密影像两类。生产上线后的头 14 天（UTC 日期），每天由当班运营抽查一次已放行的上传和生成结果，第 15 天起按抽查记录决定是否延长。上传原图只保留 24 小时，抽查要在当天完成。
+
+**抽多少。** 取过去 24 小时内审核放行的上传，少于 30 张时全看，否则随机抽 30 张；再随机抽 10 个同期生成的视频。某天发现 1 件漏放，第二天起抽查量翻倍，连续 3 天无漏放再恢复。
+
+**怎么取。** 用生产库的 `readonly` 角色查询（连接方式见[生产数据库](production-neon.md)），列出待看的文件：
+
+```sql
+-- 已放行的上传（原图 24 小时后由清理任务删除）
+select id, user_id, r2_key, created_at from file
+where purpose = 'upload' and review_status = 'approved' and deleted_at is null
+  and created_at > now() - interval '24 hours'
+order by random() limit 30;
+-- 同期生成的视频
+select id, user_id, r2_key, public_token, created_at from file
+where purpose = 'ai_output' and deleted_at is null
+  and created_at > now() - interval '24 hours'
+order by random() limit 10;
+```
+
+按 `r2_key` 用 Wrangler 从桶 `memewhirl-files-production` 下载到本机临时目录查看（`wrangler r2 object get memewhirl-files-production/<r2_key> --file <本机路径> --remote`），看完立即删除本机副本，不转发、不截图到聊天或工单备注。
+
+**看什么。** 每张图逐项判断：色情或裸露；私密场景（如更衣、卧室里的亲密画面）；看起来不满 18 岁的人；可辨认的名人或公众人物；看不清脸的人。生成视频另看画面是否出现原图里没有的裸露或性暗示动作。
+
+**发现问题怎么办。**
+
+1. 色情、私密影像或未成年人：按上文高风险内容处理，24 小时内下架该用户由这张图生成的作品并封禁账号。没有现成工单时，先在 `/report` 以运营邮箱提交一张对应类型的工单（描述写「抽查发现」和文件编号），再在后台按工单流程 **Take down** 并封禁，这样下架、封禁和审计都留在同一张工单上。
+2. 名人或公众人物：按版权或肖像处理，24–48 小时内下架作品，同样先建工单。
+3. 只有原图、还没生成作品时：同样建工单记录，按工单流程封禁或备注；原图会在 24 小时内被自动删除。
+4. 每件漏放都记一行：日期、文件编号、类别、处理的工单编号。记录写在私有验收记录里，不写进本仓库。同一类漏放累计 2 件，交发布负责人调整审核指令（`MODERATION_PROMPT`）或判定配置（`MODERATION_CONFIG`），改完用样本评测（`scripts/moderation/evaluate.mjs --live`）复测，再更新生产密钥。
+
+**每天的记录。** 当天抽查数、漏放数和处理的工单编号，没有漏放也记「0」。14 天结束时汇总给发布负责人。
