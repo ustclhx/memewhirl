@@ -1,7 +1,7 @@
 import { isCreditPackOffer, seedCatalog } from '@memewhirl/billing'
-import { createDb, type Database, plan, planPrice } from '@memewhirl/db'
+import { createDb, type Database, member, plan, planPrice, purchase, user } from '@memewhirl/db'
 import { readLocalEnv } from '@memewhirl/db/worktree-env'
-import { and, eq } from 'drizzle-orm'
+import { and, count, eq } from 'drizzle-orm'
 
 export const smokePackKey = 'credits_100'
 
@@ -43,6 +43,22 @@ export async function setSmokePriceActive(active: boolean) {
   try {
     const { price } = await smokeOffer(db)
     await db.update(planPrice).set({ active }).where(eq(planPrice.id, price.id))
+  } finally {
+    await db.$client.end()
+  }
+}
+
+/** 该邮箱账号所在空间的全部订单数（含待付款），用于确认同一次购买意图只建一个订单。 */
+export async function countSmokePurchases(email: string) {
+  const db = createDb({ connectionString: smokeDatabaseUrl() })
+  try {
+    const [row] = await db
+      .select({ n: count() })
+      .from(purchase)
+      .innerJoin(member, eq(member.organizationId, purchase.workspaceId))
+      .innerJoin(user, eq(user.id, member.userId))
+      .where(eq(user.email, email))
+    return row?.n ?? 0
   } finally {
     await db.$client.end()
   }

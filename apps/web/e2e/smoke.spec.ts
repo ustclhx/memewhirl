@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { login, register, simulateClientIp } from './fixtures.ts'
-import { setSmokePriceActive, smokePackKey } from './smoke-setup.ts'
+import { countSmokePurchases, setSmokePriceActive, smokePackKey } from './smoke-setup.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 const smokePackPath = `/app?pack=${smokePackKey}`
@@ -11,6 +11,8 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   context,
   baseURL,
 }) => {
+  // 注册、两次结账和刷新串在一条用例里，编译后的服务也接近 60 秒，开发服务器首次编译更慢。
+  test.setTimeout(120_000)
   const externalRequests: string[] = []
   // 后注册的 route 先执行：stubTurnstile 处理测试脚本，其余外部请求立即阻止。
   await context.route('**/*', async (route) => {
@@ -60,12 +62,17 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   await page.getByRole('link', { name: 'Cancel', exact: true }).click()
   await expect(page.getByText('Available credits: 100', { exact: false })).toBeVisible()
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(2)
+  // 一笔已付、一笔取消的待付款：之后打开或刷新积分包链接都不能再建订单（含待付款）。
+  const orders = await countSmokePurchases(email)
+  expect(orders).toBe(2)
   // 收藏或刷新积分包链接只显示该包；只有新的购买点击可以再创建订单。
   await page.goto(smokePackPath)
   const buyAgain = page.getByRole('button', { name: 'Buy 100 credits', exact: true })
-  await expect(buyAgain).toBeEnabled()
+  await expect(buyAgain).toBeEnabled({ timeout: 20_000 })
+  expect(await countSmokePurchases(email)).toBe(orders)
   await page.reload()
-  await expect(buyAgain).toBeEnabled()
+  await expect(buyAgain).toBeEnabled({ timeout: 20_000 })
+  expect(await countSmokePurchases(email)).toBe(orders)
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(2)
   expect(externalRequests).toEqual([])
 })
