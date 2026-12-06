@@ -23,6 +23,16 @@ const page = (canSubmit: boolean, payments = [payment]) => ({
 })
 // 静态渲染会把撇号转义成 &#x27;
 const text = (value: string) => value.replaceAll("'", '&#x27;')
+const email = templateConfig.app.supportEmail
+// 暂停提示按客服邮箱拆开渲染，邮箱是可点击的 mailto 链接
+const unavailable = (html: string) => {
+  const [before = '', after = ''] = m.refund_section_unavailable({ email }).split(email)
+  return (
+    html.includes(text(before)) &&
+    html.includes(`href="mailto:${email}"`) &&
+    html.includes(text(after))
+  )
+}
 const render = (canSubmit: boolean, payments = [payment]) =>
   renderToStaticMarkup(
     <RefundSection
@@ -37,8 +47,9 @@ const render = (canSubmit: boolean, payments = [payment]) =>
 describe('退款申请入口按收款是否可用开放', () => {
   it('收款关闭：说明仍在，显示暂不可申请，没有表单和提交按钮', () => {
     const html = render(false)
+    expect(html).not.toContain(text(m.refund_section_contact_note()))
     expect(html).toContain(text(m.refund_section_window({ days: 14 })))
-    expect(html).toContain(m.refund_section_unavailable({ email: templateConfig.app.supportEmail }))
+    expect(unavailable(html)).toBe(true)
     expect(html).not.toContain('<form')
     expect(html).not.toContain(m.refund_section_submit())
     expect(html).not.toContain(m.refund_section_none())
@@ -47,7 +58,7 @@ describe('退款申请入口按收款是否可用开放', () => {
   it('收款关闭且还没有可退款付款：同样显示暂不可在线申请和客服邮箱，不说「没有可退款付款」', () => {
     const html = render(false, [])
     expect(html).toContain(text(m.refund_section_window({ days: 14 })))
-    expect(html).toContain(m.refund_section_unavailable({ email: templateConfig.app.supportEmail }))
+    expect(unavailable(html)).toBe(true)
     expect(html).not.toContain('<form')
     expect(html).not.toContain(m.refund_section_none())
   })
@@ -55,17 +66,15 @@ describe('退款申请入口按收款是否可用开放', () => {
   it('收款可用但没有可退款付款：说明没有可申请的付款，不显示暂停提示', () => {
     const html = render(true, [])
     expect(html).toContain(m.refund_section_none())
-    expect(html).not.toContain(
-      m.refund_section_unavailable({ email: templateConfig.app.supportEmail }),
-    )
+    expect(unavailable(html)).toBe(false)
+    expect(html).not.toContain('mailto:')
   })
 
   it('收款可用：照常显示申请表单', () => {
     const html = render(true)
     expect(html).toContain('<form')
     expect(html).toContain(m.refund_section_submit())
-    expect(html).not.toContain(
-      m.refund_section_unavailable({ email: templateConfig.app.supportEmail }),
-    )
+    expect(unavailable(html)).toBe(false)
+    expect(html).not.toContain('mailto:')
   })
 })

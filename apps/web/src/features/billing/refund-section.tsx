@@ -1,4 +1,13 @@
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, Textarea } from '@memewhirl/ui'
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  Textarea,
+} from '@memewhirl/ui'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
@@ -68,12 +77,9 @@ export function RefundSection({
     <section className="grid gap-3 rounded-xl border p-6">
       <h3 className="font-semibold">{m.refund_section_title()}</h3>
       <p>{m.refund_section_window({ days: page.windowDays })}</p>
-      <p>{m.refund_section_contact_note()}</p>
-      {blocked && (
-        <p role="note">
-          {m.refund_section_unavailable({ email: templateConfig.app.supportEmail })}
-        </p>
-      )}
+      {/* 联系邮箱说明对应表单里的联系邮箱，表单不显示时一并隐藏，避免和客服邮箱混淆 */}
+      {!blocked && <p>{m.refund_section_contact_note()}</p>}
+      {blocked && <RefundUnavailable email={templateConfig.app.supportEmail} />}
       {payments.length > 0 ? (
         <form
           onSubmit={(e) => void submit(e)}
@@ -139,5 +145,23 @@ export function RefundSection({
       )}
       {message && <p role="status">{message}</p>}
     </section>
+  )
+}
+
+/** 收款关闭时的提示：客服邮箱可点击发邮件 */
+function RefundUnavailable({ email }: { email: string }) {
+  const [before, after = ''] = m.refund_section_unavailable({ email }).split(email)
+  return (
+    <Alert>
+      <AlertDescription>
+        <p>
+          {before}
+          <a className="underline" href={`mailto:${email}`}>
+            {email}
+          </a>
+          {after}
+        </p>
+      </AlertDescription>
+    </Alert>
   )
 }
