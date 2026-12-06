@@ -36,5 +36,3 @@ export function budgetViolation(gzipBytes: number, budget: number | null | undef
 export function readPerformanceOptions(
   distDir: string,
 ): { prerender?: boolean; homeScriptGzipBudget?: number | null } | null
-export const SERVER_ONLY_MARKERS: readonly string[]
-export function clientServerOnlyViolations(clientDir: string): { asset: string; marker: string }[]
