@@ -8,10 +8,10 @@
 - **必须通过**：`CI` workflow 的全部 job（含 `tested-tree <tree>`）。
 - **必须通过**：`PR description` workflow 的 `UI copy review recorded`：改了界面文字的 PR，说明里必须有填好的「界面文字 Neon 复审」一栏（模板见 `.github/pull_request_template.md`，判断规则见 `scripts/ci/check-ui-copy-review.mjs`），编辑说明会自动重跑。
 - 本项目只部署到 Cloudflare。自托管 Node 的三项检查（`node-web`、`node-jobs`、`node-build`）由 `Nightly` 每周在 main 运行，也可在 main 手动触发。PR 合并和 main push 均无需等待这三项。模板更新可能恢复这些合并前检查，同步后按 §3 核对。
-- 私有仓库按各 job 的运行分钟数计费。此前一次全量 PR 实测约 34 个计费分钟，其中上述三项合计约 13 分钟。按该次用量估算，调整后每次全量 PR 约需 21 个计费分钟。
+- 仓库公开，GitHub Actions 不计分钟费用；上述三项仍放每周运行，只为缩短 PR 出结果的时间。
 - 改登录、支付或首页主流程时，本地运行 `test:e2e:smoke` 并将结果写进 PR。main push 按下文 `reuse` 复用 PR 结果。本项目已移除 PR 冒烟检查与自托管交付流程。
 - 生产发布（`deploy-production.yml`）只能在 main 上手动触发并输入确认语 `DEPLOY PRODUCTION`，合并和推 tag 都不会上生产。
-- 仓库不设分支保护，协调者按上述规则判断「全绿」后合并，不等未触发或与本 PR 无关的检查。
+- main 设分支保护：合并前必须通过 `changes`、`lint`、`build`、`test-packages`、`test-web` 与 `UI copy review recorded`（按模式跳过的 job 视为通过）；禁止强推和删除 main。`tested-tree <tree>` 的名称随树变化，无法设为必查项，由协调者确认通过后合并，不等未触发或与本 PR 无关的检查。
 
 ## 2. 三种 CI 模式（`scripts/ci/plan.mjs`）
 

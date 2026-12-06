@@ -3,7 +3,7 @@ name: Deploy production
 # production-deployment spec：只在 main 上手动触发并指定 v* tag；被发布的提交必须在 main 上且已成功发布到 staging，
 # 门禁与回滚检查通过后按「解析资源（只查找）→ 构建 → 迁移 → jobs → web → 健康完整 SHA → 只读冒烟」串行执行。
 # 回滚从 main 的当前 workflow 执行并指定 tag，门禁脚本不取自旧 tag。
-# 私有仓库没有「需要审批人」：生产只能在 main 上手动触发并输入确认语，合并和推 tag 都不会上生产。
+# production 环境需要项目负责人审批；生产只能在 main 上手动触发并输入确认语，合并和推 tag 都不会上生产。
 on:
   workflow_dispatch:
     inputs:

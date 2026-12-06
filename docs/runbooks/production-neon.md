@@ -95,7 +95,7 @@ age-keygen -y "$HOME/.config/memewhirl/production-backup.agekey"
 
 | environment | 保护与允许的 ref | 配置 |
 |---|---|---|
-| `production` | 只允许分支 `main`（私有仓库没有审批人，靠手动触发和确认语把关，上生产前先得到项目负责人同意） | secrets：`PRODUCTION_MIGRATION_DATABASE_URL`（migrator 非 pooled TLS）、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN`；live 阶段另需 `SENTRY_DSN`、`SENTRY_AUTH_TOKEN`、`SENTRY_ORG`、`SENTRY_PROJECT` |
+| `production` | 只允许分支 `main`，需项目负责人在 GitHub 审批，并靠手动触发和确认语把关 | secrets：`PRODUCTION_MIGRATION_DATABASE_URL`（migrator 非 pooled TLS）、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN`；live 阶段另需 `SENTRY_DSN`、`SENTRY_AUTH_TOKEN`、`SENTRY_ORG`、`SENTRY_PROJECT` |
 | `production-backup` | 仅分支 `main`，定时备份不等待交互审批 | secrets：`PRODUCTION_READONLY_DATABASE_URL`（readonly 非 pooled TLS）、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`；variables：`BACKUP_BUCKET=memewhirl-production-backups`、`BACKUP_AGE_RECIPIENT`、`R2_ACCOUNT_ID` |
 
 `backup-production.yml` 还由仓库 variable `PRODUCTION_BACKUP_SCHEDULE=true` 控制定时运行，完成首份备份与恢复演练后再启用。`BACKUP_BUCKET` 为备份桶，不是用户文件桶。
@@ -107,7 +107,7 @@ Cloudflare token 按实际部署资源配置账号权限和目标 Zone 的 Worke
 
 ## 7. 发布与回滚
 
-仓库变量 `RELEASE_PHASE` 仅取 `testing` 或 `live`，未设置按 `live`。测试阶段可以绕过 CI；正式上线后只有紧急修复可绕过。CI 必须是本仓库 `main` 分支上同一完整 SHA 的成功 `CI` push 运行，PR 检查不算。生产始终要求目标 tag 的提交在 main 历史上、已成功发布 staging；这些条件不能绕过。本项目是私有仓库，`production` environment 没有「需要审批人」，改由下面的手动触发和确认语把关，每次上生产前须先得到项目负责人同意。
+仓库变量 `RELEASE_PHASE` 仅取 `testing` 或 `live`，未设置按 `live`。测试阶段可以绕过 CI；正式上线后只有紧急修复可绕过。CI 必须是本仓库 `main` 分支上同一完整 SHA 的成功 `CI` push 运行，PR 检查不算。生产始终要求目标 tag 的提交在 main 历史上、已成功发布 staging；这些条件不能绕过。`production` environment 需要项目负责人在 GitHub 审批，另由下面的手动触发和确认语把关。
 
 **0032 首发核对。** 发布负责人先用 `pnpm staging:check-secrets` 核对预发 web Worker 的密钥名，再用一张合规测试图完成模拟上传并确认审核通过。生产环境运行 `pnpm --filter @memewhirl/web exec wrangler secret list --env production --format json`，确认 web Worker 列出的密钥包含 `MODERATION_CONFIG` 和 `MODERATION_PROMPT`。列表只证明名称已配置。配置负责人核对私有 JSON 格式和非空白指令，发布记录只记结果。配置缺失或无效时，所有上传均按 `unsure` 拦截；配置有效但指令缺失时按 `unavailable` 拦截。站点健康检查可照常通过。[Cloudflare 密钥列表命令，2026-12-05 核对](https://developers.cloudflare.com/workers/wrangler/commands/workers/#secret-list)
 
