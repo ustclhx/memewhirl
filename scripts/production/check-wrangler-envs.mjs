@@ -276,12 +276,45 @@ export function checkSiteVars(web, jobs) {
   return problems
 }
 
+/**
+ * 文件签名变量：web（上传与下载）和 jobs（媒体任务给模型输入签名下载）都经 storage presign 签名，
+ * 两端每个部署环境都必须声明 R2_ACCOUNT_ID 与 R2_FILES_BUCKET（账号可留空由资源解析补齐），
+ * 取值一致，且桶名等于该环境 FILES 绑定的桶，否则签名返回 503 或签到别的桶。
+ */
+export function checkFileStorageVars(web, jobs) {
+  const problems = []
+  for (const environment of ['staging', 'production']) {
+    for (const [app, config] of [
+      ['web', web],
+      ['jobs', jobs],
+    ]) {
+      const env = config.env?.[environment] ?? {}
+      for (const key of ['R2_ACCOUNT_ID', 'R2_FILES_BUCKET'])
+        if (!Object.hasOwn(env.vars ?? {}, key))
+          problems.push(`${app}: env.${environment} must declare ${key} for file signing`)
+      const bucket = (env.r2_buckets ?? []).find((item) => item.binding === 'FILES')?.bucket_name
+      if (env.vars?.R2_FILES_BUCKET !== undefined && env.vars.R2_FILES_BUCKET !== bucket)
+        problems.push(
+          `${app}: env.${environment} R2_FILES_BUCKET must equal the FILES bucket ${bucket ?? '(none)'}`,
+        )
+    }
+    for (const key of ['R2_ACCOUNT_ID', 'R2_FILES_BUCKET']) {
+      const a = web.env?.[environment]?.vars?.[key]
+      const b = jobs.env?.[environment]?.vars?.[key]
+      if ((a ?? '') !== (b ?? ''))
+        problems.push(`${environment}: web and jobs disagree on ${key} (${a ?? ''} / ${b ?? ''})`)
+    }
+  }
+  return problems
+}
+
 if (isMain(import.meta.url)) {
   const read = (app) =>
     parseJsonc(readFileSync(resolve(repoRoot, `apps/${app}/wrangler.jsonc`), 'utf8'))
   const problems = [
     ...['web', 'jobs'].flatMap((app) => checkEnvs(app, read(app))),
     ...checkSiteVars(read('web'), read('jobs')),
+    ...checkFileStorageVars(read('web'), read('jobs')),
   ]
   for (const line of problems) console.error(line)
   process.exitCode = problems.length ? 1 : 0

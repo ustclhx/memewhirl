@@ -94,7 +94,7 @@ STAGING_URL="$STAGING_URL" pnpm --filter @memewhirl/web exec playwright test --p
 pnpm staging:check-secrets
 ```
 
-脚本按默认功能核对两个 Worker 的 secret 名称；关闭 OAuth/支付等功能时按 `template.config.ts` 与实际消费者解释缺项。必需项缺失退出 1，可选项缺失仍列出。Web 需要 Auth、Turnstile 与已启用的 OAuth 凭据。预发检查分别读取 Web 构建所选的 staging 段和 Jobs 该段的 `define.__DEPLOY_ENV__`。只有构建标识为 `development`、`staging` 或 `smoke` 且显式设置 `BILLING_MOCK=enabled`、`PAYMENT_MODE=test` 的 Worker 才能省略支付平台密钥。切回支付平台测试时，两端都需要 Stripe 两项和 PayPal 三项。可选为 RESEND_API_KEY、AI_GATEWAY_TOKEN、SENTRY_DSN。真值只通过标准输入写 Wrangler，覆盖已有密钥需明确用户授权；Stripe 仅 Test mode，PayPal 仅 Sandbox，webhook 事件按 P2 runbook。
+脚本按两端运行时实际读取点核对两个 Worker 的 secret 名称，必需项与生产首发清单同源（`scripts/production/first-release-secrets.mjs` 的 `FIRST_RELEASE_REQUIRED`）。必需项缺失退出 1，可选项缺失仍列出。Web 需要 Auth、Turnstile、谷歌登录凭据、梗提示词与图片审核两项、R2 签名两项和 `MEDIA_WEBHOOK_SECRET`；Jobs 需要 R2 签名两项和 `MEDIA_WEBHOOK_SECRET`（Jobs 不读 `BETTER_AUTH_SECRET`）。Web staging 段的 `AUTH_OAUTH_PENDING` 标为待开通的谷歌登录不要求凭据，与运行时一致。预发检查分别读取 Web 构建所选的 staging 段和 Jobs 该段的 `define.__DEPLOY_ENV__`。只有构建标识为 `development`、`staging` 或 `smoke` 且显式设置 `BILLING_MOCK=enabled`、`PAYMENT_MODE=test` 的 Worker 才能省略支付平台密钥。切回支付平台测试时，两端都需要 Stripe 两项和 PayPal 三项。可选为 RESEND_API_KEY、AI_GATEWAY_TOKEN、SENTRY_DSN。真值只通过标准输入写 Wrangler，覆盖已有密钥需明确用户授权；Stripe 仅 Test mode，PayPal 仅 Sandbox，webhook 事件按 P2 runbook。
 
 
 按所选功能创建私有 R2 文件桶 `memewhirl-files-staging`，CORS 仅允许本项目 staging URL；S3 token 限该桶对象读写。启用 Gateway 时创建本项目 Gateway、配置账号/Gateway vars，并经 stdin 写入 `AI_GATEWAY_TOKEN`。web/jobs 的绑定、桶名与 `R2_FILES_BUCKET` 保持一致；密钥仅进入受保护本地文件或目标 Worker。
