@@ -132,6 +132,12 @@ export function SiteHeader() {
             ref={menu}
             className="group md:hidden"
             onToggle={(event) => setMenuOpen(event.currentTarget.open)}
+            onKeyDown={(event) => {
+              // Esc 收起菜单，焦点还给菜单按钮
+              if (event.key !== 'Escape' || !event.currentTarget.open) return
+              event.currentTarget.open = false
+              event.currentTarget.querySelector('summary')?.focus()
+            }}
           >
             <summary
               aria-label={menuOpen ? m.memes_menu_close() : m.memes_menu_open()}

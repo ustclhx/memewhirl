@@ -26,6 +26,8 @@ const twMerge = extendTailwindMerge({
         'text-poster',
         'text-poster-xl',
         'text-poster-2xl',
+        // 首页小示例卡的 AI GENERATED 标注（brand.css 的 badge-sm）
+        'text-badge-sm',
       ],
     },
   },

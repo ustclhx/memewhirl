@@ -19,8 +19,9 @@ export function HomeHero() {
   const [main, second] = memes
   return (
     <section className="py-12 md:pt-16">
-      <div className={`${pageContainer} grid items-center gap-12 lg:grid-cols-2`}>
-        <div className="grid content-start justify-items-start gap-6">
+      {/* 桌面用弹性排布：示例区按卡片实际宽度（288 + 16 + 240）占位，文字区让出余下宽度，较窄桌面也不压小卡 */}
+      <div className={`${pageContainer} grid items-center gap-12 lg:flex lg:justify-between`}>
+        <div className="grid min-w-0 content-start justify-items-start gap-6 lg:flex-1">
           <h1 className="font-display text-poster uppercase xl:text-poster-xl">
             {m.memes_hero_title_1()}
             <br />
@@ -48,12 +49,16 @@ export function HomeHero() {
           )}
         </div>
         {main && (
-          <div className="flex items-end justify-center gap-4 lg:justify-end">
-            {/* 手机上小卡上移，和主卡下半部分对齐；桌面宽 240 */}
+          <div className="flex items-end justify-center gap-4 lg:shrink-0 lg:justify-end">
+            {/* 手机上小卡约主卡宽度一半多、上移到主卡下半部分，两张加间隙不超出窄屏；桌面宽 240 */}
             {second && (
-              <ExampleTile meme={second} compact className="mb-16 w-40 -rotate-4 md:mb-0 md:w-60" />
+              <ExampleTile
+                meme={second}
+                compact
+                className="mb-16 w-28 shrink-0 -rotate-4 md:mb-0 md:w-60"
+              />
             )}
-            <ExampleTile meme={main} featured className="w-48 md:w-72" />
+            <ExampleTile meme={main} featured className="w-48 shrink-0 md:w-72" />
           </div>
         )}
       </div>
