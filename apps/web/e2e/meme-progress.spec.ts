@@ -20,7 +20,8 @@ test('失效会话重新登录后恢复同一个 Hug 任务，选图按钮与账
   const path = `/create?meme=hug&task=${id}`
   const sql = fixtureDb()
   try {
-    const [task] = await sql`insert into ai_task (id, workspace_id, user_id, kind, meme_id, model_key, pricing,
+    const [task] =
+      await sql`insert into ai_task (id, workspace_id, user_id, kind, meme_id, model_key, pricing,
       status, input, provider, provider_request_key, deadline_at)
       select ${id}, o.id, u.id, 'video', 'hug', 'fixture', '{}', 'running', '{}',
         'fixture', ${id}, now() + interval '1 hour'
