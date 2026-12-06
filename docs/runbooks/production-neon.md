@@ -5,7 +5,7 @@
 
 ## 1. 项目
 
-核对组织与区域，创建独立项目 `memewhirl-production`、Postgres 17、数据库 `memewhirl_production`；确认默认分支与非 pooled endpoint，不从 staging 复制资源 ID 或凭据。以下参数先由项目负责人选择，`--no-secrets` 避免输出密码：
+核对组织与区域，创建独立项目 `memewhirl-production`、Postgres 18（与预发一致；逻辑备份按服务器主版本选导出工具）、数据库 `memewhirl_production`；确认默认分支与非 pooled endpoint，不从 staging 复制资源 ID 或凭据。以下参数先由项目负责人选择，`--no-secrets` 避免输出密码：
 
 ```sh
 neonctl projects create --org-id "${NEON_ORG_ID:?选择本项目组织}" --name memewhirl-production \
@@ -219,6 +219,10 @@ GRANT pg_read_all_data TO readonly;
 生产 vars 必须包含监控标签 `SENTRY_ENVIRONMENT=production` 和本项目的 HTTPS 地址 `APP_URL`，禁止设置 `PAYMENT_MODE` 和 `BILLING_MOCK`。Web 和 Jobs 的生产构建写入固定环境标识，运行时更改支付变量或监控标签均无法开启模拟收款。部署在迁移前核对 Web 构建产物记录的 `targetEnvironment` 和 Jobs 发布配置中的 `define.__DEPLOY_ENV__` 均指向 production，并检查两个 Worker 的密钥名称，禁止覆盖支付模式、模拟开关或生产监控标签。Jobs 的 `CRON_PROFILE` 按本项目调度需求选择。资源创建后把 ID 写入两个 `wrangler.jsonc` 的 `env.production`，以 `wrangler deploy --dry-run --env production` 与绑定名一致性检查验证。
 
 **C. 生产 Worker secrets**——名称以首发清单为准（`scripts/production/first-release-secrets.mjs` 的 `FIRST_RELEASE_REQUIRED`，正式阶段另加两端 `SENTRY_DSN`，见 §9），值需用户提供或新生成（如 `BETTER_AUTH_SECRET` 新随机值，OAuth / Turnstile 需为本项目生产域名新建生产应用）。
+
+## 8a. 调价
+
+调价只改金额（新建报价或调整报价金额）；要改某个积分包或套餐送的积分数，新建一个套餐（新 key），不要改原套餐的积分数。付款入账时按套餐当前的积分数发放，改原套餐会让已下单未入账的订单、已售出订单的退款回收和对账按新数字计算，与买家当时看到的不一致。旧套餐不再售卖时只下架（`active=false`），不删除。
 
 ## 9. 生产 Worker secrets
 
