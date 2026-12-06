@@ -25,41 +25,35 @@ export function policyEnv(env = process.env) {
 }
 
 /**
- * 查运行记录：按提交过滤、逐页读完，不用 GitHub 的 status=success 筛选（该筛选的索引会滞后，
- * 刚成功的运行可能查不到）；是否成功由 runSucceeded 显式判断。
+ * 读某个 workflow 在指定提交上的全部运行记录：按 head_sha 查询并逐页读完。
+ * 不用 status=success 筛选——GitHub 的这个筛选会滞后，运行成功一个多小时后仍可能查不到；
+ * 是否成功由调用方按 status=completed 且 conclusion=success 显式判断（runSucceeded）。
  */
-export function ciRunsPath(repo, sha) {
-  return `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&branch=main&event=push&per_page=100`
-}
-
-/** 已结束且成功：进行中的运行 conclusion 为 null，也不能只看 conclusion */
-export function runSucceeded(run) {
-  return run.status === 'completed' && run.conclusion === 'success'
-}
-
-/** 逐页读取运行列表（gh --paginate），每条只保留判断所需字段 */
-export async function workflowRunsViaGh(path) {
-  const { stdout } = await execFileAsync(
-    'gh',
-    [
-      'api',
-      '--paginate',
-      path,
-      '--jq',
-      '.workflow_runs[] | {head_sha, head_branch, event, status, conclusion}',
-    ],
-    { maxBuffer: 64 * 1024 * 1024 },
-  )
+export async function workflowRunsViaGh(workflow, sha, extra = {}, exec = execFileAsync) {
+  const repo = process.env.GITHUB_REPOSITORY
+  if (!repo) throw new Error('GITHUB_REPOSITORY is required')
+  const query = new URLSearchParams({ head_sha: sha, ...extra, per_page: '100' })
+  const { stdout } = await exec('gh', [
+    'api',
+    '--paginate',
+    `repos/${repo}/actions/workflows/${workflow}/runs?${query}`,
+    '--jq',
+    '.workflow_runs[] | {head_sha, head_branch, event, status, conclusion}',
+  ])
+  // --paginate 配 --jq 时每条记录一行（跨页连续输出）
   return stdout
     .split('\n')
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line))
 }
 
-export async function ciRunsViaGh(sha) {
-  const repo = process.env.GITHUB_REPOSITORY
-  if (!repo) throw new Error('GITHUB_REPOSITORY is required')
-  return workflowRunsViaGh(ciRunsPath(repo, sha))
+/** 运行已结束且成功；进行中（status 不是 completed）或其他结论都不算 */
+export function runSucceeded(run) {
+  return run.status === 'completed' && run.conclusion === 'success'
+}
+
+export function ciRunsViaGh(sha, exec = execFileAsync) {
+  return workflowRunsViaGh('ci.yml', sha, { branch: 'main', event: 'push' }, exec)
 }
 
 export async function isOnMainViaGit(sha) {

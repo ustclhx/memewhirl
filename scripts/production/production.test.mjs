@@ -331,8 +331,9 @@ test('rejects a commit without a successful staging deployment of the same SHA',
   const other = 'b'.repeat(40)
   for (const runs of [
     [],
-    [{ head_sha: sha, conclusion: 'failure' }],
+    [{ head_sha: sha, status: 'completed', conclusion: 'failure' }],
     [{ head_sha: other, status: 'completed', conclusion: 'success' }],
+    [{ head_sha: sha, status: 'in_progress', conclusion: null }],
   ]) {
     const { code, lines } = await run({ stagingRuns: async () => runs })
     assert.equal(code, 1)

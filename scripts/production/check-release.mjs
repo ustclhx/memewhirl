@@ -35,15 +35,8 @@ export async function checkRelease(
   return checkCi(sha, { ...policy, write })
 }
 
-/** 按提交过滤、逐页读完，不用 status=success 筛选（见 release-policy.mjs ciRunsPath） */
-export function stagingRunsPath(repo, sha) {
-  return `repos/${repo}/actions/workflows/deploy-staging.yml/runs?head_sha=${sha}&per_page=100`
-}
-
-async function stagingRunsViaGh(sha) {
-  const repo = process.env.GITHUB_REPOSITORY
-  if (!repo) throw new Error('GITHUB_REPOSITORY is required')
-  return workflowRunsViaGh(stagingRunsPath(repo, sha))
+export function stagingRunsViaGh(sha, exec) {
+  return workflowRunsViaGh('deploy-staging.yml', sha, {}, exec)
 }
 
 if (isMain(import.meta.url)) {
