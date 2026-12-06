@@ -2,7 +2,7 @@ import { MEME_TERMS_VERSION } from '@memewhirl/config'
 import type { Database } from '@memewhirl/db'
 import { AppError } from '@memewhirl/shared'
 import type { Storage } from '@memewhirl/storage'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   freshSession: vi.fn(),
@@ -24,7 +24,9 @@ vi.mock('@memewhirl/storage', () => ({
   completeUpload: mocks.complete,
 }))
 vi.mock('./middleware.ts', () => ({ withFileWorkspace: {} }))
+// Server Function 的中间件链另由 memes/generation-rpc.test.ts 经真实 createServerFn 验证
 vi.mock('@tanstack/react-start', () => ({
+  createMiddleware: () => ({ server: () => ({}) }),
   createServerFn: () => ({
     middleware: () => ({
       inputValidator: () => ({ handler: (handler: unknown) => handler }),
@@ -285,4 +287,31 @@ it('refuses unavailable Node file operations before reading auth or database or 
   expect(mocks.complete).not.toHaveBeenCalled()
   expect(mocks.download).not.toHaveBeenCalled()
   expect(mocks.sharedDownload).not.toHaveBeenCalled()
+})
+
+it('refuses HTTP uploads and image review while meme generation is closed, before auth, file records, signing or review', async () => {
+  vi.stubGlobal('__MEME_GENERATION__', 'closed')
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const closedDeps = {
+    files: { available: true as const, value: {} as Storage },
+    get db(): Database {
+      throw new Error('Database must not be accessed')
+    },
+    get auth(): never {
+      throw new Error('Auth must not be accessed')
+    },
+  }
+  const responses = await Promise.all([
+    handleFileUpload(post({ ...consent, workspaceId, mime: 'image/png', size: 1024 }), closedDeps),
+    handleFileComplete(post({ workspaceId }), fileId, closedDeps),
+  ])
+  for (const response of responses) {
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ error: { code: 'GENERATION_CLOSED' } })
+  }
+  expect(mocks.freshSession).not.toHaveBeenCalled()
+  expect(mocks.declare).not.toHaveBeenCalled()
+  expect(mocks.complete).not.toHaveBeenCalled()
 })

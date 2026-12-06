@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkReleasePayments } from './check-release-payments.mjs'
+import { checkReleaseMemeGeneration, checkReleasePayments } from './check-release-payments.mjs'
 
 const script = fileURLToPath(new URL('./check-release-payments.mjs', import.meta.url))
 const fake = 'fake-secret-value-5c1e-do-not-log'
@@ -35,7 +35,10 @@ function releaseRoot(t) {
       env: {
         production: {
           vars: { ...vars, R2_FILES_BUCKET: 'files-production' },
-          define: { __DEPLOY_ENV__: JSON.stringify('production') },
+          define: {
+            __DEPLOY_ENV__: JSON.stringify('production'),
+            __MEME_GENERATION__: JSON.stringify('closed'),
+          },
           ...bindings,
         },
       },
@@ -43,7 +46,11 @@ function releaseRoot(t) {
   )
   writeFileSync(
     join(root, 'apps/web/dist/server/wrangler.json'),
-    JSON.stringify({ vars, targetEnvironment: 'production', ...bindings }),
+    JSON.stringify({
+      vars: { ...vars, MEME_GENERATION: 'closed' },
+      targetEnvironment: 'production',
+      ...bindings,
+    }),
   )
   const secretFile = (name, values) => {
     const path = join(root, `${name}-secrets.json`)
@@ -237,6 +244,49 @@ test('first release payment check passes through the real CLI while Wrangler can
   assert.equal(existing.status, 1)
   assert.match(existing.stderr, /jobs: cannot verify production Worker secret names/)
   assert.ok(existsSync(calls))
+})
+
+test('release rejects a production MEME_GENERATION that is missing, misspelled or differs between Workers before migration', (t) => {
+  const { root, files } = releaseRoot(t)
+  checkReleaseMemeGeneration(root)
+  const webPath = join(root, 'apps/web/dist/server/wrangler.json')
+  const jobsPath = join(root, 'apps/jobs/wrangler.deploy.json')
+  const web = JSON.parse(readFileSync(webPath, 'utf8'))
+  const jobs = JSON.parse(readFileSync(jobsPath, 'utf8'))
+  const write = (webValue, jobsDefine) => {
+    const vars = { ...web.vars }
+    if (webValue === undefined) delete vars.MEME_GENERATION
+    else vars.MEME_GENERATION = webValue
+    writeFileSync(webPath, JSON.stringify({ ...web, vars }))
+    const define = { ...jobs.env.production.define }
+    if (jobsDefine === undefined) delete define.__MEME_GENERATION__
+    else define.__MEME_GENERATION__ = jobsDefine
+    writeFileSync(
+      jobsPath,
+      JSON.stringify({ env: { production: { ...jobs.env.production, define } } }),
+    )
+  }
+  write('open', '"open"')
+  checkReleaseMemeGeneration(root)
+  write(undefined, undefined)
+  assert.throws(() => checkReleaseMemeGeneration(root), /web: production MEME_GENERATION must be/)
+  write('clsoed', '"closed"')
+  assert.throws(() => checkReleaseMemeGeneration(root), /web: production MEME_GENERATION must be/)
+  write('open', '"closed"')
+  assert.throws(() => checkReleaseMemeGeneration(root), /web and jobs disagree on MEME_GENERATION/)
+  // 命令行入口先于支付与密钥检查失败（不查询远端）
+  const run = spawnSync(process.execPath, [script], {
+    cwd: root,
+    encoding: 'utf8',
+    env: {
+      PATH: process.env.PATH,
+      FIRST_RELEASE: 'true',
+      WEB_SECRETS_FILE: files.web,
+      JOBS_SECRETS_FILE: files.jobs,
+    },
+  })
+  assert.equal(run.status, 1)
+  assert.match(run.stderr, /web and jobs disagree on MEME_GENERATION/)
 })
 
 test('live phase requires runtime SENTRY_DSN on both Workers before migration; testing only warns', (t) => {

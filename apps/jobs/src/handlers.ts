@@ -4,7 +4,7 @@ import {
   type MemeWorkflow,
   reconcileMemeQueueActivity,
 } from '@memewhirl/ai'
-import type { AiFaultInjectionEnv } from '@memewhirl/config'
+import { type AiFaultInjectionEnv, memeGenerationOpen } from '@memewhirl/config'
 import type { EmailSender } from '@memewhirl/email'
 import type {
   Capability,
@@ -101,6 +101,8 @@ async function consumeBatch(batch: QueueBatch<unknown>, context: JobsContext) {
     return handleBillingBatch(batch, context, context.observer, {
       ...(workflow && {
         drainMemes: async () => {
+          // 真实生成未开放：不排出梗队列、不启动工作流；消息照常确认，不当失败、不重试
+          if (!memeGenerationOpen()) return
           const { guard } = await drainMemeQueue(context.db.business(), workflow)
           await reportBulkJob('meme-queue-event', guard, context.eventsQueue)
         },
@@ -257,7 +259,8 @@ interface CoreRun {
 /** 每个登记的核心任务都必须有执行入口（类型保证与 bulk-job-registry.ts 的 CORE_JOBS 一一对应） */
 const CORE_RUNNERS: Record<CoreJobId, (run: CoreRun) => Promise<unknown>> = {
   'meme-queue-drain': async ({ context, scheduledAt }) => {
-    if (!context.mediaWorkflow) return
+    // 真实生成未开放：先于读队列信号与数据库返回，不启动工作流
+    if (!context.mediaWorkflow || !memeGenerationOpen()) return
     const activity = context.memeQueueActivity
     if (activity && scheduledAt.getUTCMinutes() % 30 !== 0 && (await isMemeQueueIdle(activity)))
       return

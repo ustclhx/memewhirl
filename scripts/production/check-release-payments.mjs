@@ -2,7 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMain } from '../lib/is-main.mjs'
-import { checkProductionPaymentVars, workerBuildTarget } from './check-wrangler-envs.mjs'
+import {
+  checkMemeGeneration,
+  checkProductionPaymentVars,
+  workerBuildTarget,
+} from './check-wrangler-envs.mjs'
 import { jobSummary } from './release-policy.mjs'
 
 /** 生产支付与监控标签：任何 secret 或绑定都不得同名覆盖（runbook §8.B）。 */
@@ -161,8 +165,27 @@ export function checkReleasePayments(
   }
 }
 
+/**
+ * 真实生成开关：读取本次发布实际使用的两个配置（web 构建产物、jobs 发布配置的生产段），
+ * 生产只接受 open 或 closed 且两端一致；不符合时在迁移前失败。
+ */
+export function checkReleaseMemeGeneration(root) {
+  const read = (app, path) => {
+    try {
+      return JSON.parse(readFileSync(join(root, 'apps', app, path), 'utf8'))
+    } catch {
+      throw new Error(`${app}: cannot read the production deployment configuration at ${path}`)
+    }
+  }
+  const web = read('web', 'dist/server/wrangler.json')
+  const jobs = read('jobs', 'wrangler.deploy.json')
+  const problems = checkMemeGeneration('production', web.vars, jobs.env?.production)
+  if (problems.length) throw new Error(problems.join('\n'))
+}
+
 if (isMain(import.meta.url)) {
   try {
+    checkReleaseMemeGeneration(process.cwd())
     checkReleasePayments(process.cwd(), {
       firstRelease: process.env.FIRST_RELEASE === 'true',
       secretFiles: { web: process.env.WEB_SECRETS_FILE, jobs: process.env.JOBS_SECRETS_FILE },

@@ -17,6 +17,7 @@ import { and, eq, inArray, like, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { type ResolvedWorkspace, resolveDefaultWorkspace } from '../../server/workspace-context.ts'
+import { assertMemeGenerationOpen } from './generation.server.ts'
 import { readMemePrompt } from './prompt.server.ts'
 import { memeServerConfig } from './server-config.server.ts'
 import { MEME_TERMS_VERSION } from './terms.ts'
@@ -119,6 +120,8 @@ export async function submitMemeGeneration(
   input: z.infer<typeof submitMemeInput>,
   submit: SubmitMemeMedia,
 ) {
+  // 真实生成关闭时最先拒收：不读提示词与授权、不查免费次数、不预扣积分、不建任务
+  assertMemeGenerationOpen()
   if (!input.rightsConfirmed)
     throw new AppError(
       'RIGHTS_NOT_CONFIRMED',

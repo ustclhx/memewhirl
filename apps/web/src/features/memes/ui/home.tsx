@@ -1,3 +1,4 @@
+import { memeGenerationOpen } from '@memewhirl/config/meme-generation'
 import { BrandButton } from '@memewhirl/ui/project'
 import { Link } from '@tanstack/react-router'
 import { m } from '../../../paraglide/messages.js'
@@ -13,6 +14,28 @@ export const pageContainer = 'mx-auto box-content max-w-7xl px-4 md:px-8 lg:px-1
 
 // 注册赠送只在积分开启且配置了数额时提示；数额读模板配置，与发放一致
 const signupBonus = templateConfig.credits.enabled ? templateConfig.billing.signupBonusCredits : 0
+
+/** 真实生成暂未开放时的说明（首页、梗落地页与生成页共用同一句）；开放时为 null */
+export function generationClosedNotice(
+  open: boolean = memeGenerationOpen(),
+): { title: string; next: string | null } | null {
+  if (open) return null
+  return {
+    title: m.memes_closed_title(),
+    next: signupBonus > 0 ? m.memes_closed_bonus({ count: signupBonus }) : null,
+  }
+}
+
+/** 生成入口旁的一行说明：与入口下方原有的灰色说明同一样式，不改版式 */
+export function GenerationClosedLine() {
+  const notice = generationClosedNotice()
+  if (!notice) return null
+  return (
+    <p className="text-body text-muted-foreground" data-testid="generation-closed">
+      {notice.next ? `${notice.title} ${notice.next}` : notice.title}
+    </p>
+  )
+}
 
 // 首页各节之间统一 96（上一节下边距 48 + 下一节上边距 48，设计师第 2 轮）
 export function HomeHero() {
@@ -42,10 +65,15 @@ export function HomeHero() {
               {m.memes_hero_how()}
             </a>
           </div>
-          {signupBonus > 0 && (
-            <p className="text-body text-muted-foreground">
-              {m.memes_hero_bonus({ count: signupBonus })}
-            </p>
+          {/* 真实生成暂未开放时，同一位置改写暂未开放的说明（已含注册赠送） */}
+          {generationClosedNotice() ? (
+            <GenerationClosedLine />
+          ) : (
+            signupBonus > 0 && (
+              <p className="text-body text-muted-foreground">
+                {m.memes_hero_bonus({ count: signupBonus })}
+              </p>
+            )
           )}
         </div>
         {main && (

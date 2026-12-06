@@ -46,6 +46,17 @@
       }
     }
   ],
+  "memes_closed_title": "Video generation isn't live yet.",
+  "memes_closed_bonus": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "You can still sign up. Eligible new accounts get {count} free credit after email verification to use once it's live.",
+        "countPlural=other": "You can still sign up. Eligible new accounts get {count} free credits after email verification to use once it's live."
+      }
+    }
+  ],
   "memes_example_label": "{name} example video",
   "memes_pick_title": "Pick a meme",
   "memes_steps_title": "How it works",
@@ -109,6 +120,7 @@
   "memes_error_reupload": "Upload your picture again to make your video.",
   "memes_error_unavailable": "This meme isn't available right now. No credits were used. Try another meme or try again later.",
   "memes_error_generic": "Something went wrong. Try again.",
+  "memes_error_closed": "Video generation isn't live yet. No credits were used.",
   "memes_stage_label": "Your video",
   "memes_queue_eyebrow": "FREE GENERATION QUEUED",
   "memes_queue_ahead": "AHEAD OF YOU",

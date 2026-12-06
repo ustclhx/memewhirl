@@ -1,4 +1,4 @@
-import { Button, Checkbox, cn, Label } from '@memewhirl/ui'
+import { Alert, AlertDescription, AlertTitle, Button, Checkbox, cn, Label } from '@memewhirl/ui'
 import { BrandButton, Upload } from '@memewhirl/ui/project'
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useId, useRef } from 'react'
@@ -34,6 +34,7 @@ const blockMessage: Record<UploadBlockReason, () => string> = {
 function uploadErrorMessage(code: string): string {
   if (code === 'UNSUPPORTED_TYPE' || code === 'UNSUPPORTED_MEDIA_TYPE') return m.memes_upload_type()
   if (code === 'MODERATION_COOLDOWN') return m.memes_cooldown()
+  if (code === 'GENERATION_CLOSED') return m.memes_error_closed()
   return m.memes_upload_failed()
 }
 
@@ -54,11 +55,13 @@ export interface CreateFormProps {
   readonly onGenerate: () => void
   /** 提交失败的说明（含购买入口等），显示在主按钮下 */
   readonly error: ReactNode
+  /** 真实生成暂未开放（generationClosedNotice）：表单顶部写明，上传区、使用权确认与主按钮不可用 */
+  readonly closed?: { readonly title: string; readonly next: string | null } | null
 }
 
 /** 生成页左侧的表单卡片（视觉规格第 6 节）：图片、梗、使用权确认、条款提示与主按钮 */
 export function CreateForm(props: CreateFormProps) {
-  const { meme, upload } = props
+  const { meme, upload, closed } = props
   const ids = useId()
   const input = useRef<HTMLInputElement>(null)
   const pickFile = () => input.current?.click()
@@ -78,6 +81,13 @@ export function CreateForm(props: CreateFormProps) {
         props.onGenerate()
       }}
     >
+      {closed && (
+        <Alert data-testid="generation-closed">
+          {/* 窄屏允许换行，不截成省略号 */}
+          <AlertTitle className="line-clamp-none font-bold">{closed.title}</AlertTitle>
+          {closed.next && <AlertDescription>{closed.next}</AlertDescription>}
+        </Alert>
+      )}
       <div className="grid gap-2">
         <p id={`${ids}-picture`} className="font-bold text-body">
           {m.memes_picture()}
@@ -115,7 +125,7 @@ export function CreateForm(props: CreateFormProps) {
               type="button"
               variant="outline"
               className="rounded-full font-bold"
-              disabled={props.submitting}
+              disabled={props.submitting || Boolean(closed)}
               onClick={pickFile}
             >
               {m.memes_upload_replace()}
@@ -129,7 +139,7 @@ export function CreateForm(props: CreateFormProps) {
               </span>
             ) : (
               <>
-                {props.signInHref ? (
+                {props.signInHref && !closed ? (
                   <Button variant="outline" asChild>
                     <Link
                       to="/login"
@@ -144,7 +154,7 @@ export function CreateForm(props: CreateFormProps) {
                     type="button"
                     variant="outline"
                     aria-describedby={describedBy}
-                    disabled={props.submitting}
+                    disabled={props.submitting || Boolean(closed)}
                     onClick={pickFile}
                   >
                     {uploadLabel}
@@ -184,7 +194,11 @@ export function CreateForm(props: CreateFormProps) {
         <Checkbox
           id={`${ids}-rights`}
           className="data-[state=checked]:border-foreground data-[state=checked]:bg-foreground enabled:hover:data-[state=checked]:border-foreground disabled:opacity-100 data-[state=checked]:[&>svg]:text-background data-[state=unchecked]:[&>svg]:hidden"
-          disabled={(upload.kind !== 'selected' && upload.kind !== 'ready') || props.submitting}
+          disabled={
+            (upload.kind !== 'selected' && upload.kind !== 'ready') ||
+            props.submitting ||
+            Boolean(closed)
+          }
           checked={props.rights}
           onCheckedChange={(checked) => props.onRights(checked)}
         />
@@ -229,7 +243,7 @@ export function CreateForm(props: CreateFormProps) {
 
       <div className="grid gap-2">
         <GenerateButton
-          action={props.action}
+          action={closed ? null : props.action}
           submitting={props.submitting}
           credits={meme.credits}
           signInHref={props.signInHref}

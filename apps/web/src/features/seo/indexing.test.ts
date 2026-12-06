@@ -1,7 +1,7 @@
 import { buildDeployEnv, isProductionBuild } from '@memewhirl/config'
 import { describe, expect, it } from 'vitest'
-import { buildSearchIndexing } from '../../../scripts/search-indexing.ts'
 import { staticHeaders } from '../../../scripts/static-headers.ts'
+import { buildWranglerVar } from '../../../scripts/wrangler-vars.ts'
 import { withSecurityHeaders } from '../../security-headers.ts'
 import {
   NOINDEX_ROBOTS_TXT,
@@ -35,6 +35,8 @@ describe('整站收录开关', () => {
           staging: { vars: staging === undefined ? {} : { SEARCH_INDEXING: staging } },
         },
       })
+    const buildSearchIndexing = (deployEnv: string | undefined, config?: string) =>
+      buildWranglerVar('SEARCH_INDEXING', deployEnv, config)
     // 生产 off：读出 off，不允许收录
     expect(buildSearchIndexing('production', sample('off'))).toBe('off')
     expect(

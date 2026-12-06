@@ -4,7 +4,7 @@ import { aiModel, aiTask, file, scoped, user, userConsent } from '@memewhirl/db'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { newId } from '@memewhirl/shared'
 import { memeNetworkHash } from '@memewhirl/shared/meme-network'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { submitMemeMedia } from '../../../plugins/media/src/web/meme.server.ts'
 import {
   memeConsentInput,
@@ -200,6 +200,26 @@ describe.skipIf(!templateConfig.plugins.media)('梗生成与个人空间查询',
     expect(await getCreditBalance(db, me)).toMatchObject({ available: 20, held: 0 })
     expect(await scoped(db, me).count(aiTask)).toBe(0)
     expect(start).not.toHaveBeenCalled()
+  })
+  it('真实生成关闭时，即使照片已审、已确认、积分足够，也在任何副作用之前拒收', async () => {
+    await sql`update file set status='ready', review_status='approved' where id=${image}`
+    await readMemeConsent(db, me, confirmation)
+    // 构建时写死的 MEME_GENERATION（vite define），生产首发为 closed
+    vi.stubGlobal('__MEME_GENERATION__', 'closed')
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    await expect(submitMemeGeneration(db, me, input, submitMemeMedia)).rejects.toMatchObject({
+      code: 'GENERATION_CLOSED',
+      status: 503,
+    })
+    expect(start).not.toHaveBeenCalled()
+    expect(await scoped(db, me).count(aiTask)).toBe(0)
+    expect(await getCreditBalance(db, me)).toMatchObject({ available: 20, held: 0 })
+    const networkHash = await memeNetworkHash('198.51.100.11', networkSecret)
+    expect(
+      await sql`select 1 from free_generation_usage where scope_key=${'net:' + networkHash}`,
+    ).toHaveLength(0)
   })
   it('已审图片映射为模型的原生字段；用户只能看到自己任务的公开结果', async () => {
     await sql`update file set status='ready', review_status='approved' where id=${image}`

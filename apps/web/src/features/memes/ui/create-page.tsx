@@ -25,7 +25,7 @@ import {
   uploadMemePicture,
 } from '../upload.ts'
 import { CreateForm, type UploadState } from './create-view.tsx'
-import { pageContainer } from './home.tsx'
+import { generationClosedNotice, pageContainer } from './home.tsx'
 import { StageFrame, StageView } from './stage-view.tsx'
 import { useResultShare } from './use-result-share.ts'
 
@@ -80,6 +80,8 @@ function submitErrorMessage(code: string): ReactNode {
   switch (code) {
     case 'MEME_UNAVAILABLE':
       return m.memes_error_unavailable()
+    case 'GENERATION_CLOSED':
+      return m.memes_error_closed()
     case 'TERMS_NOT_ACCEPTED':
     case 'RIGHTS_NOT_CONFIRMED':
       return m.memes_error_rights()
@@ -138,6 +140,8 @@ export function CreatePage({
   const task = loaded && loaded.taskId === taskId ? loaded.task : null
   const meme = selectedFormMeme(memeId, task)
   const previews = useRef<string[]>([])
+  // 构建时写死，服务器与页面一致；关闭时不选图、不上传、不提交（服务器同样拒收）
+  const closed = generationClosedNotice()
 
   const refreshAccount = useCallback(() => {
     getMemeAccount()
@@ -225,7 +229,7 @@ export function CreatePage({
   }
 
   function handleFile(file: File) {
-    if (!account || submitting) return
+    if (!account || submitting || closed) return
     setError(null)
     setConfirmedFileId(null)
     if (!isMemeUploadType(file.type)) {
@@ -242,7 +246,8 @@ export function CreatePage({
       setConfirmedFileId(null)
       return
     }
-    if (!account || submitting || (upload.kind !== 'selected' && upload.kind !== 'ready')) return
+    if (!account || submitting || closed || (upload.kind !== 'selected' && upload.kind !== 'ready'))
+      return
     setError(null)
     setSubmitting(true)
     try {
@@ -276,6 +281,10 @@ export function CreatePage({
   }
 
   async function handleGenerate() {
+    if (closed) {
+      setError(m.memes_error_closed())
+      return
+    }
     if (upload.kind !== 'ready' || busy || submitting) return
     if (!rights) {
       setError(m.memes_error_rights())
@@ -346,6 +355,7 @@ export function CreatePage({
           submitting={submitting}
           onGenerate={() => void handleGenerate()}
           error={error}
+          closed={closed}
         />
       }
       stage={

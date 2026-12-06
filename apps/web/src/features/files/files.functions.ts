@@ -8,6 +8,7 @@ import {
 import { createServerFn } from '@tanstack/react-start'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
+import { rejectWhenGenerationClosed } from '../memes/generation.middleware.ts'
 import {
   completeUploadInput,
   fileInput,
@@ -18,8 +19,9 @@ import {
 import { withFileWorkspace } from './middleware.ts'
 import { fileReviewOptions } from './runtime.ts'
 
+// 上传只服务于梗生成：真实生成关闭时先于文件绑定、会话与输入校验拒收（确认上传还会调用图片审核）
 export const declareFileUpload = createServerFn({ method: 'POST' })
-  .middleware([withFileWorkspace])
+  .middleware([rejectWhenGenerationClosed, withFileWorkspace])
   .inputValidator(uploadInput)
   .handler(({ context, data }) => {
     requireFileWrite(context)
@@ -35,7 +37,7 @@ export const declareFileUpload = createServerFn({ method: 'POST' })
   })
 
 export const completeFileUpload = createServerFn({ method: 'POST' })
-  .middleware([withFileWorkspace])
+  .middleware([rejectWhenGenerationClosed, withFileWorkspace])
   .inputValidator(completeUploadInput)
   .handler(({ context, data }) => {
     requireFileWrite(context)

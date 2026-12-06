@@ -168,6 +168,7 @@ jobs:
 
       # 首发时 Worker 还不存在，密钥名取自已校验的首发文件（WEB_/JOBS_SECRETS_FILE），不查询远端；
       # 已有 Worker 时查询远端密钥名。正式阶段两端缺 SENTRY_DSN 在迁移前失败。
+      # 同一步先核对真实生成开关：web 与 jobs 的生产值都须为 open 或 closed 且一致。
       - name: Verify effective production payment configuration
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

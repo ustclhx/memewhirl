@@ -12,6 +12,7 @@ import {
   submitMemeGeneration,
   submitMemeInput,
 } from './generate.server.ts'
+import { rejectWhenGenerationClosed } from './generation.middleware.ts'
 
 export { MEME_TERMS_VERSION } from './terms.ts'
 
@@ -38,8 +39,9 @@ function validateInput<T extends z.ZodType>(schema: T, input: z.input<T>): z.out
   return result.data
 }
 
+// 真实生成关闭时最先拒收：先于会话、媒体插件绑定与输入校验
 export const submitMeme = createServerFn({ method: 'POST' })
-  .middleware([withRealSession])
+  .middleware([rejectWhenGenerationClosed, withRealSession])
   .inputValidator((input: { memeId: string; fileId: string; rightsConfirmed?: boolean }) =>
     validateInput(submitMemeInput, input),
   )
