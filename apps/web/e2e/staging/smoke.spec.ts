@@ -63,8 +63,12 @@ test('定价页渲染', async ({ page }) => {
 test('注册页可用，人机验证加载并渲染', async ({ page }) => {
   const problems = collectProblems(page)
   const failedScripts: string[] = []
+  // 只看人机验证脚本本身（/turnstile/v0/api.js）：挑战平台内部的子请求偶发失败或被取消属于外部服务，
+  // 组件照常渲染，不应让部署标红（12-06 预发 45cf7eb 首次部署即因此误报）
   page.on('requestfailed', (request) => {
-    if (request.url().includes('challenges.cloudflare.com')) failedScripts.push(request.url())
+    const url = new URL(request.url())
+    if (url.hostname === 'challenges.cloudflare.com' && url.pathname.startsWith('/turnstile/'))
+      failedScripts.push(`${url.origin}${url.pathname}`)
   })
   const response = await page.goto('/register')
   expect(response?.status()).toBe(200)
