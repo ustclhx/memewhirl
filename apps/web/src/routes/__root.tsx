@@ -1,0 +1,125 @@
+import { themeInitScript } from '@memewhirl/ui'
+import { createRootRoute, Outlet, useRouterState } from '@tanstack/react-router'
+import { ImpersonationBanner } from '../features/admin/impersonation-banner.tsx'
+import { getAnnouncement } from '../features/admin/settings-announcement.functions.ts'
+import { AnnouncementBanner } from '../features/admin/settings-announcement-banner.tsx'
+import { ProductAnalytics } from '../features/analytics/analytics.tsx'
+import { analyticsHeadScripts } from '../features/analytics/head.ts'
+import { RootError, RootNotFound } from '../features/app-shell/root-fallbacks.project.tsx'
+import { isAppAreaPath } from '../features/i18n/app-area.ts'
+import { LanguageAssist } from '../features/i18n/language-assist.tsx'
+import { LanguageControls } from '../features/i18n/language-controls.tsx'
+import { documentTitle } from '../features/seo/document-title.ts'
+import { privateMeta } from '../features/seo/metadata.ts'
+import {
+  getAnalyticsSites,
+  getSafeImpersonation,
+  getSeoOrigin,
+} from '../features/seo/origin.functions.ts'
+import { getHtmlAttributes } from '../features/theme/html-attributes.isomorphic.ts'
+import { RootDocument } from '../features/theme/root-document.tsx'
+import { SiteSettings } from '../features/theme/site-settings.tsx'
+import { templateConfig } from '../server/template-config.ts'
+import appCss from '../styles/app.css?url'
+
+export const Route = createRootRoute({
+  beforeLoad: ({ location }) => ({
+    htmlAttributes: getHtmlAttributes(location.pathname),
+  }),
+  loader: async () => {
+    const [impersonation, announcement, appUrl, { plausible, pvuv }] = await Promise.all([
+      getSafeImpersonation(),
+      getAnnouncement(),
+      getSeoOrigin(),
+      getAnalyticsSites(),
+    ])
+    // 未配置 pvuv 时不加这个键：水合数据与未引入 pvuv 时逐字节相同
+    return { impersonation, announcement, appUrl, plausible, ...(pvuv ? { pvuv } : {}) }
+  },
+  staleTime: Infinity,
+  head: ({ matches, loaderData }) => ({
+    meta: [
+      { charSet: 'utf-8' },
+      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+      { title: documentTitle() },
+      ...privateMeta(matches.at(-1)?.pathname ?? '/'),
+    ],
+    // 全局样式（Tailwind + @memewhirl/ui 主题），SSR 输出的 <head> 中直接引用，避免首屏无样式闪烁
+    links: [
+      { rel: 'stylesheet', href: appCss },
+      { rel: 'icon', href: '/favicon.ico', sizes: 'any' },
+      { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      { rel: 'manifest', href: '/manifest.webmanifest' },
+    ],
+    // 首屏前按偏好（未设置时跟随系统）给 <html> 设置 dark 类：<head> 内同步执行，避免刷新时先浅后深的闪烁
+    scripts: [
+      { children: themeInitScript() },
+      ...analyticsHeadScripts(
+        matches.at(-1)?.pathname ?? '/',
+        templateConfig,
+        loaderData?.plausible,
+        loaderData && 'pvuv' in loaderData ? loaderData.pvuv : null,
+      ),
+    ],
+  }),
+  component: RootComponent,
+  // 404 与错误界面由项目自有的 root-fallbacks.project.tsx 提供，template-sync 更新本文件时不替换项目组件
+  notFoundComponent: RootNotFound,
+  errorComponent: RootErrorComponent,
+})
+
+/**
+ * 根路由自身出错时（beforeLoad / loader / 渲染）会替换整个 RootComponent，这里补上 HTML 外壳，
+ * 仍显示带站点导航的错误界面而不是框架默认错误页（public-site-availability）。
+ */
+function RootErrorComponent() {
+  const htmlAttributes = useRouterState({
+    select: (state) =>
+      (state.matches[0]?.context as { htmlAttributes?: Record<string, string> } | undefined)
+        ?.htmlAttributes,
+  })
+  return (
+    <RootDocument floatingControls htmlAttributes={htmlAttributes ?? {}}>
+      <RootError />
+    </RootDocument>
+  )
+}
+
+function RootComponent() {
+  const { impersonation, announcement } = Route.useLoaderData()
+  const { htmlAttributes } = Route.useRouteContext()
+  // 后台侧栏、认证页脚与工作台侧边栏布局自带控件，路由也可用 staticData.floatingControls = false 声明不需要，
+  // 避免浮动控件遮挡正文。
+  const hasInlineControls = useRouterState({
+    select: (state) =>
+      state.matches.some(
+        (match) =>
+          match.routeId.startsWith('/(auth)/') ||
+          match.staticData.floatingControls === false ||
+          // 只在工作台壳实际渲染时；空间不存在或出错时显示浮动控件
+          (templateConfig.ui.appLayout === 'sidebar' &&
+            match.routeId === '/app/$slug' &&
+            match.status !== 'notFound' &&
+            match.status !== 'error'),
+      ) || /^\/admin(\/|$)/.test(state.location.pathname),
+  })
+  const publicPage = useRouterState({
+    select: (state) => !isAppAreaPath(state.location.pathname),
+  })
+  return (
+    <RootDocument floatingControls={!hasInlineControls} htmlAttributes={htmlAttributes}>
+      <ProductAnalytics />
+      <ImpersonationBanner viewer={impersonation} />
+      <AnnouncementBanner initial={announcement} />
+      {templateConfig.i18n.enabled && !hasInlineControls && <LanguageControls />}
+      <Outlet />
+      {/* 语言提示条与首页记住语言：只在公开页、水合后挂载，服务端 HTML 中没有（multilingual-seo 4.2、4.4） */}
+      {templateConfig.i18n.enabled && publicPage && <LanguageAssist />}
+      {/* 手机端没有站点页脚的公开页：设置行放在页面末尾，底部留 80px 给右下悬浮按钮；有页脚时由页脚渲染，这里隐藏 */}
+      {!hasInlineControls && (
+        <SiteSettings className="border-t px-4 pt-4 pb-24 md:hidden print:hidden [body:has([data-site-footer])_&]:hidden" />
+      )}
+    </RootDocument>
+  )
+}

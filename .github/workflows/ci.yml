@@ -1,0 +1,205 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      probe_sha:
+        description: 'Only log whether a main push of this SHA would reuse PR CI (always runs full)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # PR 新提交取消旧运行；main 每个提交独立分组且不取消：被取消的 main 运行没有成功结论，
+  # 该 SHA 既不会触发 staging 发布，也无法通过生产发布门禁。
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # 恢复的缓存条目保留原 mtime；按年龄与体积淘汰，避免 restore-keys 链无限增长。
+  TURBO_CACHE_MAX_AGE: 7d
+  TURBO_CACHE_MAX_SIZE: 2GB
+
+jobs:
+  # 计划规则与安全条件见 scripts/ci/plan.mjs：
+  # full 跑全部 job；docs 只跑 lint；reuse 表示 PR 已在同一棵树上全量通过，跳过其余全部 job。
+  # 被 if 跳过的 job 不影响运行结论，workflow_run 与发布门禁看到的仍是 success。
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      tree: ${{ steps.plan.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          CI_PLAN_PROBE_SHA: ${{ inputs.probe_sha }}
+        run: node scripts/ci/plan.mjs
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.mode != 'reuse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-workspace
+      - name: Lint added migration SQL
+        env:
+          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$MIGRATION_BASE" ] || [[ "$MIGRATION_BASE" =~ ^0+$ ]]; then
+            MIGRATION_BASE=$(git hash-object -t tree /dev/null)
+          fi
+          node scripts/production/lint-migrations.mjs "$MIGRATION_BASE"
+      # lockfile 必须已去重，且 drizzle-orm / react 只有一个实例（scripts/check-singletons.mjs 说明了原因）
+      - run: pnpm dedupe --check
+      - run: pnpm check:singletons
+      - run: pnpm check:deps
+      # pnpm check 与生成器测试会读取 docs/、技能与 openspec 文件，文档变更也必须运行
+      - run: pnpm check
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo/cache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+      # 未改动的包命中缓存；缓存安全依赖 turbo.json 的 inputs（scripts/check-turbo-inputs.mjs 检查）
+      - uses: actions/cache@v5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - run: pnpm typecheck
+      # turbo run build：没有 build 脚本的包会被跳过
+      - run: pnpm build
+      # 构建后链接图检查（docs/seo-internal-linking.md）：复用上一步的 web 生产构建产物启动 vite preview 抓取，
+      # 不重复构建、不需要数据库；模式取 template.config.ts 的 seo.linking.mode（模板为 enforce）
+      - name: Check internal link graph
+        run: pnpm --filter @memewhirl/web check:links
+
+  # pnpm test 拆成两个 job：web 的 vitest 最慢，且它与 jobs 共享 jobs.lastCronAt 键而在同一库中串行；
+  # 各用独立的临时 Postgres 后可以并行。两个 job 合起来仍是 turbo run test 的全部任务。
+  test-packages:
+    needs: changes
+    if: needs.changes.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 集成测试（db、auth、billing、credits、entitlements、storage、jobs）使用的本地 Postgres，
+    # 账号与权限按 infra/local/initdb 的约定初始化。
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: memewhirl_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d memewhirl_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # 设置后各包的 vitest.config.ts 才会运行集成测试（CI 中缺省时跳过）；各包 test 任务须在 turbo.json 透传
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: postgres://app:app@localhost:5432/memewhirl_ci
+      MIGRATION_DATABASE_URL: postgres://migrator:migrator@localhost:5432/memewhirl_ci
+      TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo/cache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+        with:
+          database: memewhirl_ci
+      - uses: actions/cache@v5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      # entitlements / jobs 的测试导入 apps/web 源码，需要 web typecheck 生成的路由、文案与内容
+      - name: Generate web route tree, messages and content
+        working-directory: apps/web
+        run: |
+          node scripts/generate-route-tree.mjs
+          node scripts/compile-messages.mjs
+          node scripts/build-content.mjs
+      - run: pnpm exec turbo run test --filter='!@memewhirl/web'
+      # growth:provision 的 admin-token 步骤直连数据库签发令牌，用同一个临时库跑集成测试（不经 turbo）
+      - run: pnpm test:growth:db
+
+  test-web:
+    needs: changes
+    if: needs.changes.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: memewhirl_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d memewhirl_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: postgres://app:app@localhost:5432/memewhirl_ci
+      MIGRATION_DATABASE_URL: postgres://migrator:migrator@localhost:5432/memewhirl_ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+        with:
+          database: memewhirl_ci
+      - name: Generate web route tree, messages and content
+        working-directory: apps/web
+        run: |
+          node scripts/generate-route-tree.mjs
+          node scripts/compile-messages.mjs
+          node scripts/build-content.mjs
+      # 每日领取提示的组件回归在 Chromium（默认 headless shell）中验证真实 effect 和重渲染；
+      # 复用浏览器缓存与 apt 超时重试，apt 镜像慢时曾让整步耗时 5 分钟以上。
+      - uses: ./.github/actions/install-chromium
+      # --only：依赖包的 typecheck / test 由 build 与 test-packages 覆盖；web 测试自行迁移本 job 的数据库
+      - run: pnpm exec turbo run test --filter=@memewhirl/web --only
+
+  # 全量模式下全部 job 成功的记录。job 名携带被测合并树，main push 据此判断能否复用
+  # （scripts/ci/plan.mjs 的 findReuse）；增删上面的 job 时同步 needs。
+  tested:
+    name: tested-tree ${{ needs.changes.outputs.tree }}
+    needs: [changes, lint, build, test-packages, test-web]
+    if: needs.changes.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "全部 job 已在树 $TREE 上通过"
+        env:
+          TREE: ${{ needs.changes.outputs.tree }}

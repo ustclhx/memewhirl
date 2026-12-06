@@ -1,0 +1,147 @@
+import { expect, test } from '@playwright/test'
+import templateConfig from '../../../template.config.ts'
+import { localePrefix } from '../src/features/i18n/locale-url.ts'
+import { memes } from '../src/features/memes/config.ts'
+import { getQueueCopy } from '../src/features/memes/queue-copy.ts'
+import { message } from './fixtures.ts'
+import { defaultLocale, otherLocales } from './locales.ts'
+import { stubTurnstile } from './turnstile.ts'
+
+// 营销站（openspec add-marketing-i18n-seo tasks.md 3.1、3.3、3.4、3.5）：首页区块、博客、法律页与文档站，
+// 默认语言与其他语言路径都可访问。数据库停止时的访问与草稿的生产构建检查见 PR 说明与 scripts/content.test.ts。
+// 前缀按路由规则为小写语言 id，html lang 仍是原语言标识（如 zh-Hant → /zh-hant）
+for (const lang of [defaultLocale, ...otherLocales]) {
+  const prefix = lang === defaultLocale ? '' : `/${localePrefix(lang)}`
+
+  test(`首页各区块（${lang}）`, async ({ page }) => {
+    const response = await page.goto(prefix || '/')
+    expect(response?.status()).toBe(200)
+    await expect(page.locator('html')).toHaveAttribute('lang', lang)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const choices = page.getByRole('region', { name: 'Pick a meme' })
+    await expect(choices.getByRole('listitem')).toHaveCount(memes.length)
+    for (const meme of memes) {
+      await expect(choices.getByRole('link', { name: new RegExp(meme.name) })).toHaveAttribute(
+        'href',
+        `${prefix}/${meme.slug}`,
+      )
+    }
+    // 横版示例放进竖框时必须保留整张画面，尤其是拥抱图边缘的两个角色。
+    for (const example of await page.locator('main video').all()) {
+      await expect(example).toHaveCSS('object-fit', 'contain')
+    }
+    await expect(page.locator('#steps li')).toHaveCount(templateConfig.marketing.steps.length)
+    await expect(page.locator(`footer a[href="${prefix}/legal/refund"]`)).toBeVisible()
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const bounds = await choices.locator('ul').boundingBox()
+      expect(bounds?.x).toBe(width === 390 ? 16 : 80)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    }
+  })
+
+  test(`定价首屏说明一次性购买，常见问题说明排队规则（${lang}）`, async ({ page }) => {
+    await page.goto(`${prefix}/pricing`)
+    const subtitle = page.getByRole('heading', { level: 1 }).locator('+ p')
+    const copies = [
+      getQueueCopy('has_valid_payment', lang),
+      getQueueCopy('no_purchased_credits_in_hold', lang),
+    ] as const
+    const packIntro = message('pricing_page_subtitle_packs', lang)
+    await expect(subtitle).toHaveText(packIntro)
+    await expect(page.getByText(packIntro, { exact: true })).toHaveCount(1)
+    const rule = page
+      .getByText(copies[0], { exact: true })
+      .or(page.getByText(copies[1], { exact: true }))
+    await expect(rule).toHaveCount(1)
+    await expect(rule).toBeVisible()
+    for (const credits of [100, 300, 750]) {
+      await expect(page.locator(`a[href="/app?pack=credits_${credits}"]`)).toHaveAccessibleName(
+        new RegExp(String(credits)),
+      )
+    }
+  })
+
+  test(`博客列表、文章与标签（${lang}）`, async ({ page }) => {
+    test.skip(!templateConfig.features.blog, 'features.blog 已关闭')
+    await page.goto(`${prefix}/blog`)
+    await expect(page.locator('html')).toHaveAttribute('lang', lang)
+    const post = page.locator(`a[href="${prefix}/blog/welcome"]`).first()
+    await expect(post).toBeVisible()
+    // 定时发布的文章到期前不出现在列表
+    await expect(page.locator(`a[href="${prefix}/blog/scheduled-example"]`)).toHaveCount(0)
+    await post.click()
+    await expect(page).toHaveURL(new RegExp(`${prefix}/blog/welcome$`))
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+    await page.goto(`${prefix}/blog/tags/guide`)
+    await expect(page.locator(`a[href="${prefix}/blog/welcome"]`).first()).toBeVisible()
+    expect((await page.goto(`${prefix}/blog/scheduled-example`))?.status()).toBe(404)
+  })
+
+  test(`法律页（${lang}）`, async ({ page }) => {
+    for (const slug of ['privacy', 'terms', 'refund']) {
+      const response = await page.goto(`${prefix}/legal/${slug}`)
+      expect(response?.status(), slug).toBe(200)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    }
+    // 退款政策说明默认不退款与申请途径（tasks.md 3.5）
+    const article = page.locator('article')
+    await expect(article).toContainText(lang === 'zh' ? '默认不退款' : 'not refunded by default')
+    await expect(article).toContainText(lang === 'zh' ? '申请退款' : 'Request refund')
+    // 模板占位邮箱不公开展示，配置真实地址后才显示。
+    if (/@example\./.test(templateConfig.app.supportEmail)) {
+      await expect(article).not.toContainText(templateConfig.app.supportEmail)
+      await expect(article).toContainText(lang === 'zh' ? '尚未配置支持邮箱' : 'not configured')
+    } else await expect(article).toContainText(templateConfig.app.supportEmail)
+  })
+
+  test(`文档站按 features.docs 开关（${lang}，当前 ${templateConfig.features.docs}）`, async ({
+    page,
+  }) => {
+    for (const path of ['/docs', '/docs/getting-started']) {
+      const response = await page.goto(`${prefix}${path}`)
+      expect(response?.status(), path).toBe(templateConfig.features.docs ? 200 : 404)
+    }
+    if (!templateConfig.features.docs) {
+      await page.goto(prefix || '/')
+      await expect(page.locator(`a[href="${prefix}/docs"]`)).toHaveCount(0)
+      return
+    }
+    await page.goto(`${prefix}/docs`)
+    // 搜索在客户端执行：等水合完成（主题切换按钮在水合后才可用）再输入
+    await expect(
+      page.locator('[data-theme-option="system"]').filter({ visible: true }),
+    ).toBeEnabled()
+    await page.getByRole('searchbox').fill('template.config')
+    await expect(page.locator(`search a[href="${prefix}/docs/configuration"]`)).toBeVisible()
+  })
+}
+
+test('投诉回执与英文条款写明下架、封号和复核的顺序及时限', async ({ page }) => {
+  const policies = [
+    /sexual content.*minors.*intimate images.*take.*down.*ban.*within 24 hours.*review/i,
+    /copyright.*likeness.*take.*down.*within 24 to 48 hours.*review/i,
+    /ban.*account.*(?:three|3) valid complaints/i,
+  ]
+  await page.goto('/legal/terms')
+  const terms = page.locator('article')
+  for (const policy of policies) await expect(terms).toContainText(policy)
+
+  await stubTurnstile(page)
+  // 本例核对顾客看到的回执。工单落库及通知由接口集成测试覆盖。
+  await page.route('**/api/reports/takedown', (route) =>
+    route.fulfill({ status: 201, json: { id: 'test-report' } }),
+  )
+  await page.goto('/report')
+  await expect(page.getByRole('button', { name: 'Send report' })).toBeEnabled()
+  const category = page.getByRole('radio', { name: 'Copyright', exact: true })
+  await category.click()
+  await expect(category).toHaveAttribute('aria-checked', 'true')
+  await page.getByLabel('Details').fill('My illustration was used without permission.')
+  await page.getByLabel('Your email').fill('reporter@example.test')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Send report' }).click()
+  const receipt = page.getByRole('status').filter({ hasText: 'Report received' })
+  for (const policy of policies) await expect(receipt).toContainText(policy)
+})

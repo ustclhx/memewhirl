@@ -1,0 +1,59 @@
+import { auditLog, type Database, type JsonValue, user } from '@memewhirl/db'
+import { and, desc, eq, getTableColumns, gte, lt, or, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { ADMIN_MAX_OFFSET, ADMIN_PAGE_SIZE } from './list.ts'
+
+export const auditSearchSchema = z
+  .object({
+    offset: z.number().int().min(0).max(ADMIN_MAX_OFFSET).default(0),
+    actor: z.string().max(200).optional(),
+    workspaceId: z.uuid().optional(),
+    action: z.string().max(200).optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+  })
+  .refine((value) => !value.from || !value.to || value.from <= value.to, {
+    message: 'Start date must precede end date',
+  })
+export type AuditSearch = z.infer<typeof auditSearchSchema>
+
+/** 操作人可用 ID / 邮箱查询；模拟期间也匹配实际管理员 ID。 */
+export async function listAuditLogs(db: Database, input: AuditSearch & { limit?: number }) {
+  const data = auditSearchSchema.parse(input)
+  const limit = input.limit ?? ADMIN_PAGE_SIZE
+  const where = and(
+    data.actor
+      ? or(
+          eq(sql`${auditLog.actorUserId}::text`, data.actor),
+          eq(user.email, data.actor),
+          eq(sql`${auditLog.meta}->>'impersonatedBy'`, data.actor),
+        )
+      : undefined,
+    data.workspaceId ? eq(auditLog.workspaceId, data.workspaceId) : undefined,
+    data.action ? eq(auditLog.action, data.action) : undefined,
+    data.from ? gte(auditLog.createdAt, new Date(`${data.from}T00:00:00Z`)) : undefined,
+    data.to
+      ? lt(auditLog.createdAt, new Date(Date.parse(`${data.to}T00:00:00Z`) + 86_400_000))
+      : undefined,
+  )
+  const rows = await db
+    .select({
+      log: {
+        ...getTableColumns(auditLog),
+        meta: sql<JsonValue>`case when ${auditLog.action} = 'takedown.remove'
+          then ${auditLog.meta} - 'shareTokenDigest' else ${auditLog.meta} end`,
+      },
+      actorEmail: user.email,
+    })
+    // biome-ignore lint/plugin: 已通过实时管理员守卫，审计查询允许跨空间筛选。
+    .from(auditLog)
+    .leftJoin(user, eq(user.id, auditLog.actorUserId))
+    .where(where)
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .offset(data.offset)
+    .limit(limit + 1)
+  return {
+    rows: rows.slice(0, limit),
+    hasMore: rows.length > limit,
+  }
+}

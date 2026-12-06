@@ -1,0 +1,62 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // 测试导入 apps/web/src；web 源码又可能导入 @memewhirl/ui，二者都不在 jobs 的依赖闭包内
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/**",
+        "$TURBO_ROOT$/packages/ui/**",
+        // 显式 glob 不读 .gitignore：排除依赖、构建产物与由已跟踪文件生成的目录
+        "!$TURBO_ROOT$/apps/web/node_modules",
+        "!$TURBO_ROOT$/apps/web/dist",
+        "!$TURBO_ROOT$/apps/web/.output",
+        "!$TURBO_ROOT$/apps/web/.wrangler",
+        "!$TURBO_ROOT$/apps/web/.turbo",
+        "!$TURBO_ROOT$/apps/web/.content-collections",
+        "!$TURBO_ROOT$/apps/web/.dev.vars",
+        "!$TURBO_ROOT$/apps/web/playwright-report",
+        "!$TURBO_ROOT$/apps/web/test-results",
+        "!$TURBO_ROOT$/apps/web/project.inlang",
+        "!$TURBO_ROOT$/apps/web/src/paraglide",
+        "!$TURBO_ROOT$/apps/web/src/routeTree.gen.ts",
+        "!$TURBO_ROOT$/packages/ui/node_modules",
+        "!$TURBO_ROOT$/packages/ui/.turbo",
+        // 启用插件的源码只经生成的注册文件（scripts/plugins）进入构建与类型检查
+        "$TURBO_ROOT$/plugins/**",
+        "!$TURBO_ROOT$/plugins/*/node_modules/**",
+        "$TURBO_ROOT$/scripts/plugins/**"
+      ]
+    },
+    "build": {
+      "env": ["CLOUDFLARE_ENV"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        // 启用插件的源码只经生成的注册文件（scripts/plugins）进入构建与类型检查
+        "$TURBO_ROOT$/plugins/**",
+        "!$TURBO_ROOT$/plugins/*/node_modules/**",
+        "$TURBO_ROOT$/scripts/plugins/**"
+      ]
+    },
+    "test": {
+      "cache": false,
+      "passThroughEnv": [
+        "CI",
+        "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE",
+        "MIGRATION_DATABASE_URL"
+      ]
+    },
+    "dev": {
+      "passThroughEnv": [
+        "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE",
+        "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED",
+        "STRIPE_SECRET_KEY",
+        "STRIPE_WEBHOOK_SECRET",
+        "PAYPAL_CLIENT_ID",
+        "PAYPAL_CLIENT_SECRET",
+        "PAYPAL_WEBHOOK_ID"
+      ]
+    }
+  }
+}

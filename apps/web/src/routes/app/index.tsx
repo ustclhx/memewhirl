@@ -1,0 +1,30 @@
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createServerFn } from '@tanstack/react-start'
+import { packSearch } from '../../features/billing/pack-intent.ts'
+import { getMemeAccount } from '../../features/memes/account.functions.ts'
+import { withWorkspace } from '../../server/middleware.ts'
+
+// /app 只做重定向（specs/workspace-tenancy「统一的空间 URL」）：
+// 活跃空间（仍是成员时）→ 个人空间（缺失时补建）；未登录由 withSession 重定向到 /login。
+const getDefaultWorkspaceSlug = createServerFn({ method: 'GET' })
+  .middleware([withWorkspace])
+  .handler(({ context }) => context.workspace.slug)
+
+export const Route = createFileRoute('/app/')({
+  validateSearch: packSearch,
+  loaderDeps: ({ search }) => ({ pack: search.pack }),
+  loader: async ({ deps: { pack } }) => {
+    if (pack) {
+      const account = await getMemeAccount()
+      if (!account) throw redirect({ to: '/login', search: { redirect: `/app?pack=${pack}` } })
+      throw redirect({
+        to: '/app/$slug/billing',
+        params: { slug: account.workspaceSlug },
+        search: { pack },
+        hash: 'credit-packs',
+      })
+    }
+    const slug = await getDefaultWorkspaceSlug({ data: {} })
+    throw redirect({ to: '/app/$slug', params: { slug } })
+  },
+})

@@ -1,0 +1,64 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { SidebarLayout } from '../../../features/app-shell/sidebar-layout.tsx'
+import { readSidebarOpen } from '../../../features/app-shell/sidebar-state.ts'
+import { TopbarLayout } from '../../../features/app-shell/topbar-layout.tsx'
+import { useSignedInHint } from '../../../features/i18n/signed-in.ts'
+import { NotificationsProvider } from '../../../features/notifications/store.tsx'
+import { documentTitle } from '../../../features/seo/document-title.ts'
+import { getWorkspacePage } from '../../../features/workspace/workspace.functions.ts'
+import { m } from '../../../paraglide/messages.js'
+import { templateConfig } from '../../../server/template-config.ts'
+
+export const Route = createFileRoute('/app/$slug')({
+  beforeLoad: async ({ params }) => ({
+    workspacePage: await getWorkspacePage({ data: { slug: params.slug } }),
+    // 折叠状态：首屏服务端读 cookie 直接按状态渲染，避免闪动（tasks 8.3）
+    sidebarOpen: readSidebarOpen(),
+  }),
+  loader: ({ context }) => context.workspacePage,
+  staleTime: 0,
+  head: ({ loaderData }) => ({
+    // 空间页的默认标题只写产品名；各页面在自己的 head 给出页面名
+    meta: loaderData ? [{ title: documentTitle() }] : [],
+  }),
+  component: WorkspaceLayout,
+  notFoundComponent: WorkspaceNotFound,
+})
+
+/** 空间不存在：渲染在布局之外，套用当前布局的应用页容器（设计规范 §6.3），唯一的 h1 为 heading-lg 半粗 */
+function WorkspaceNotFound() {
+  const { multiTenant } = templateConfig.tenancy
+  return (
+    <main
+      className={
+        templateConfig.ui.appLayout === 'sidebar'
+          ? 'mx-auto grid w-full max-w-6xl content-start gap-2 px-4 py-6 md:px-8'
+          : 'mx-auto grid w-full max-w-4xl content-start gap-2 p-6'
+      }
+    >
+      <h1 className="font-semibold text-heading-lg">
+        {multiTenant ? m.app_workspace_not_found() : m.marketing_not_found_title()}
+      </h1>
+      <p>{multiTenant ? m.app_workspace_no_access() : m.app_account_no_access()}</p>
+      <a href="/app" className="underline">
+        {multiTenant ? m.app_go_workspace() : m.app_back_to_account()}
+      </a>
+    </main>
+  )
+}
+
+function WorkspaceLayout() {
+  useSignedInHint()
+  const page = Route.useLoaderData()
+  const { sidebarOpen } = Route.useRouteContext()
+  // 顶部条铃铛与首页通知区共用一份通知数据与 30 秒轮询（评审清单 #90），按空间重建
+  return (
+    <NotificationsProvider key={page.workspace.slug} slug={page.workspace.slug}>
+      {templateConfig.ui.appLayout === 'sidebar' ? (
+        <SidebarLayout page={page} defaultOpen={sidebarOpen} />
+      ) : (
+        <TopbarLayout page={page} />
+      )}
+    </NotificationsProvider>
+  )
+}

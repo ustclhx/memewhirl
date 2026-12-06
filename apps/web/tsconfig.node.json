@@ -1,0 +1,38 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // 构建期分享图（scripts/og-images.ts）复用 src 中的 JSX 版式
+    "jsx": "react-jsx",
+    // e2e 夹具经对话组件导入插件注册（plugins.gen.ts → 类型化路由树），与 tsconfig.json 同一别名
+    "paths": {
+      "content-collections": ["./.content-collections/generated"],
+      "@web/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "vitest.billing.node.config.ts",
+    "vitest.public.node.config.ts",
+    "vitest.files.node.config.ts",
+    "playwright.config.ts",
+    "playwright.smoke.config.ts",
+    "playwright.disconnect.config.ts",
+    "playwright.stripe.config.ts",
+    "playwright.touch-targets.config.ts",
+    "scripts",
+    "src/version.d.ts",
+    "test/global-setup.ts",
+    "e2e",
+    "e2e-live",
+    "vite.node.config.ts",
+    "vitest.node.config.ts",
+    "vitest.production.node.config.ts",
+    "vitest.storage.node.config.ts"
+  ],
+  "exclude": [
+    "e2e/staging-acceptance/local-media.ts",
+    "e2e/staging-acceptance/fault-local-media.ts"
+  ]
+}

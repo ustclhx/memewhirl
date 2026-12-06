@@ -1,0 +1,204 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "memewhirl-jobs",
+  "define": { "__DEPLOY_ENV__": "\"development\"" },
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "SENTRY_ENVIRONMENT": "development", "PAYMENT_MODE": "test" },
+
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files" }],
+  // 本地开发时 localConnectionString 指向主 checkout 的 memewhirl_dev；
+  // Orca worktree 中由 scripts/dev.mjs（或 web 的 vite.config.ts）从 .env.worktree 读取
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE(_CACHED) 覆盖。
+  // 顶层 id 为占位值，只用于本地开发；staging 见 env.staging（阶段一，docs/07 §0）。
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://app:app@localhost:5432/memewhirl_dev"
+    },
+    {
+      "binding": "HYPERDRIVE_CACHED",
+      "id": "00000000000000000000000000000001",
+      "localConnectionString": "postgres://app:app@localhost:5432/memewhirl_dev"
+    }
+  ],
+  // Workflow 定义在 jobs；apps/web 用同名 workflow + script_name: "jobs" 绑定
+  "workflows": [
+    {
+      "name": "memewhirl-ai-media",
+      "binding": "AI_MEDIA_WORKFLOW",
+      "class_name": "AiMediaWorkflow"
+    }
+  ],
+  // web 投递业务事件，jobs 消费并从 Cron 投递对账告警。
+  // max_retries 与 src/queues/email.ts 的 EMAIL_MAX_ATTEMPTS（首次 + 5 次重试）一致；
+  // 邮件不配置死信队列：最后一次投递仍失败时由消费者确认并记录 email.dropped（原因见该文件注释）。
+  "queues": {
+    "producers": [
+      { "queue": "memewhirl-email", "binding": "EMAIL_QUEUE" },
+      { "queue": "memewhirl-events", "binding": "EVENTS_QUEUE" },
+      { "queue": "memewhirl-events-dlq", "binding": "EVENTS_DLQ" }
+    ],
+    "consumers": [
+      {
+        "queue": "memewhirl-email",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 5
+      },
+      {
+        "queue": "memewhirl-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 5,
+        "dead_letter_queue": "memewhirl-events-dlq"
+      },
+      {
+        "queue": "memewhirl-events-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 100
+      }
+    ]
+  },
+  "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000002" }],
+  "triggers": {
+    // 心跳：写 setting 表的 jobs.lastCronAt（src/cron/heartbeat.ts）
+    "crons": ["* * * * *", "*/5 * * * *", "0 3 * * *", "0 * * * *", "*/10 * * * *", "0 4 * * *"]
+  },
+  // hyperdrive / workflows / queues 不会从顶层继承，每个环境都要重新声明。
+  // 资源名带 -staging 后缀，避免与以后的 production 冲突。
+  "env": {
+    "staging": {
+      "name": "memewhirl-jobs-staging",
+      "define": { "__DEPLOY_ENV__": "\"staging\"" },
+      "vars": {
+        "SENTRY_ENVIRONMENT": "staging",
+        "BILLING_MOCK": "enabled",
+        "MEDIA_MOCK": "enabled",
+        "APP_URL": "https://staging.memewhirl.com",
+        "PLAUSIBLE_DOMAIN": "memewhirl-staging",
+        "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
+        "PAYMENT_MODE": "test",
+        "CRON_PROFILE": "reduced"
+      },
+
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-staging" }],
+      // 计费 Cron 验收需要查询一小时内的完整日志，staging 开启日志采集。
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "traces": { "enabled": false }
+      },
+      "kv_namespaces": [{ "binding": "CACHE", "id": "999508e863be45b18ec7a2f56cc4502f" }],
+      "hyperdrive": [
+        // Neon memewhirl_staging，app 非 pooled TLS 直连；分别关闭缓存与缓存 60 秒（docs/07 §2）
+        { "binding": "HYPERDRIVE", "id": "9629e884d5e84107a05ab6966d6612b7" },
+        { "binding": "HYPERDRIVE_CACHED", "id": "f3cb337b8ecb4b86ac7150f58ec8cdd5" }
+      ],
+      "workflows": [
+        {
+          "name": "memewhirl-ai-media-staging",
+          "binding": "AI_MEDIA_WORKFLOW",
+          "class_name": "AiMediaWorkflow"
+        }
+      ],
+      "queues": {
+        "producers": [
+          { "queue": "memewhirl-email-staging", "binding": "EMAIL_QUEUE" },
+          { "queue": "memewhirl-events-staging", "binding": "EVENTS_QUEUE" },
+          { "queue": "memewhirl-events-dlq-staging", "binding": "EVENTS_DLQ" }
+        ],
+        "consumers": [
+          {
+            "queue": "memewhirl-email-staging",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 5
+          },
+          {
+            "queue": "memewhirl-events-staging",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "dead_letter_queue": "memewhirl-events-dlq-staging"
+          },
+          {
+            "queue": "memewhirl-events-dlq-staging",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 100
+          }
+        ]
+      },
+      "triggers": {
+        // staging 每半小时合并心跳与维护。梗队列每分钟读强一致信号，空闲不增加数据库唤醒时点。
+        "crons": ["* * * * *", "*/30 * * * *", "0 3 * * *", "0 * * * *", "0 4 * * *"]
+      }
+    },
+    // add-cloud-production-neon 2.1：生产绑定与 staging 一一对应（production runbook §8.B）。
+    // 模板生产资源已于 2026-10-18 拆除（docs/07 §0）：KV 与 Hyperdrive 为占位 ID，由 pnpm deploy:resources 解析。
+    // 无真实用户期间用 reduced Cron，开放支付前显式改回 default（成本基线见 production-neon §4）；不设 PAYMENT_MODE / AI_FAULT_INJECTION。
+    "production": {
+      "name": "memewhirl-jobs-production",
+      "define": { "__DEPLOY_ENV__": "\"production\"" },
+      "observability": { "enabled": true, "head_sampling_rate": 1, "traces": { "enabled": false } },
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "SENTRY_ENVIRONMENT": "production",
+        "APP_URL": "https://memewhirl.com",
+        "PLAUSIBLE_DOMAIN": "memewhirl",
+        "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
+        "CRON_PROFILE": "reduced"
+      },
+
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-production" }],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000006" }],
+      "hyperdrive": [
+        { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000007" },
+        { "binding": "HYPERDRIVE_CACHED", "id": "00000000000000000000000000000008" }
+      ],
+      "workflows": [
+        {
+          "name": "memewhirl-ai-media-production",
+          "binding": "AI_MEDIA_WORKFLOW",
+          "class_name": "AiMediaWorkflow"
+        }
+      ],
+      "queues": {
+        "producers": [
+          { "queue": "memewhirl-email-production", "binding": "EMAIL_QUEUE" },
+          { "queue": "memewhirl-events-production", "binding": "EVENTS_QUEUE" },
+          { "queue": "memewhirl-events-dlq-production", "binding": "EVENTS_DLQ" }
+        ],
+        "consumers": [
+          {
+            "queue": "memewhirl-email-production",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 5
+          },
+          {
+            "queue": "memewhirl-events-production",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "dead_letter_queue": "memewhirl-events-dlq-production"
+          },
+          {
+            "queue": "memewhirl-events-dlq-production",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 100
+          }
+        ]
+      },
+      "triggers": {
+        "crons": ["* * * * *", "*/30 * * * *", "0 3 * * *", "0 * * * *", "0 4 * * *"]
+      }
+    }
+  }
+}

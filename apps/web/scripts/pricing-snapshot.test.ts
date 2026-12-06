@@ -1,0 +1,40 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readPricingCatalog } from '../src/features/marketing/pricing-read.ts'
+import { buildPricingSnapshot, defaultPricingCatalog } from './pricing-snapshot.ts'
+
+vi.mock('../src/features/marketing/pricing-read.ts', () => ({ readPricingCatalog: vi.fn() }))
+
+describe('构建期定价快照', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('数据库可达时保留真实套餐，构建读取失败时警告并使用项目积分包', async () => {
+    const catalog = defaultPricingCatalog()
+    vi.mocked(readPricingCatalog).mockResolvedValueOnce({
+      ...catalog,
+      prices: catalog.prices.map((price) => ({ ...price, available: true })),
+    })
+    expect(await buildPricingSnapshot('postgres://build')).toEqual(catalog)
+    const empty = { plans: [], prices: [], providers: [] }
+    vi.mocked(readPricingCatalog).mockResolvedValueOnce(empty)
+    expect(await buildPricingSnapshot('postgres://build')).toEqual(empty)
+    vi.mocked(readPricingCatalog).mockRejectedValueOnce(new Error('Connection refused'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await buildPricingSnapshot('postgres://offline')).toEqual(catalog)
+    expect(warn.mock.calls.flat().join(' ')).toContain('pricing.build_fallback')
+  })
+
+  it('没有构建数据库配置时仍展示三档一次性积分包，快照价格不可购买', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const catalog = await buildPricingSnapshot()
+    expect(catalog.plans.map((p) => p.key)).toEqual(['credits_100', 'credits_300', 'credits_750'])
+    expect(new Set(catalog.prices.map((p) => p.interval))).toEqual(new Set([null]))
+    expect(
+      catalog.prices.filter((p) => p.provider === 'stripe').map((p) => [p.amount, p.currency]),
+    ).toEqual([
+      [499, 'USD'],
+      [1299, 'USD'],
+      [2999, 'USD'],
+    ])
+    expect(catalog.prices.every((p) => p.active && !p.available)).toBe(true)
+  })
+})

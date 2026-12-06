@@ -1,0 +1,95 @@
+{
+  "pricing_page_eyebrow": "Pricing",
+  "pricing_page_title": "Plans and credit packs",
+  "pricing_page_subtitle": "Subscription credits and credit packs share one balance.",
+  "pricing_page_facts_label": "Credit rules",
+  "pricing_page_fact_monthly_title": "Subscription credits arrive monthly",
+  "pricing_page_fact_monthly_desc": "Granted once per billing period",
+  "pricing_page_fact_pack_title": "Credit packs never expire",
+  "pricing_page_fact_pack_desc": "Buy once, keep them",
+  "pricing_page_fact_stack_title": "Both add up",
+  "pricing_page_fact_stack_desc": "One combined balance",
+  "pricing_page_fact_order_title": "Expiring credits go first",
+  "pricing_page_fact_order_desc": "Daily → subscription → packs",
+  "pricing_page_plans_label": "Plans",
+  "pricing_page_subscriptions": "Subscriptions",
+  "pricing_page_subscriptions_desc": "Subscription credits are granted monthly and valid for the current period",
+  "pricing_page_packs": "Credit packs",
+  "pricing_page_packs_desc": "Pay once. These credits never expire.",
+  "pricing_page_cycle": "Billing period",
+  "pricing_page_monthly": "Monthly",
+  "pricing_page_yearly": "Yearly",
+  "pricing_page_save": "Save {percent}%",
+  "pricing_page_recommended": "Recommended",
+  "pricing_page_per_month": "/ month",
+  "pricing_page_per_year": "/ year",
+  "pricing_page_note_monthly": "Billed monthly, cancel anytime",
+  "pricing_page_note_yearly": "Billed yearly, {price} per month",
+  "pricing_page_note_free": "No payment method required",
+  "pricing_page_price_unavailable": "—",
+  "pricing_page_start_free": "Start for free",
+  "pricing_page_subscribe": "Subscribe",
+  "pricing_page_buy": "Buy",
+  "pricing_page_buy_label": "Buy {name}",
+  "pricing_page_credits_monthly": "{count} subscription credits every month",
+  "pricing_page_pack_credits": "{count} credits",
+  "pricing_page_pack_expiry": "Credits valid for {count} days",
+  "pricing_page_pack_permanent": "Never expires",
+  "pricing_page_pack_order": "When you also hold a subscription, credits are used by expiry: subscription credits first, packs last.",
+  "pricing_page_payments_unavailable": "Payments are unavailable right now. Please try again later.",
+  "pricing_page_error_title": "Credit packs failed to load",
+  "pricing_page_error_desc": "Pricing is temporarily unavailable. Please try again later.",
+  "pricing_page_retry": "Retry",
+  "pricing_page_loading": "Loading credit packs",
+  "pricing_page_empty_title": "Credit packs are coming soon",
+  "pricing_page_empty_desc": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Eligible new accounts get {count} free credit after email verification.",
+        "countPlural=other": "Eligible new accounts get {count} free credits after email verification."
+      }
+    }
+  ],
+  "pricing_page_faq_title": "Frequently asked questions",
+  "pricing_page_faq_1_q": "How do I skip the free line?",
+  "pricing_page_faq_3_q": "Will I be charged again?",
+  "pricing_page_faq_3_a": "No. You pay once for each pack. You can buy another whenever you need more credits.",
+  "pricing_page_faq_4_q": "When do my credits expire?",
+  "pricing_page_faq_4_a": "Each pack shows how long its credits last.",
+  "pricing_page_fact_pack_title_expiry": "Credit expiration",
+  "pricing_page_fact_pack_desc_expiry": "Valid for {count} days after purchase",
+  "pricing_page_packs_desc_expiry": "Choose a pack and pay once.",
+  "pricing_page_title_subscriptions": "Plans",
+  "pricing_page_subtitle_subscriptions": "Credits every month. Cancel anytime.",
+  "pricing_page_title_packs": "Credit packs",
+  "pricing_page_subtitle_packs": "Choose a pack and pay once.",
+  "pricing_page_save_up_to": "Save up to {percent}%",
+  "pricing_page_subscribe_label": "Subscribe to {name}",
+  "pricing_page_note_monthly_only": "Monthly billing only",
+  "pricing_page_feature_seats": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} seat",
+        "countPlural=other": "{count} seats"
+      }
+    }
+  ],
+  "pricing_page_feature_storage": "{count} GB storage",
+  "pricing_page_feature_tasks": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} concurrent task",
+        "countPlural=other": "{count} concurrent tasks"
+      }
+    }
+  ],
+  "pricing_page_feature_models": "Models: {value}",
+  "pricing_page_feature_api": "Public API access",
+  "pricing_page_feature_priority": "Priority queue"
+}

@@ -1,0 +1,12 @@
+{
+  "admin_meme_settings": "Meme generation and signup credits",
+  "admin_meme_free_enabled": "Accept new free generations",
+  "admin_meme_payment_priority": "Give queue priority to anyone who buys a credit pack",
+  "admin_meme_priority_description": "One valid purchase gives future videos priority, even with free credits. Fully refunded or charged-back purchases don't count. Turn this off to prioritize only videos made with purchased credits.",
+  "admin_meme_free_concurrency": "Max free generations running at once",
+  "admin_meme_site_limit": "Free generations per UTC day, sitewide",
+  "admin_meme_network_limit": "Free generations per UTC day, per network",
+  "admin_meme_signup_network_limit": "Accounts that can claim signup credits per network (rolling 30 days)",
+  "admin_meme_signup_amount": "Credits per signup",
+  "admin_meme_signup_amount_help": "Leave blank to use the project default. Enter 0 to stop granting signup credits."
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>MemeWhirl</title>
+  <rect width="512" height="512" fill="#0c0c10"/>
+  <path fill="#c8ff3d" d="M96 416V96h88l72 140 72-140h88v320h-80V236l-52 104h-56l-52-104v180z"/>
+</svg>

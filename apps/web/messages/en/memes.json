@@ -1,0 +1,180 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "memes_nav_label": "AI {name}",
+  "memes_menu_open": "Open menu",
+  "memes_menu_title": "Menu",
+  "memes_credits_pill": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} credit",
+        "countPlural=other": "{count} credits"
+      }
+    }
+  ],
+  "memes_credits_pill_free": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} free credit",
+        "countPlural=other": "{count} free credits"
+      }
+    }
+  ],
+  "memes_my_videos": "My videos",
+  "memes_footer_note": "All examples use original cartoon characters.",
+  "memes_footer_terms": "Terms",
+  "memes_footer_privacy": "Privacy",
+  "memes_footer_refund": "Refunds",
+  "memes_footer_report": "Copyright and likeness report",
+  "memes_ai_generated": "AI GENERATED",
+  "memes_hero_title_1": "AI MEME",
+  "memes_hero_title_2": "GENERATOR",
+  "memes_hero_intro": "Turn one picture into a short, silent dance or hug video.",
+  "memes_hero_cta": "Make a meme video",
+  "memes_hero_how": "See how it works",
+  "memes_hero_bonus": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Eligible new accounts get {count} free credit after email verification.",
+        "countPlural=other": "Eligible new accounts get {count} free credits after email verification."
+      }
+    }
+  ],
+  "memes_example_label": "{name} example video",
+  "memes_pick_title": "Pick a meme",
+  "memes_steps_title": "How it works",
+  "memes_card_credits": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} credit",
+        "countPlural=other": "{count} credits"
+      }
+    }
+  ],
+  "memes_landing_cta": "Make a {name} video",
+  "memes_landing_faq": "FAQ",
+  "memes_landing_more": "More memes",
+  "memes_create_title": "Make a meme video",
+  "memes_create_meta": "Choose a picture and a meme to make a short, silent AI video.",
+  "memes_form_label": "Video settings",
+  "memes_picture": "Your picture",
+  "memes_upload_cta": "Upload a picture",
+  "memes_upload_hint": "Choose a JPEG, PNG or WebP. You’ll confirm permission before it uploads.",
+  "memes_upload_selected": "Check the box below to upload this picture.",
+  "memes_uploading": "Uploading and checking…",
+  "memes_upload_deleted": "Deleted after 24 hours",
+  "memes_upload_replace": "Replace",
+  "memes_upload_preview": "Your picture",
+  "memes_meme": "Meme",
+  "memes_rights": "I have the right to use this picture. If it shows real people, everyone shown is 18 or older, and anyone other than me has agreed to appear in this AI video.",
+  "memes_terms_note": "By checking the box, you agree to the Terms. We block public figures (including celebrities), anyone who is or looks under 18, sexual content, nudity and intimate images, even with permission. If we can’t tell, we block the picture. Don’t humiliate, impersonate or mislead anyone, or add copyrighted music. Every video is labeled AI Generated.",
+  "memes_terms_link": "Terms",
+  "memes_privacy_link": "Privacy",
+  "memes_report_link": "Report",
+  "memes_generate": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Generate · {count} credit",
+        "countPlural=other": "Generate · {count} credits"
+      }
+    }
+  ],
+  "memes_sign_in": "Sign in to generate",
+  "memes_get_credits": "Get credits",
+  "memes_block_public_figure": "This picture may show a public figure or celebrity.",
+  "memes_block_intimate": "This picture may be an intimate image.",
+  "memes_block_adult": "This picture may contain sexual content or nudity.",
+  "memes_block_minor": "Someone in this picture may be under 18.",
+  "memes_block_unsure": "We couldn't tell if this picture is allowed, so we blocked it to be safe.",
+  "memes_block_unavailable": "We couldn't check this picture right now. No credits were used. Try again in a moment.",
+  "memes_block_next": "No credits were used. Try another picture, or",
+  "memes_block_appeal": "appeal this decision",
+  "memes_upload_type": "Use a JPEG, PNG or WebP picture.",
+  "memes_upload_failed": "Upload failed. Try again.",
+  "memes_cooldown": "Too many pictures were blocked. Try again later.",
+  "memes_error_rights": "Check the box to confirm permission before uploading.",
+  "memes_error_free_disabled": "Free videos are paused right now.",
+  "memes_error_free_site": "Today's free videos are used up. Try again tomorrow, or",
+  "memes_error_free_network": "Your network has used today's free videos. Try again tomorrow, or",
+  "memes_error_reupload": "Upload your picture again to make your video.",
+  "memes_error_unavailable": "This meme isn't available right now. No credits were used. Try another meme or try again later.",
+  "memes_error_generic": "Something went wrong. Try again.",
+  "memes_stage_label": "Your video",
+  "memes_queue_eyebrow": "FREE GENERATION QUEUED",
+  "memes_queue_ahead": "AHEAD OF YOU",
+  "memes_queue_body": "Free videos wait in line and start on their own. You can leave this page.",
+  "memes_queue_skip": "Skip the line · get credits",
+  "memes_priority_eyebrow": "PRIORITY LINE",
+  "memes_priority_title": "YOU'RE NEXT",
+  "memes_priority_body": "Your video starts shortly. You can leave this page. It will be waiting in My videos.",
+  "memes_working_title": "MAKING YOUR VIDEO",
+  "memes_working_eta": [
+    {
+      "declarations": ["input seconds", "local secondsPlural = seconds: plural"],
+      "selectors": ["secondsPlural"],
+      "match": {
+        "secondsPlural=one": "About {seconds} second left.",
+        "secondsPlural=other": "About {seconds} seconds left."
+      }
+    }
+  ],
+  "memes_working_body": "You can leave this page. It will be waiting in My videos.",
+  "memes_progress_label": "Progress",
+  "memes_result_title": "YOUR VIDEO IS READY",
+  "memes_play": "Play video",
+  "memes_download": "Download",
+  "memes_share": "Share",
+  "memes_copy_link": "Copy page link",
+  "memes_copied": "Copied",
+  "memes_copy_failed": "Couldn't copy",
+  "memes_make_another": "Make another",
+  "memes_result_saved": "Saved to My videos. Only you can see it.",
+  "memes_failed_title": "THAT DIDN'T WORK",
+  "memes_failed_body": "We couldn't finish your video. Try again, or try a different picture.",
+  "memes_failed_timeout": "The free line took too long, so we stopped waiting.",
+  "memes_failed_refunded": "Credits refunded",
+  "memes_try_again": "Try again",
+  "memes_idle_example": "Example: {name}",
+  "memes_poll_error": "Can't load progress right now. Retrying.",
+  "memes_report_title": "Copyright and likeness report",
+  "memes_report_intro": "Report use of your image or work without permission, or a video that breaks our rules, including one showing a public figure. You can also appeal a blocked picture. You don’t need an account.",
+  "memes_report_type": "What's the problem?",
+  "memes_report_type_copyright": "Copyright",
+  "memes_report_type_likeness": "Use of a person’s image without permission",
+  "memes_report_type_adult_or_minor": "Sexual content, nudity, intimate images or someone who may be under 18",
+  "memes_report_type_humiliating": "Humiliating content",
+  "memes_report_type_other": "Other, including a blocked picture appeal",
+  "memes_report_url": "Link to the video",
+  "memes_report_url_hint": "Where you saw it, if you have a link.",
+  "memes_report_description": "Details",
+  "memes_report_description_hint": "Tell us what happened. For a blocked picture, describe what it shows.",
+  "memes_report_email": "Your email",
+  "memes_report_email_hint": "We'll reply to this address.",
+  "memes_report_declaration": "The information in this report is accurate. For a copyright or likeness report, I'm the rights holder or the person shown, or I'm allowed to act for them.",
+  "memes_report_submit": "Send report",
+  "memes_report_error_type": "Choose what the problem is.",
+  "memes_report_error_target": "Add a link or describe the video or picture.",
+  "memes_report_error_link": "Enter a full link starting with http:// or https://.",
+  "memes_report_error_email": "Enter a valid email address.",
+  "memes_report_error_declaration": "Confirm the statement to send the report.",
+  "memes_report_error_verify": "Complete the check above, then send again.",
+  "memes_report_error_send": "We couldn't send your report. Try again, or email {email}.",
+  "memes_report_error_rate": "Too many reports from your network. Try again in an hour, or email {email}.",
+  "memes_report_done_title": "Report received",
+  "memes_report_safety_policy": "For reports of sexual content, content involving minors, or intimate images, we take down the reported content and ban the uploader's account within 24 hours, then review the report.",
+  "memes_report_rights_policy": "For copyright or likeness reports, we take down the reported content within 24 to 48 hours, then review the report.",
+  "memes_report_repeat_policy": "We ban accounts that receive 3 valid complaints.",
+  "memes_report_email_outcome": "We'll email you the outcome.",
+  "memes_report_abuse": "You can also email {email}.",
+  "memes_report_another": "Send another report",
+  "memes_get_credits_inline": "get credits"
+}

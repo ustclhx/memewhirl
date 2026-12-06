@@ -1,0 +1,12 @@
+{
+  "admin_meme_settings": "梗生成与注册赠送积分",
+  "admin_meme_free_enabled": "接受新的免费生成请求",
+  "admin_meme_payment_priority": "买过任意积分包的用户优先排队",
+  "admin_meme_priority_description": "只要有一笔有效购买，以后即使用赠送积分也优先。全额退款或拒付的订单不算。关闭后，只有本次用了购买积分才优先。",
+  "admin_meme_free_concurrency": "同时运行的免费生成任务上限",
+  "admin_meme_site_limit": "全站每天免费生成上限（UTC）",
+  "admin_meme_network_limit": "同一网段每天免费生成上限（UTC）",
+  "admin_meme_signup_network_limit": "同一网段近 30 天可获赠积分的账号上限",
+  "admin_meme_signup_amount": "注册赠送积分",
+  "admin_meme_signup_amount_help": "留空沿用项目默认值。填 0 停止赠送。"
+}

@@ -1,0 +1,40 @@
+{
+  "name": "memewhirl",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.8.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "biome check . && pnpm check:ui && node scripts/check-credit-writes.mjs && node scripts/check-payment-runtime.mjs && node scripts/production/check-wrangler-envs.mjs && node scripts/check-plugins.mjs && node scripts/check-third-party.mjs && node scripts/check-cleanup-scope.mjs && node scripts/check-entry-guards.mjs && node --test scripts/check-cleanup-scope.test.mjs scripts/check-entry-guards.test.mjs scripts/check-payment-runtime.test.mjs scripts/local-payment-env.test.mjs scripts/agent-skills.test.mjs scripts/check-turbo-inputs.test.mjs scripts/ci/plan.test.mjs scripts/ci/check-ui-copy-review.test.mjs scripts/plugins/plugins.test.mjs scripts/check-plugins.test.mjs scripts/check-third-party.test.mjs scripts/check-pvuv-fjs.test.mjs scripts/lib/*.test.mjs scripts/deploy/*.test.mjs 'scripts/growth/**/*.test.mjs' && node --test scripts/staging/staging.test.mjs scripts/production/*.test.mjs scripts/moderation/evaluate.test.mjs",
+    "deploy:resources": "node scripts/deploy/resources.mjs",
+    "growth:provision": "node scripts/growth/provision.mjs",
+    "test:growth:db": "node --test scripts/growth/steps/admin-token.integration.test.mjs",
+    "check:fix": "biome check --write .",
+    "check:deps": "node scripts/check-deps.mjs && node scripts/check-media-imports.mjs && node --test scripts/check-deps.test.mjs scripts/check-media-imports.test.mjs",
+    "check:singletons": "node scripts/check-singletons.mjs",
+    "billing:seed": "pnpm --filter @memewhirl/billing seed",
+    "billing:sync": "pnpm --filter @memewhirl/billing sync",
+    "create-project": "node scripts/create-project",
+    "staging:check-secrets": "node scripts/staging/check-secrets.mjs",
+    "build:node": "node apps/web/scripts/build-node.mjs",
+    "check:ui": "node scripts/check-ui.mjs && node scripts/check-brand-contrast.mjs && node --test scripts/check-ui.test.mjs scripts/check-brand-contrast.test.mjs",
+    "ui:lock": "node scripts/ui-lock.mjs",
+    "eval:prompts": "node --experimental-strip-types packages/evals/src/cli.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@memewhirl/config": "workspace:*",
+    "@memewhirl/evals": "workspace:*",
+    "@sentry/cli": "^3.8.0",
+    "source-map": "0.7.6",
+    "squawk-cli": "2.67.0",
+    "turbo": "^2.11.7",
+    "typescript": "^7.0.2"
+  }
+}

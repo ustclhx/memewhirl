@@ -1,0 +1,107 @@
+# 显式部署、health 与兼容回滚（D 2.1–2.3）
+
+服务器只消费可信同 SHA release bundle 和预构建镜像，不需要 Node/pnpm、Git或业务源码。
+支持普通 Compose 与同一 Compose 的外部代理 override。入口不内置 SSH alias，不连接
+现有服务器、不触发 GHCR 发布；本轮验证仅使用本地隔离 Docker/HTTP/VM。
+
+## 准备
+
+确认成功发布 run、完整 SHA、namespace、八服务 digest / revision / linux/amd64，并从受信
+Actions artifact 取得同 SHA bundle。核对来源后解压到独立目录，运行：
+
+```sh
+python3 <bundle-dir>/release/bundle.py verify <bundle-dir> --sha <full-sha>
+```
+
+checksum提供传输完整性，不能认证未知来源。打包规则见 [release](selfhost-release.md)。
+服务器需要 Python3、Docker/Compose2.40.3、curl；Docker socket权限等同主机管理权限。
+空白主机可先按 [初始化](selfhost-init.md) 执行；共用主机只能使用获准的既有环境。
+
+部署目录显式提供，0700；`.env`0600，只填写非敏感域名/集成ID和file secret路径。
+PG/Valkey/认证 secret按 `secrets.example` 创建并独立保管，PG CA/SAN与HTTPS证书验证
+必须成功。原始外部命令输出只保存于内部管道，不打印Compose config、URL或驱动错误。
+至少保留部署目录2GiB空闲，还需按实际Docker data-root、PG/WAL/备份增长审查磁盘余量。
+
+## 部署顺序与状态
+
+```sh
+<bundle-dir>/deploy.sh --local --dir /srv/memewhirl-selfhost \
+  --sha <full-sha> --bundle <bundle-dir>
+# 或从操作员电脑；已有受信known_hosts/非交互SSH身份，无明文密码参数：
+<bundle-dir>/deploy.sh --host <explicit-user@host> --dir /srv/memewhirl-selfhost \
+  --sha <full-sha> --bundle <local-bundle-dir>
+```
+
+SSH使用 `BatchMode=yes`、`StrictHostKeyChecking=yes`；上传独立临时目录、遥端执行本机
+入口，finally仅删除自己创建的临时上传目录。目标路径是绝对路径，入口不会忽略host key
+或默认选服务器。ssh身份由操作者的受限配置提供。
+
+本机入口在 `release-state/deploy.lock` 上持有文件锁直至完成：
+
+1. 校验bundle exact file/checksum、SHA/digest、配置和非root/端口边界，导入不可覆写的
+   `releases/<sha>`；相同SHA的不同材料拒绝。
+2. `docker compose pull` 拉取所有启用服务；核对每镜像OCI revision为目标完整SHA。
+   不拉/启未开启profile；外部模式禁止显式disabled-caddy或通配profile。
+   拉取失败不会停止旧应用或改变成功记录。
+3. 用旧记录的Compose计划/公开配置停止web/jobs，最长45秒；inspect确认全部退出。
+   被SIGKILL的ExitCode137拒绝继续，需要调查shutdown/ownership，不能删除owner绕过。
+4. 记录尝试版本，启动/等待PG与Valkey。迁移前持久记录 `schemaSha`；即使失败也不能假设
+   数据库未改变。强制新建目标migrate，一次运行业务SQL→DBOS迁移，非零退出阻止目标app。
+   若启用自带对象服务，随后等待object-storage并强制重跑bucket init，成功才启动app。
+5. `up -d` web/jobs与启用的代理/backup，默认360秒检查公开`/api/health`和jobs内部readiness。
+   成功后才更新 `successful`/`previous`；失败保持前成功记录，保留失败bundle和诊断。
+
+`release-state/state.json`记录成功/上一成功/尝试计划、最后迁移SHA与公开配置快照；镜像
+始终来自bundle清单，`.env`或进程里的IMAGE值不能替换digest。rollback使用旧公开配置和
+现有受限secret文件，不保存/恢复secret内容。project名不能改，避免意外换持久卷。
+已有未托管stack拒绝自动接管，需协调者核实真实bundle/成功版本/卷后制定导入方案。
+
+开启backup加 `--compose-file compose.backup.yaml --env-file .env.backup`；开启自带对象
+服务加 `--compose-file compose.object-storage.yaml --env-file .env.object-storage`（其中
+`COMPOSE_PROFILES=object-storage`）。外部代理加 `--compose-file compose.proxy.yaml`，详见
+[代理接入](selfhost-proxy.md)；附加env均0600，附加Compose必须属于校验后的bundle。
+
+## 有界 health 门
+
+health成功必须HTTP200、status=ok、完整目标SHA、db/cache/queue/scheduler全部up、有效
+成功heartbeat且不超过10分钟；jobs `/internal/ready`独立满足同样条件及同SHA。公开请求
+使用curl默认TLS验证、不跟随redirect、8秒内的连接/请求时限、最多64KiB响应；jobs通过
+容器内Node短时fetch，整体受剩余deadline约束。半开响应、无效JSON、503、旧web或jobs
+SHA均失败。日志仅输出event、target/web/jobs允许的完整SHA，不输出响应正文或URL。
+
+默认等待360秒覆盖首次五分钟heartbeat，不回填数据库伪造心跳。
+`--health-timeout <seconds>`可设置1–900，短窗口只用于已有心跳/隔离故障测试。
+连接失败会继续有界轮询，失败非零退出并提示上一成功SHA回滚命令与兼容条件。
+app健康不能代表backup成功；backup另查真实base/dump/WAL链状态。
+
+## 回滚与失败恢复
+
+```sh
+<bundle-dir>/deploy.sh --local --dir /srv/memewhirl-selfhost --rollback <recorded-success-sha>
+# SSH模式换为 --host <explicit-host>
+```
+
+只接受记录的当前/上一成功bundle，拉取其digest、保留全部卷、重启并核对公开/jobs SHA。
+最后一次迁移的release必须在 `rollbackCompatibleWith` 显式包含目标SHA；它是在审阅schema
+向后兼容、DBOS handler/checkpoint、长任务已排空或仍由匹配版本处理后形成的声明。
+健康失败的迁移release也参与这个门。应用回滚不改变schemaSha，不执行旧migration或
+任何down migration、不修改DBOS内部表、不删除卷或ownership。
+
+未声明或不兼容时入口在pull/stop之前拒绝：取匹配PG17/应用版本和目标UTC点的备份，
+恢复到**新空卷**，默认不启动jobs或外部副作用，校验业务/角色/引擎状态后显式promote、
+重建正确secret/TLS/ownership环境，再决定入口切换。对象文件/支付/邮件等外部副作用
+不会随PG回退。restore/drill已交付，见[恢复runbook](selfhost-restore.md)；旧版部署bundle不含恢复器，
+必须另取匹配材料。异机ownership仍待B签收，交协调者确认切流量，不对原卷降级。
+
+## 已知问题
+
+- **运行时入口经符号链接路径启动会静默退出**（2026-12-02 记录，未修）：
+  `apps/web/src/node/bootstrap.ts`（构建为 web 镜像的 `.output/server/index.mjs`）、
+  `packages/platform/src/node/job-engine-migrate.ts`（`dbos:migrate`）与 `packages/evals/src/cli.ts`
+  （`pnpm eval:prompts`）仍手写「是否直接运行」的判断：比较 `process.argv[1]` 与 `import.meta.url`，
+  不解析符号链接。Node 按真实路径加载入口，经符号链接的路径启动时两者不相等，入口代码不执行，
+  进程没有任何输出并以 0 退出。路径含空格或中文不受影响。当前镜像与本地命令都不经符号链接启动，
+  不受影响；以后改部署方式（例如经 `current -> releases/<sha>` 一类符号链接切换的 release 目录）
+  之前，先把这三个入口改为两边取真实路径再比较（做法同 `scripts/lib/is-main.mjs`）。
+  `pnpm check` 的入口判断检查（`scripts/check-entry-guards.mjs`）只覆盖各 `scripts` 目录，不覆盖这三个文件。
+

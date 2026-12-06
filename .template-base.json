@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/ustclhx/saas-template",
+  "commit": "7924051236d4c267165a07b4a856e0b3fab9bd27",
+  "version": null,
+  "clean": false,
+  "params": {
+    "ai": [
+      "text",
+      "video"
+    ],
+    "billing": [
+      "stripe",
+      "paypal"
+    ],
+    "billing-enabled": true,
+    "credits-enabled": true,
+    "domain": "https://memewhirl.com",
+    "features": [],
+    "i18n": false,
+    "image-namespace": "ghcr.io/configure-owner/memewhirl",
+    "locale": "en",
+    "marketing": true,
+    "media-providers": [
+      "fal",
+      "replicate"
+    ],
+    "multi-tenant": false,
+    "name": "memewhirl",
+    "oauth": [
+      "google"
+    ],
+    "plausible-host": "https://plausible.example",
+    "support-email": "support@memewhirl.com",
+    "target": "cloudflare",
+    "theme": "neutral",
+    "turnstile": true
+  },
+  "migrations": [
+    "0000_init",
+    "0001_auth_and_tenancy",
+    "0002_graceful_stryfe",
+    "0003_blue_mentor",
+    "0004_demonic_praxagora",
+    "0005_flippant_garia",
+    "0006_sour_rictor",
+    "0007_rare_moonstone",
+    "0008_public_sister_grimm",
+    "0009_audit_log_append_only",
+    "0010_fantastic_weapon_omega",
+    "0011_smiling_rocket_racer",
+    "0012_thick_maginty",
+    "0013_node_job_engine",
+    "0014_node_job_engine_events",
+    "0015_node_job_scheduling",
+    "0016_job_engine_app_dead_letter",
+    "0017_audit_meta_remove_personal_data",
+    "0018_ai_task_cancel_billing",
+    "0019_user_attribution",
+    "0020_user_attribution_signup_host",
+    "0021_daily_credits",
+    "0022_subject_chat",
+    "0023_feedback_reason",
+    "0024_feedback_share",
+    "0025_ai_agent_turn",
+    "0026_admin_api_token",
+    "0027_admin_step_up",
+    "0028_media_studio",
+    "0029_studio_publication_quota",
+    "0030_media_provider_fallback"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@memewhirl/billing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "seed": "node --env-file-if-exists=../../.env.local --experimental-strip-types scripts/seed.ts",
+    "sync": "node --env-file-if-exists=../../.env.local --experimental-strip-types scripts/sync.ts"
+  },
+  "dependencies": {
+    "@memewhirl/db": "workspace:*",
+    "@memewhirl/platform": "workspace:*",
+    "stripe": "23.0.0",
+    "drizzle-orm": "^0.45.3",
+    "@memewhirl/credits": "workspace:*",
+    "@memewhirl/config": "workspace:*",
+    "@memewhirl/shared": "workspace:*",
+    "@memewhirl/entitlements": "workspace:*",
+    "@memewhirl/auth": "workspace:*",
+    "@memewhirl/email": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.11"
+  }
+}

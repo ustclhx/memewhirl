@@ -1,0 +1,65 @@
+// 业务页面的图标入口（`@memewhirl/ui/icons`，tasks 4.2 审阅）：apps 不直接依赖 lucide-react（pnpm check:deps 拦截），
+// 需要图标时从这里按名称导入，例如 `import { Folder } from '@memewhirl/ui/icons'`，再传给组件的图标槽位
+// （Button leadingIcon、SidebarMenuButton icon、TabsItem icon、CommandMenu 条目 icon 等）。
+// 按名称导出、按需打包：只导入用到的图标，不会把整个图标库带进页面。
+// 这里只登记模板页面用到的常用图标；项目需要更多时在 packages/ui/src/project/ 中按同样方式再导出。
+// 工作台侧边栏（tasks 8.3）：默认导航条目、抽屉菜单按钮与底部升级入口
+// 对话页与嵌入式对话（openspec add-ai-chat-components）：复制回复、回到最新、历史对话、新对话、归档
+// 语言提示条（openspec multilingual-seo 4.2）：Languages
+// agent 对话（openspec add-ai-agents 6.2）：导航与头像 Bot、确认卡片 ShieldCheck、工具卡片 Wrench
+// 页面状态（openspec add-ui-state-components，设计稿 D5）：空状态图标 FileText、SearchX（筛选无结果）
+export {
+  Archive,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  Bot,
+  Calendar,
+  ChartColumn,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+  CircleAlert,
+  Clock,
+  Copy,
+  CreditCard,
+  Ellipsis,
+  File,
+  FileText,
+  Folder,
+  History,
+  House,
+  ImageIcon,
+  Inbox,
+  Info,
+  KeyRound,
+  Languages,
+  LayoutGrid,
+  Link2,
+  Link2Off,
+  ListChecks,
+  LogOut,
+  Mail,
+  Menu,
+  MessageCircle,
+  MessageSquare,
+  Package,
+  Plus,
+  Search,
+  SearchX,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkle,
+  Sparkles,
+  SquarePen,
+  Trash2,
+  User,
+  Users,
+  Wrench,
+  X,
+  Zap,
+} from 'lucide-react'

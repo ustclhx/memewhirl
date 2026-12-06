@@ -1,0 +1,85 @@
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { log } from '@memewhirl/shared/log'
+import { describe, expect, it, vi } from 'vitest'
+import { memes } from './config.ts'
+import { readMemePrompt } from './prompt.server.ts'
+import { memeServerConfig } from './server-config.server.ts'
+
+// 名字含声音的固定参数只能是 false（design D1）
+const AUDIO_PARAM = /^(generate_audio|audio|with_audio|enable_audio|sound)$/
+function audioEnabled(params: Record<string, unknown>) {
+  return Object.entries(params).some(([key, value]) => AUDIO_PARAM.test(key) && value !== false)
+}
+
+const publicDir = fileURLToPath(new URL('../../../public', import.meta.url))
+
+describe('梗配置', () => {
+  it('公开与服务器两份 id 一一对应，id 与 slug 唯一且格式正确', () => {
+    const ids = memes.map((meme) => meme.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(new Set(memes.map((meme) => meme.slug)).size).toBe(memes.length)
+    expect(Object.keys(memeServerConfig).sort()).toEqual([...ids].sort())
+    for (const meme of memes) {
+      expect(meme.id).toMatch(/^[a-z0-9-]+$/)
+      expect(meme.slug).toMatch(/^[a-z0-9-]+$/)
+    }
+  })
+
+  it('示例、卡片与分享图文件都存在，分享图标题每行不超过 9 个字母', () => {
+    for (const meme of memes) {
+      for (const path of [meme.example.video, meme.example.poster, meme.card.image, meme.og.image])
+        expect(existsSync(`${publicDir}${path}`), path).toBe(true)
+      for (const line of meme.og.title)
+        expect(line.replace(/\s/g, '').length).toBeLessThanOrEqual(9)
+    }
+  })
+
+  it('服务器配置：模型键非空，固定参数不得开启声音（版权音乐底线）', () => {
+    for (const [id, server] of Object.entries(memeServerConfig)) {
+      expect(server.modelKey.trim(), id).not.toBe('')
+      for (const [key, value] of Object.entries(server.fixedParams)) {
+        if (AUDIO_PARAM.test(key)) expect(value, `${id}.${key}`).toBe(false)
+      }
+    }
+  })
+
+  it('声音检查能拦住开启声音的写法', () => {
+    expect(audioEnabled({ generate_audio: true })).toBe(true)
+    expect(audioEnabled({ enable_audio: 'true' })).toBe(true)
+    expect(audioEnabled({ generate_audio: false, duration: 6 })).toBe(false)
+  })
+
+  it('公开与服务器配置不含提示词，每个梗按 id 从密钥取值', () => {
+    const fixtures: Record<string, string> = { dance: 'fixture dance', hug: 'fixture hug' }
+    const secret = JSON.stringify(fixtures)
+    for (const meme of memes) {
+      const config = memeServerConfig[meme.id]
+      expect(Object.keys(config ?? {}).sort()).toEqual(['fixedParams', 'modelKey'])
+      expect(config?.fixedParams).not.toHaveProperty('prompt')
+      expect(meme).not.toHaveProperty('prompt')
+      expect(readMemePrompt(meme.id, secret)).toBe(fixtures[meme.id])
+    }
+  })
+
+  it.each([
+    [undefined, 'missing_secret'],
+    ['broken fixture', 'invalid_json'],
+    ['null', 'expected_object'],
+    ['[]', 'expected_object'],
+    ['"fixture"', 'expected_object'],
+    ['{"hug":"fixture"}', 'missing_meme'],
+    ['{"dance":42}', 'invalid_prompt'],
+    ['{"dance":"  "}', 'invalid_prompt'],
+  ] as const)('配置无效时返回 503，日志只包含梗 id 和原因（%#）', (secret, reason) => {
+    const logger = vi.spyOn(log, 'error').mockImplementation(() => {})
+    try {
+      expect(() => readMemePrompt('dance', secret)).toThrowError(
+        expect.objectContaining({ code: 'MEME_UNAVAILABLE', status: 503 }),
+      )
+      expect(logger.mock.calls).toEqual([['meme.prompt_unavailable', { memeId: 'dance', reason }]])
+    } finally {
+      logger.mockRestore()
+    }
+  })
+})

@@ -1,0 +1,419 @@
+import { readFileSync } from 'node:fs'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { signInDestination } from '../auth/auth-client.ts'
+import { isPrerenderedPath } from '../marketing/prerender.ts'
+import { ogImagePath, SITE_OG_IMAGE } from '../seo/metadata.ts'
+import { projectPages } from '../seo/pages.project.ts'
+import { memes } from './config.ts'
+import { memeGridLayout, memePickerClass } from './layout.ts'
+import { reportBody, validateReport } from './report.ts'
+import {
+  canShareVideo,
+  copyPageLink,
+  prepareShareFile,
+  SHARE_FILE_MAX_BYTES,
+  shareVideoFile,
+} from './share.ts'
+import { generateAction, type MemeTaskView, selectedFormMeme, stageFromTask } from './stage.ts'
+import { MEME_TERMS_VERSION } from './terms.ts'
+import { type StageActions, StageView } from './ui/stage-view.tsx'
+import { uploadMemePicture } from './upload.ts'
+
+// 梗生成第一版页面（openspec add-meme-generator-v1 任务组 5）的纯逻辑：版式、舞台状态、分享、落地页清单、投诉校验
+
+describe('Pick a meme 版式按卡片数决定', () => {
+  it('两张两列 16:9，三张及以上三列 4:3，手机始终一列', () => {
+    expect(memeGridLayout(2)).toMatchObject({ columns: 2, imageClass: 'aspect-video' })
+    expect(memeGridLayout(2).gridClass).toBe('grid-cols-1 md:grid-cols-2')
+    expect(memeGridLayout(3)).toMatchObject({ columns: 3, imageClass: 'aspect-4/3' })
+    expect(memeGridLayout(3).gridClass).toBe('grid-cols-1 md:grid-cols-3')
+    expect(memeGridLayout(4).columns).toBe(3)
+    expect(memeGridLayout(1).gridClass).toBe('grid-cols-1')
+  })
+
+  it('生成页梗选项按个数等分', () => {
+    expect(memePickerClass(2)).toBe('grid-cols-2')
+    expect(memePickerClass(3)).toBe('grid-cols-3')
+  })
+})
+
+const task = (patch: Partial<MemeTaskView>): MemeTaskView => ({
+  status: 'queued',
+  memeId: 'dance',
+  aheadCount: null,
+  etaSeconds: null,
+  picture: null,
+  video: null,
+  error: null,
+  ...patch,
+})
+
+describe('舞台状态由 getMemeTask 推出', () => {
+  it('生成舞台只显示本任务的输入图，缺图时进度仍在', () => {
+    const meme = memes[0]
+    if (!meme) throw new Error('missing meme')
+    const render = (picture: string | null) =>
+      renderToString(
+        <StageView
+          stage={{ kind: 'generating', etaSeconds: null }}
+          meme={meme}
+          picture={picture}
+          queueRule={null}
+          actions={{
+            shareMode: 'link',
+            shareFeedback: 'idle',
+            onShare: vi.fn(),
+            onMakeAnother: vi.fn(),
+            onTryAgain: vi.fn(),
+          }}
+        />,
+      )
+    const src = '/api/files/picture?workspaceId=w'
+    expect(render(src)).toContain(`src="${src}"`)
+    expect(render(null)).not.toContain('<img')
+    expect(render(null)).toContain('role="progressbar"')
+  })
+
+  it('单参数任务链接的标题和表单沿用 Hug，用户明确重选可切换到 Dance', () => {
+    const hug = task({ memeId: 'hug' })
+    expect(selectedFormMeme(undefined, hug)).toMatchObject({
+      id: 'hug',
+      landing: { title: 'AI Hug Generator' },
+    })
+    expect(selectedFormMeme('dance', hug).id).toBe('dance')
+  })
+
+  it('没有任务时显示示例', () => {
+    expect(stageFromTask(null)).toEqual({ kind: 'idle' })
+  })
+
+  it('免费排队且前面有人时显示人数；为 0 时直接显示生成中', () => {
+    expect(stageFromTask(task({ aheadCount: 3 }))).toEqual({ kind: 'queued', ahead: 3 })
+    expect(stageFromTask(task({ aheadCount: 0, etaSeconds: 40 }))).toEqual({
+      kind: 'generating',
+      etaSeconds: 40,
+    })
+  })
+
+  it('aheadCount 为 null 的排队任务在优先队，不显示排队数字', () => {
+    expect(stageFromTask(task({ aheadCount: null }))).toEqual({ kind: 'priority' })
+  })
+
+  it('运行中没有可靠估计时不给秒数', () => {
+    expect(stageFromTask(task({ status: 'running' }))).toEqual({
+      kind: 'generating',
+      etaSeconds: null,
+    })
+  })
+
+  it('成功有视频显示结果；成功却没有视频按失败处理', () => {
+    expect(
+      stageFromTask(
+        task({
+          status: 'succeeded',
+          video: { fileId: 'f', downloadUrl: '/api/files/f?workspaceId=w' },
+        }),
+      ),
+    ).toEqual({ kind: 'result', downloadUrl: '/api/files/f?workspaceId=w', posterUrl: null })
+    expect(stageFromTask(task({ status: 'succeeded' }))).toMatchObject({ kind: 'failed' })
+  })
+
+  it('失败与取消带上错误码和是否退分', () => {
+    expect(
+      stageFromTask(
+        task({ status: 'failed', error: { code: 'MEME_QUEUE_TIMEOUT', refunded: true } }),
+      ),
+    ).toEqual({ kind: 'failed', code: 'MEME_QUEUE_TIMEOUT', refunded: true })
+    expect(stageFromTask(task({ status: 'canceled' }))).toEqual({
+      kind: 'failed',
+      code: 'MEDIA_FAILED',
+      refunded: false,
+    })
+  })
+})
+
+describe('主按钮', () => {
+  const base = {
+    signedIn: true,
+    balance: 20,
+    credits: 8,
+    uploaded: true,
+    busy: false,
+    insufficient: false,
+  }
+  it('未登录、积分不足、未上传各自不同', () => {
+    expect(generateAction({ ...base, signedIn: false })).toEqual({ kind: 'sign-in' })
+    expect(generateAction({ ...base, balance: 7 })).toEqual({ kind: 'get-credits' })
+    expect(generateAction({ ...base, insufficient: true })).toEqual({ kind: 'get-credits' })
+    expect(generateAction({ ...base, uploaded: false })).toEqual({
+      kind: 'generate',
+      disabled: true,
+    })
+    expect(generateAction({ ...base, busy: true })).toEqual({ kind: 'generate', disabled: true })
+    expect(generateAction(base)).toEqual({ kind: 'generate', disabled: false })
+  })
+
+  it('登录后恢复带可选梗的合法任务链接，只接受已知梗和单个任务编号', () => {
+    const id = '019baca0-1234-7567-89ab-0123456789ab'
+    const dest = (path: string) =>
+      signInDestination(new URLSearchParams({ redirect: path }).toString())
+    for (const path of [
+      '/create',
+      '/create?meme=hug',
+      `/create?task=${id}`,
+      `/create?meme=hug&task=${id}`,
+    ]) {
+      expect(dest(path)).toBe(path)
+    }
+    expect(dest(`/create?task=${id}&meme=dance`)).toBe(`/create?meme=dance&task=${id}`)
+    for (const path of [
+      'https://evil.example/create',
+      '/create?meme=unknown',
+      '/create?meme=hug&next=//evil',
+      '/create?task=not-a-uuid',
+      `/create?task=${id}&task=${id}`,
+      `/create?meme=hug&meme=dance&task=${id}`,
+    ])
+      expect(dest(path), path).toBe('/app')
+  })
+})
+
+describe('结果页分享', () => {
+  const file = (type: string, size: number) => {
+    const value = new File([], 'meme.mp4', { type })
+    Object.defineProperty(value, 'size', { value: size })
+    return value
+  }
+
+  it('按实际附件判断；设备拒绝、没有接口或抛出异常时回退', () => {
+    const video = file('video/mp4', 1024)
+    expect(canShareVideo({ canShare: ({ files }) => files?.[0] === video }, video)).toBe(true)
+    expect(canShareVideo({ canShare: () => false }, video)).toBe(false)
+    expect(canShareVideo(undefined, video)).toBe(false)
+    expect(
+      canShareVideo(
+        {
+          canShare: () => {
+            throw new Error('denied')
+          },
+        },
+        video,
+      ),
+    ).toBe(false)
+  })
+
+  it('只发 mp4 且不超过 50MB 的视频', () => {
+    const nav = { canShare: () => true }
+    expect(canShareVideo(nav, file('video/mp4', SHARE_FILE_MAX_BYTES))).toBe(true)
+    expect(canShareVideo(nav, file('video/webm', 1024))).toBe(false)
+    expect(canShareVideo(nav, file('video/mp4', SHARE_FILE_MAX_BYTES + 1))).toBe(false)
+  })
+
+  it('真实 H.264 示例可作为附件，同一 MP4 容器有其他编码、超限或设备拒绝该附件时回退', async () => {
+    const bytes = readFileSync(new URL('../../../public/memes/hug/example.mp4', import.meta.url))
+    const request = (body: Uint8Array<ArrayBuffer>, length?: number) =>
+      new Response(body, {
+        headers: {
+          'content-type': 'video/mp4',
+          ...(length === undefined ? {} : { 'content-length': String(length) }),
+        },
+      })
+    const fetchFile = vi.spyOn(globalThis, 'fetch')
+    const prepare = (supported: boolean) =>
+      prepareShareFile(
+        '/private-output',
+        'hug',
+        {
+          canShare: ({ files }) => supported && files?.[0]?.name === 'memewhirl-hug.mp4',
+        },
+        new AbortController().signal,
+      )
+    try {
+      fetchFile.mockResolvedValueOnce(request(bytes))
+      expect(await prepare(true)).toMatchObject({ size: bytes.length, type: 'video/mp4' })
+      fetchFile.mockResolvedValueOnce(request(bytes))
+      expect(await prepare(false)).toBeNull()
+      fetchFile.mockResolvedValueOnce(request(bytes, SHARE_FILE_MAX_BYTES + 1))
+      expect(await prepare(true)).toBeNull()
+      const differentCodec = Buffer.from(
+        Buffer.from(bytes).toString('latin1').replaceAll('avc1', 'hvc1'),
+        'latin1',
+      )
+      fetchFile.mockResolvedValueOnce(request(differentCodec))
+      expect(await prepare(true)).toBeNull()
+    } finally {
+      fetchFile.mockRestore()
+    }
+  })
+
+  it('分享视频文件本身，附上文字和本梗页面地址；用户取消不算失败', async () => {
+    const share = vi.fn(async () => {})
+    const video = file('video/mp4', 10)
+    await expect(
+      shareVideoFile({ share }, video, 'https://memewhirl.com/ai-dance-generator'),
+    ).resolves.toBe('shared')
+    expect(share).toHaveBeenCalledWith({
+      files: [video],
+      text: 'Made with MemeWhirl https://memewhirl.com/ai-dance-generator',
+    })
+    const cancel = async () => {
+      throw new DOMException('cancelled', 'AbortError')
+    }
+    await expect(shareVideoFile({ share: cancel }, video, 'x')).resolves.toBe('cancelled')
+    await expect(
+      shareVideoFile({ share: async () => Promise.reject(new Error('x')) }, video, 'x'),
+    ).resolves.toBe('failed')
+  })
+
+  it('复制成功显示 Copied，失败显示 Couldn’t copy', async () => {
+    await expect(copyPageLink({ writeText: async () => {} }, 'u')).resolves.toBe('copied')
+    await expect(
+      copyPageLink({ writeText: async () => Promise.reject(new Error('no')) }, 'u'),
+    ).resolves.toBe('copy-failed')
+    await expect(copyPageLink(undefined, 'u')).resolves.toBe('copy-failed')
+  })
+
+  it('按钮文字随模式与反馈变化', () => {
+    const meme = memes[0]
+    if (!meme) throw new Error('missing meme')
+    const render = (actions: Partial<StageActions>) =>
+      renderToString(
+        <StageView
+          stage={{ kind: 'result', downloadUrl: '/v.mp4?x=1', posterUrl: null }}
+          meme={meme}
+          picture={null}
+          queueRule={null}
+          actions={{
+            shareMode: 'link',
+            shareFeedback: 'idle',
+            onShare: () => {},
+            onMakeAnother: () => {},
+            onTryAgain: () => {},
+            ...actions,
+          }}
+        />,
+      )
+    expect(render({ shareMode: 'file' })).toContain('>Share<')
+    expect(render({ shareMode: 'link' })).toContain('Copy page link')
+    expect(render({ shareFeedback: 'copied' })).toContain('Copied')
+    expect(render({ shareFeedback: 'copy-failed' })).toContain('Couldn&#x27;t copy')
+  })
+})
+
+describe('梗落地页由配置生成', () => {
+  const context = { locale: 'en', defaultLocale: 'en', now: new Date() } as Parameters<
+    typeof projectPages
+  >[0]
+
+  it('每个梗一页、带专属分享图并预渲染；投诉页与其他页面用通用分享图', () => {
+    const pages = projectPages(context)
+    for (const meme of memes) {
+      const page = pages.find((item) => item.path === `/${meme.slug}`)
+      expect(page).toMatchObject({ title: meme.landing.title, parent: '/' })
+      expect(ogImagePath({ path: `/${meme.slug}`, locale: 'en' })).toBe(`/og/en/${meme.slug}.png`)
+      expect(isPrerenderedPath(`/${meme.slug}`, ['en'])).toBe(true)
+    }
+    expect(pages.some((item) => item.path === '/report')).toBe(true)
+    expect(isPrerenderedPath('/report', ['en'])).toBe(true)
+    expect(isPrerenderedPath('/create', ['en'])).toBe(false)
+    expect(ogImagePath({ path: '/', locale: 'en' })).toBe(SITE_OG_IMAGE)
+    expect(ogImagePath({ path: '/pricing', locale: 'en' })).toBe(SITE_OG_IMAGE)
+  })
+})
+
+describe('投诉表单校验与接口规则一致', () => {
+  const valid = {
+    category: 'likeness' as const,
+    targetUrl: '',
+    description: 'A video uses my face.',
+    contactEmail: 'me@example.com',
+    declaration: true,
+  }
+
+  it('完整填写时没有错误，空字段不发送', () => {
+    expect(validateReport(valid)).toEqual({})
+    expect(reportBody(valid)).toEqual({
+      category: 'likeness',
+      description: 'A video uses my face.',
+      contactEmail: 'me@example.com',
+      declaration: true,
+    })
+  })
+
+  it('逐项指出缺少或不对的字段', () => {
+    expect(
+      validateReport({
+        category: '',
+        targetUrl: '',
+        description: ' ',
+        contactEmail: 'x',
+        declaration: false,
+      }),
+    ).toEqual({ category: true, target: true, contactEmail: true, declaration: true })
+    expect(validateReport({ ...valid, targetUrl: 'javascript:alert(1)' })).toEqual({
+      targetUrl: true,
+    })
+    expect(validateReport({ ...valid, description: '', targetUrl: 'https://x.example/v' })).toEqual(
+      {},
+    )
+  })
+})
+
+describe('生成页上传', () => {
+  const picture = new File(['x'], 'cat.png', { type: 'image/png' })
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  const fileId = '01a24168-dadc-74a3-baf6-bba204939fd1'
+
+  it('服务器记录所选照片的确认后才传输图片，审核通过后返回文件 id', async () => {
+    const fetcher = vi.fn(async (url: string | URL | Request) =>
+      String(url) === '/api/files/uploads'
+        ? json({ fileId, uploadUrl: 'https://r2.example/put', headers: {} })
+        : String(url).startsWith('https://')
+          ? new Response(null, { status: 200 })
+          : json({ id: fileId, status: 'ready' }),
+    ) as unknown as typeof fetch
+    await expect(uploadMemePicture('w', picture, true, fetcher)).resolves.toBe(fileId)
+    const [url, init] = vi.mocked(fetcher).mock.calls[0] ?? []
+    expect(url).toBe('/api/files/uploads')
+    expect(JSON.parse(String(init?.body))).toEqual({
+      workspaceId: 'w',
+      mime: picture.type,
+      size: picture.size,
+      filename: picture.name,
+      rightsConfirmed: true,
+      version: MEME_TERMS_VERSION,
+    })
+  })
+
+  it('未勾选时不发声明，服务器拒绝声明时不传输图片或请求审核', async () => {
+    const fetcher = vi.fn(async () => json({ error: { code: 'TERMS_NOT_ACCEPTED' } }, 409))
+    await expect(uploadMemePicture('w', picture, false, fetcher)).rejects.toMatchObject({
+      code: 'RIGHTS_NOT_CONFIRMED',
+    })
+    expect(fetcher).not.toHaveBeenCalled()
+    await expect(uploadMemePicture('w', picture, true, fetcher)).rejects.toMatchObject({
+      code: 'TERMS_NOT_ACCEPTED',
+    })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it('审核拦截带回原因；非图片不上传', async () => {
+    const fetcher = vi.fn(async (url: string | URL | Request) =>
+      String(url) === '/api/files/uploads'
+        ? json({ fileId, uploadUrl: 'https://r2.example/put', headers: {} })
+        : String(url).startsWith('https://')
+          ? new Response(null, { status: 200 })
+          : json({ error: { code: 'UPLOAD_BLOCKED', details: { reason: 'public_figure' } } }, 422),
+    ) as unknown as typeof fetch
+    await expect(uploadMemePicture('w', picture, true, fetcher)).rejects.toMatchObject({
+      code: 'UPLOAD_BLOCKED',
+      reason: 'public_figure',
+    })
+    const video = new File(['x'], 'clip.mp4', { type: 'video/mp4' })
+    await expect(uploadMemePicture('w', video, true, fetcher)).rejects.toMatchObject({
+      code: 'UNSUPPORTED_TYPE',
+    })
+  })
+})

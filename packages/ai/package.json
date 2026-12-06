@@ -1,0 +1,31 @@
+{
+  "name": "@memewhirl/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.78",
+    "@ai-sdk/deepseek": "^3.0.63",
+    "@ai-sdk/google": "^4.0.93",
+    "@ai-sdk/openai": "^4.0.91",
+    "@memewhirl/config": "workspace:*",
+    "@memewhirl/credits": "workspace:*",
+    "@memewhirl/db": "workspace:*",
+    "@memewhirl/entitlements": "workspace:*",
+    "@memewhirl/shared": "workspace:*",
+    "ai": "^7.0.127",
+    "drizzle-orm": "^0.45.3",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "vitest": "^5.0.3"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "@memewhirl/plugin-media",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/web/ai-media/client.ts",
+    "./parameter-form": "./src/web/ai-media/parameter-form.tsx",
+    "./polling": "./src/web/ai-media/polling.ts",
+    "./schema": "./src/web/ai-media/schema.ts",
+    "./submit.server": "./src/web/submit.server.ts",
+    "./tasks-client": "./src/web/ai-media/tasks-client.ts"
+  },
+  "dependencies": {
+    "@memewhirl/ai": "workspace:*",
+    "@memewhirl/auth": "workspace:*",
+    "@memewhirl/billing": "workspace:*",
+    "@memewhirl/config": "workspace:*",
+    "@memewhirl/credits": "workspace:*",
+    "@memewhirl/db": "workspace:*",
+    "@memewhirl/entitlements": "workspace:*",
+    "@memewhirl/platform": "workspace:*",
+    "@memewhirl/shared": "workspace:*",
+    "@memewhirl/storage": "workspace:*",
+    "@memewhirl/ui": "workspace:*",
+    "@sentry/cloudflare": "^11.6.0",
+    "@tanstack/react-router": "^1.170.41",
+    "@tanstack/react-start": "^1.168.60",
+    "drizzle-orm": "^0.45.3",
+    "react": "^19.3.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "vitest": "^4.1.11"
+  }
+}

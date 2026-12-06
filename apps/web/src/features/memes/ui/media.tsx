@@ -1,0 +1,72 @@
+import { cn } from '@memewhirl/ui'
+import { useEffect, useRef } from 'react'
+import { m } from '../../../paraglide/messages.js'
+
+/** 视频与缩略图上的「AI GENERATED」标注（规格第 2 节 --scrim 底、白字；第 5 节示例视频必须带） */
+export function AiBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'pointer-events-none rounded-xs bg-scrim px-2 py-0.5 font-bold text-micro text-stage-foreground tracking-wider',
+        className,
+      )}
+    >
+      {m.memes_ai_generated()}
+    </span>
+  )
+}
+
+/** 黄绿标签里的短词（梗名）：Anton，不小于 14px */
+export function MemeTag({ children, className }: { children: string; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'rounded-full bg-lime px-3 py-1 font-display text-lime-foreground text-title uppercase',
+        className,
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+/**
+ * 示例视频：静音循环、行内播放，首帧前显示封面。尊重「减少动态效果」：系统开启时只显示封面不自动播放。
+ * 不写 autoPlay 属性，水合后按系统设置决定是否播放，避免减少动态效果的访客先看到一段动画。
+ */
+export function ExampleVideo({
+  src,
+  poster,
+  label,
+}: {
+  src: string
+  poster: string
+  label: string
+}) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const video = ref.current
+    if (!video) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => {
+      if (reduce.matches) video.pause()
+      else void video.play().catch(() => {})
+    }
+    sync()
+    reduce.addEventListener('change', sync)
+    return () => reduce.removeEventListener('change', sync)
+  }, [])
+  return (
+    <video
+      ref={ref}
+      src={src}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      aria-label={label}
+      className="size-full object-contain"
+    />
+  )
+}

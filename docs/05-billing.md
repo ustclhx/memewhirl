@@ -1,0 +1,389 @@
+# 05 · 计费：支付、订阅、积分、权益
+
+## 1. 商业模型
+
+MemeWhirl 只销售三档一次性积分包：100 分 4.99 美元、300 分 12.99 美元、750 分 29.99 美元。默认排队规则下，账户有至少一笔有效购买时，后续视频都走优先队列，即使用的是赠送积分。全额退款或拒付的订单不计入有效购买。下列订阅机制属于模板能力，供历史账务与其他项目使用。
+
+公开定价、账单和结账共用 `packages/billing/src/catalog.ts` 的三档商品定义。购买时核对商品键、积分数、一次性美元报价和上架状态。后台仍可查询历史商品、订单和退款。历史订阅可以查看账期或取消续费，首版关闭恢复续费和换购订阅的入口。
+
+- **订阅套餐**（`plan.type='subscription'`）：按月/年付费，**每月**发放一批积分（年付也按月发放，见 §4「年付按月发放」），并解锁一组权益（可用模型、并发数、席位等）。
+- **积分包**（`plan.type='credit_pack'`）：一次性购买，发放一批有效期较长的积分，不改变权益（或只附加少量权益）。
+- **免费档**：`plan.key='free'`，无需支付记录；注册赠送积分 `signupBonusCredits`（用户领取时触发邮箱验证，验证完成后才发放，见 §4「注册赠送防刷」）。
+- 币种：模板默认单币种（`billing.currency`），多币种作为后续扩展（`plan_price` 已按 currency 建模）。
+  Stripe Checkout 显式传 `adaptive_pricing: { enabled: false }`，买家所在地不会改变扣款币种；
+  回调中出现非 USD 金额时 `money()` 抛出 `BILLING_CURRENCY_MISMATCH`，见 §3「不可重试的失败」。
+
+## 2. 支付 Provider 抽象
+
+```ts
+// packages/billing/src/provider.ts
+export interface PaymentProvider {
+  id: 'stripe' | 'paypal' | 'creem' | 'paddle' | 'polar'
+  capabilities: {
+    portal: boolean          // 平台是否自带客户自助门户
+    changePlan: boolean      // 是否支持订阅内升降级
+    refundsViaApi: boolean
+    merchantOfRecord: boolean
+  }
+  createCheckout(input: {
+    workspaceId: string
+    userId: string
+    price: PlanPrice          // 内部价格，含 provider_price_id
+    mode: 'subscription' | 'one_time'
+    successUrl: string
+    cancelUrl: string
+    customerEmail: string
+  }): Promise<{ url: string; providerRef: string }>
+
+  /** 一次性付款在用户返回后需要显式确认的平台（PayPal capture） */
+  confirmCheckout?(providerRef: string): Promise<void>
+
+  /** 返回该次投递的平台事件 ID（去重键）及拆分出的内部事件；一次投递可拆出多个内部事件 */
+  verifyWebhook(req: Request, rawBody: string): Promise<{ providerEventId: string; events: NormalizedEvent[] }>
+  cancelSubscription(subId: string, opts: { atPeriodEnd: boolean }): Promise<void>
+  resumeSubscription?(subId: string): Promise<void>
+  changePlan?(subId: string, newPrice: PlanPrice): Promise<void>
+  getPortalUrl?(customerId: string, returnUrl: string): Promise<string>
+  refund?(paymentId: string, amount?: number): Promise<void>
+}
+```
+
+### 内部统一事件
+
+```ts
+type NormalizedEvent =
+  | { type: 'checkout.completed'; ... }          // 用于关联 workspace 与平台客户/订阅
+  | { type: 'subscription.activated'; ... }
+  | { type: 'subscription.updated'; ... }        // 升降级、cancel_at_period_end 变化
+  | { type: 'subscription.renewed'; paymentId; periodStart; periodEnd; ... }
+  | { type: 'subscription.past_due'; ... }
+  | { type: 'subscription.canceled'; ... }       // 进入终止状态
+  | { type: 'payment.succeeded'; kind: 'one_time' | 'initial' | 'renewal' | 'adjustment'; ... }
+  | { type: 'payment.refunded'; ... }
+  | { type: 'payment.disputed'; ... }
+```
+
+每个事件都携带 `provider`、`occurredAt`，以及用于定位本地记录的**平台对象 ID**（`providerSubscriptionId` / `providerOrderId` / `providerPaymentId` 等）。
+
+**Workspace 的解析规则**：
+- metadata / `custom_id` 中的 `workspaceId` **只在首次关联时使用**（`checkout.completed`、订阅首次出现），用于建立 `billing_customer` / `subscription` / `purchase` 记录。
+- 之后的所有事件（续费、退款、争议、状态变更）一律通过平台对象 ID 查本地表得到 `workspaceId`，不依赖事件里是否带 metadata（PayPal 的续费 `PAYMENT.SALE.COMPLETED` 只保证带 `billing_agreement_id`）。
+- 查不到本地记录时：先通过 API 拉取该对象，用其 metadata / `custom_id` 补建；仍无法关联则标记 `webhook_event.status='failed'` 并告警，不静默丢弃。
+
+### 平台事件映射与验证状态
+
+| 内部事件 | Stripe | PayPal |
+|---|---|---|
+| checkout.completed（仅关联，不发积分） | `checkout.session.completed` | `CHECKOUT.ORDER.APPROVED` / `BILLING.SUBSCRIPTION.ACTIVATED` |
+| subscription.activated | `customer.subscription.created`（status=active/trialing） | `BILLING.SUBSCRIPTION.ACTIVATED` |
+| subscription.updated | `customer.subscription.updated` | `BILLING.SUBSCRIPTION.UPDATED` |
+| payment.succeeded(initial) | `invoice.paid`（billing_reason=`subscription_create`） | 订阅的首笔 `PAYMENT.SALE.COMPLETED` |
+| subscription.renewed / payment.succeeded(renewal) | `invoice.paid`（billing_reason=`subscription_cycle`；月付↔年付周期末切换的新周期首期为 `subscription_update`，见下文） | 后续 `PAYMENT.SALE.COMPLETED`（带 billing_agreement_id） |
+| subscription.past_due | `invoice.payment_failed` | `BILLING.SUBSCRIPTION.PAYMENT.FAILED` / `SUSPENDED` |
+| subscription.canceled | `customer.subscription.deleted` | `BILLING.SUBSCRIPTION.CANCELLED` / `EXPIRED` |
+| payment.succeeded(one_time) | `checkout.session.completed`（mode=payment, paid） | `PAYMENT.CAPTURE.COMPLETED` |
+| payment.refunded | `charge.refunded` | `PAYMENT.CAPTURE.REFUNDED` / `PAYMENT.SALE.REFUNDED` |
+| payment.disputed | `charge.dispute.created` | `CUSTOMER.DISPUTE.CREATED` |
+
+> Stripe 的真实录制见 `packages/billing/src/stripe/fixtures/recorded`。PayPal 已提交此前 8 条及 2026-10-18 新增 4 条真实 Sandbox 回调（Sale 月付/年付首付、部分/全额退款）；自然续费、争议和其他终态事件尚无真实录制，不能视为这些场景已通过。
+
+**订阅积分只由「付款成功」事件发放**：首付与续费都走 `payment.succeeded(initial|renewal)`，`checkout.session.completed` 只负责关联 workspace 与平台客户/订阅，从而避免首付被发两次积分。Stripe 中 `billing_reason=subscription_update`（升级按比例补差价）记为 `payment.kind='adjustment'`，关联原订阅并保留实际付款和退款记录，不发积分；只有 `initial` / `renewal` 付款发放订阅积分，见 §6。例外是月付↔年付在周期末以 `billing_cycle_anchor=phase_start` 切换时开出的新周期首期：Stripe 同样标为 `subscription_update`，但发票的订阅行只有一条非按比例的整周期行、没有任何按比例行，`classifyStripeBillingReason` 据此归为 `renewal`，按发票行的周期入账并按新价格所属套餐发放该周期首月积分（真实录制 `interval-change-renewal-*`）。含按比例行的 `subscription_update` 仍是 adjustment。
+
+**`payment.provider_payment_id` 的取值**（退款/争议事件靠它找回原付款）：
+
+| 平台 | 取值 | 退款/争议事件中的对应字段 |
+|---|---|---|
+| Stripe | PaymentIntent ID（`pi_...`） | `charge.payment_intent`、`dispute.payment_intent` |
+| PayPal 一次性 | Capture ID | `PAYMENT.CAPTURE.REFUNDED` 中 links 指向的 capture |
+| PayPal 订阅 | Sale ID | `PAYMENT.SALE.REFUNDED` 的 `sale_id` |
+
+> Stripe SDK 23.0.0 锁定 API `2026-09-30.endive`；真实 invoicePayments / PaymentIntent 录制和映射已通过 billing 3.2，见 `packages/billing/src/stripe/recorded.test.ts`。
+
+### Stripe 实现要点
+- SDK 初始化使用 `httpClient: Stripe.createFetchHttpClient()`；验签使用 `constructEventAsync`（Web Crypto）。
+- Checkout Session 的 `metadata` / `subscription_data.metadata` 写入 `workspaceId`、`planPriceId`。
+- 自助管理直接用 Customer Portal（`getPortalUrl`）。
+- **周期末取消的两种形态**：应用经 API 取消时 Stripe 置 `cancel_at_period_end=true`；Customer Portal 的「周期末取消」
+  （API `2026-09-30.endive` 实测）改为设置 `cancel_at`=当前周期末，`cancel_at_period_end` 仍为 false、`canceled_at` 已有值。
+  `stripeCancelsAtPeriodEnd`（`packages/billing/src/stripe/snapshots.ts`）把 `cancel_at_period_end || cancel_at <= 订阅项 current_period_end`
+  都映射为本地 `cancel_at_period_end=true`，换套餐的「先恢复」检查用同一判断。`cancel_at` 晚于当前周期末（远期定时取消，模板不会设置）
+  时下一周期仍会续费，不视为周期末取消。恢复时先读取订阅：Portal 形态以 `cancel_at: ''` 清除，API 形态以 `cancel_at_period_end: false` 撤销。
+- 税务：暂不启用 Stripe Tax；接入 MoR 时由 MoR 处理。
+- **限制**：正式收款需要 Stripe 支持地区的主体；无主体阶段仅用测试模式开发与联调。
+
+
+### PayPal 实现要点
+- 直接使用 REST（`fetch`），自封装：OAuth token（缓存到 KV，按 `expires_in` 过期）、Orders v2、Subscriptions v1、Webhook 验签。
+- 一次性付款：`POST /v2/checkout/orders`（intent=CAPTURE，`custom_id`=workspaceId）→ 用户批准后回到 `successUrl` → 服务端 `capture`（`confirmCheckout`）→ 以 `PAYMENT.CAPTURE.COMPLETED` Webhook 作为最终入账依据（capture 接口与 webhook 谁先到都要幂等）。
+- 订阅：预先在 PayPal 创建 Product + Plan（脚本 `pnpm billing:sync` 从 `plan` 表同步），`POST /v1/billing/subscriptions`（`custom_id`=workspaceId）。
+- Sale 周期：新付款必须匹配当前 `last_payment`，结束时间取实际 `next_billing_time`，不能用 `start_time + 月数` 推算。首付从 `start_time` 开始，续费从紧邻上一笔已入账付款的 `period_end` 开始。已入账 Sale 重放或退款核验复用原付款的不可变周期；竞争订阅尚未入账时可复用补偿任务保存的收据。缺少历史证据时明确失败，不用当前订阅快照猜测旧账期。HTTP、后台重放、退款与 jobs 入口使用同一数据库查询器。
+- 2026-10-11 沙箱首付发现账期推算偏差：订阅开始 `07:17:44 UTC`，实际下次扣款为次月 `10:00 UTC`；旧算法让月度积分宽限少 `2h42m16s`。修复不重写已有付款或积分记录；新收据按实际周期计算完整宽限。离线 API 夹具与隔离 PostgreSQL 联合回归覆盖首付、续费、重放及实际账期末加 24 小时，不能替代自然续费的沙箱验收。
+- 验签：调用 `POST /v1/notifications/verify-webhook-signature`（需 `webhook_id`），失败即拒绝。
+- 无客户门户：账单页周期末取消调用 `suspend`，恢复调用 `activate`；立即取消调用 `cancel`。Subscriptions v1 没有本实现使用的远端周期末取消字段，因此本地保留已付权益至周期末，SUSPENDED 回调不能覆盖本地取消意图；终止后的订阅不能恢复。首版 `capabilities.changePlan=false`，换套餐使用「取消后重新订阅」，重叠处理见 §6。
+
+### 未来 MoR
+Creem / Paddle / Polar 各实现一个 Provider，`capabilities.merchantOfRecord=true`；结账、Webhook、门户均映射到同一套内部事件，业务层无需改动。
+
+## 3. Webhook 处理流程
+
+去重粒度是**一次平台投递**（`providerEventId`），不是拆分后的内部事件；同一投递拆出的多个内部事件在同一事务内一起处理。
+
+```
+1. 读取 raw body（验签必须用原文）
+2. provider.verifyWebhook() → { providerEventId, events }；验签失败返回 400
+3. 事务 A（登记，独立提交）:
+     INSERT webhook_event (provider, provider_event_id, payload, status='received')
+       ON CONFLICT (provider, provider_event_id) DO NOTHING
+   若已存在且 status IN ('processed','ignored') → 返回 200
+4. 事务 B（处理）:
+     BEGIN
+       SELECT ... FROM webhook_event WHERE id=? FOR UPDATE      -- 串行化同一事件的并发重投
+       若 status 已为 processed → COMMIT，返回 200
+       for event of events: applyEvent(event)  // 更新 subscription / purchase / payment，发放或回收积分
+       UPDATE webhook_event SET status='processed', processed_at=now(), error=null
+     COMMIT
+5. 事务后投递 EVENTS_QUEUE（发邮件、站内通知、审计）
+6. 事务 B 异常：ROLLBACK 后另起事务
+     UPDATE webhook_event SET status='failed', error=?, attempts=attempts+1
+   返回 500，让平台重试（重试时从第 4 步继续）
+   不可重试的错误码（当前为 BILLING_CURRENCY_MISMATCH）：同样记 failed 并发运营告警，但返回 200
+```
+
+- 失败记录必须在**独立事务**中写入：事务 B 回滚会撤销其内部的所有写入，若登记与处理放在同一事务里，`failed` 状态和错误信息永远写不进去。
+- 管理后台的「重放」= 对 `failed` 的记录用保存的 `payload` 重新执行第 4 步。
+- **不可重试的失败**：重投无法修复的错误（`NON_RETRYABLE_BILLING_ERRORS`，当前只有币种不符
+  `BILLING_CURRENCY_MISMATCH`）在 `webhook_event.error` 中以错误码开头记录，整笔回滚、不入账也不发积分；
+  `processWebhook` 返回 `retryable: false`，HTTP 入口经运营通知队列发 `webhook.failed` 告警后返回 200，
+  平台不再重投。运营人工核实（如退款或修正配置）后，可在后台重放。
+
+**乱序处理**：订阅状态更新以 `occurredAt` / 平台对象的最新状态为准；收到较旧事件时不覆盖较新状态。必要时通过 API 拉取最新对象（`reconcile`）。
+
+**对账 Cron（每日）**：拉取有效订阅在平台侧的最新状态，修复遗漏的 Webhook。
+
+## 4. 积分
+
+### 发放
+| 场景 | source | source_ref（幂等键） | 过期 |
+|---|---|---|---|
+| 订阅首付 / 续费（月付） | `subscription` | `{payment.id}:0` | 当前周期结束 + 宽限（`rollover=false`）或 `credit_expiry_days` |
+| 年付：首月 | `subscription` | `{payment.id}:0` | 发放日 + 1 个月 + 宽限（`rollover=false`） |
+| 年付：第 2–12 月 | `subscription` | `{payment.id}:{n}`（n=1..11） | 同上；由 Cron 发放 |
+| 购买积分包 | `purchase` | `payment.id` | `credit_expiry_days`（如 365 天）或永久 |
+| 注册赠送 | `signup` | `sha256(规范化邮箱)` | 配置项；领取并完成邮箱验证后发放到个人空间 |
+| 管理员调整 | `admin` | `audit_log.id` | 管理员指定 |
+| 退款返还（AI 失败以外的人工返还） | `refund` | 关联 id | 同原批次 |
+
+发放 = 插入 `credit_grant` + 插入 `credit_ledger(type='grant', delta=+amount)`，同一事务。若空间存在欠费，同一事务内先偿还（见「超额容忍」）。
+
+- **宽限**（`billing.subscriptionCreditGraceHours`，默认 24h）：月度批次的过期时间比周期末多留一段，避免续费 `invoice.paid` 晚到时出现积分空窗；`rollover=false` 时旧批次仍会在宽限结束后过期。
+
+### 年付按月发放
+- `plan.credits` 表示**每月**积分；年付付款成功时只发首月（`n=0`）。
+- **平台字段缺失**：未付款订阅的服务周期允许为空，未确认周期前不授予付费权益；付款快照仍必须给出可验证的付款周期。平台不提供累计部分退款金额时，Provider 返回 `null`，业务层按唯一平台退款 ID 累计本地已验证退款，不把未知值当作零。
+- **付款来源保存**：入账时保存付款对应的 `plan_price_id` 与服务周期（一次性付款无周期），后续换套餐或续费不会改写历史付款的年付发放依据。每个已验证退款记录到 `payment_refund`，以平台退款 ID 去重后累计，跨回调与人工审核使用同一身份。
+- Cron `subscription-grants`（每小时）：使用已付款的历史 `payment.plan_price_id` 与 `period_start/end` 作为年付依据，按原 UTC 月日锚点计算 n=0..11。active/trialing 与仍在已付周期内的周期末取消订阅均继续发放；暂停、欠费、立即取消、已退款或空间删除时停止。补发缺失的 `{payment.id}:{k}`，迟到月份保留原失效时间并在同一事务中过期，`unique(source, source_ref)` 保证幂等。
+- 订阅取消（周期末生效）期间照常按月发放，进入终止状态后停止；退款时按 §「退款与争议」处理该 `payment.id` 下的批次：全额退款回收剩余积分并停止后续发放，部分退款按未退款份额保留并按该份额继续发放。
+
+### 注册赠送防刷
+- **领取触发验证**：注册时不强制验证邮箱（04-auth「登录方式」）。未验证的用户在应用内看到「验证邮箱领取 N 积分」入口，点击后发送验证邮件；在**邮箱验证完成**时发放（Better Auth `emailVerification.afterEmailVerification`）。OAuth 账号的邮箱已验证时，注册后直接发放，无需领取。站点开启 `auth.requireEmailVerification` 时，注册即验证，验证完成后直接发放。
+- MemeWhirl 默认赠送 15 积分。管理员可在运行时设置页调整赠送数，留空沿用项目默认值，填 0 立即停止新赠送。
+- 邮箱验证、第三方账号注册及手动领取共用网段额度。IPv4 按 /24、IPv6 按 /64 汇总，仅存网段的 HMAC。每个网段滚动 30 天内默认最多领取 3 次；超限时账号仍可使用，页面不提示网段限制。
+- 一次性邮箱域名黑名单（`setting` 表可维护），命中则不发赠送积分（仍允许注册）。
+- 同一邮箱规范化（小写、去掉 Gmail 的 `.` 与 `+tag`）后只发一次：`source_ref` 使用规范化邮箱的哈希而非 `user.id`，删号重注册不会再次领取。
+
+### 消费顺序
+按 `expires_at asc nulls last, created_at asc` 依次扣减——先用快过期的（通常是订阅积分），再用积分包。
+
+### 预扣-结算（hold → capture / release）
+
+所有 AI 消费都走该模型，文本也一样（先按上限预扣，再按实际结算）：
+
+```ts
+// packages/credits
+hold(ws, userId, amount, ref, opts?: { expiresAt?: Date }): Promise<Hold>  // 余额不足抛 INSUFFICIENT_CREDITS
+capture(holdId, actualAmount): Promise<{ captured: number; absorbed: number; debited: number; debt: number }>  // 超出部分见下文；差额自动退回
+release(holdId): Promise<void>                      // 全额退回
+```
+
+各计费方式（按次 / 按 token / 按用量单位，见 06-ai §2）在这一层没有区别：调用方用 `estimateCredits` 算出预扣额，用 `actualCredits` 算出实际额，`packages/credits` 只处理积分数量。按次计费时两者相等，不会产生超额。
+
+**状态机**：hold 只允许 `held → captured` 或 `held → released` 两种转换，`capture` / `release` 均以 `UPDATE credit_hold SET status=? WHERE id=? AND status='held'` 开头，影响行数为 0 即抛 `HOLD_NOT_ACTIVE`（调用方据此判断已被其他路径结算，不得重复扣减或退回）。
+
+### 超额容忍（actual > held）
+
+按 token 计费时输入 token 是估算值，按用量单位计费时以服务商回报的 usage 为准，二者都可能超出预扣。原则：**为保证输出完整，不因超额中断生成；平台只在有限额度内承担超出部分，超出额度的由用户承担。**
+
+超出部分 `excess = actual - held` 按以下顺序处理：
+
+| 顺序 | 处理 | 额度（`billing.overage`） |
+|---|---|---|
+| ① 平台承担 | `absorbed = min(excess, 单次额度, 空间当日剩余额度)`，不扣用户积分 | 单次额度 = `min(held × maxRatio, maxCredits)`，如 `min(held × 20%, 50)`；空间当日额度 `dailyBudgetPerWorkspace`，如 200 |
+| ② 从余额补扣 | 剩余部分 `excess - absorbed` 按正常消费顺序从 active 批次扣除，写 `consume` 流水 | — |
+| ③ 记为欠费 | 余额仍不足的部分记入 `credit_debt`，写 `credit_ledger(type='debt', delta=-x)` | — |
+
+- **欠费的偿还与限制**：空间存在欠费（`credit_debt.amount > 0`）时，`hold()` 直接抛 `CREDIT_DEBT`，不再允许新的消费；之后任何一次 `grant`（续费、购买积分包、管理员调整）在同一事务内优先偿还欠费：新批次的 `remaining` 直接少计偿还额，`credit_debt.amount` 同步减少；流水照常写 `grant(+amount)`，另写一条 `debt_repay(delta=0)` 记录偿还额供审计（欠费产生时的 `debt` 流水已经计入了负数，偿还不再改变流水总和）。因此平台的损失上限就是 ① 的额度，③ 只是延后收回。
+- **把超额控制在额度内**：超额应该是少见的估算误差，而不是常态：
+  - 按次计费：不会超额。
+  - 按 token 计费：输出被 `maxOutputTokens` 硬性限制，只有输入估算会偏差，估算宁高勿低（见 06-ai §3）。
+  - 按用量单位计费：预扣按请求参数计算（张数、时长），服务商回报的 usage 超出参数上限时按参数上限结算，并记录异常。
+- **每日承担额度**：按 captured 预扣的结算 `updated_at` 在 UTC 自然日内汇总；创建于昨天、今天结算的预扣计入今天，结算与汇总使用同一事务的 SQL `now()`，同一空间锁保证并发不超额。
+- **监控**：`credit_hold` 记录 `overage_absorbed` / `overage_debited` / `overage_debt`；管理后台按模型统计平台承担的总量，持续偏高说明该模型的 `estimateCredits` 需要调整。
+
+`hold` 的实现（单事务）：
+```sql
+SELECT id, remaining FROM credit_grant
+ WHERE workspace_id = $ws AND status = 'active'
+   AND (expires_at IS NULL OR expires_at > now()) AND remaining > 0
+ ORDER BY expires_at ASC NULLS LAST, created_at ASC
+ FOR UPDATE;
+-- 应用层依次分配，直到满足 amount；不足则 ROLLBACK
+UPDATE credit_grant SET remaining = remaining - $x WHERE id = ...;   -- 每个被分配的批次
+INSERT INTO credit_hold (...), credit_hold_allocation (...);
+```
+
+- `capture`：hold 置为 captured，写 `credit_ledger(type='consume', delta=-(captured + debited))`（一条汇总）；`captured` 是预扣内消费量，`absorbed` / `debited` / `debt` 为互斥的超额分量，四项之和等于实际消费量。差额按 allocation 消费顺序退回对应批次（退回规则同 `release`）。
+- `release`：按 allocation 原路退回 `remaining`。
+- **退回到非 active 批次**：若被退回的批次已是 `expired` / `revoked`（或 `expires_at <= now()`），不改动其 `remaining`，而是在同一事务内立即写一条 `credit_ledger(type='expire' 或 'revoke', delta=-退回量, grant_id=该批次)` 抵消。
+  - 原因：过期 / 收回任务只处理 `status='active'` 的批次，若把积分加回已失效批次的 `remaining`，就再也不会有对应的 expire 流水，`credit_ledger` 与批次余额会永久对不上。
+  - 对账不变式：`sum(credit_ledger.delta) = sum(active 批次 remaining) + sum(held 状态的 hold.amount) - sum(credit_debt.amount)`，由对账 Cron 每日校验并告警。
+
+**超时回收（Cron，每 10 分钟）**：按 `ref_type` 区分，不做一刀切的全额释放：
+
+| ref_type | `expires_at` | 超时处理 |
+|---|---|---|
+| `ai_message` | 创建后 10 分钟（流式请求不可能更久） | 视为结算丢失，按计费方式兜底：按 token → **有用量检查点时按检查点用量 capture**（06-ai §3「用量检查点」），没有检查点才按最低费用（输入 token 计费或 `minCharge`），余量退回；按次 → 消息已有输出（或 `chargeOn='any_output'` 且上游已调用）时 capture 全额，否则 release。全额 release 会让中断请求变成免费使用 |
+| `ai_task` | 不设（`null`），生命周期跟随任务 | 不由 hold 超时触发；由「卡住任务回收」Cron 查询 Workflow 实例状态：实例已结束但 hold 仍为 held → 按任务结果补做 capture / release；实例仍在运行且超过任务硬超时（如 2 小时）→ 先 `terminate` 实例，再将任务标记 failed 并 release |
+
+因为 capture / release 都有状态机校验，Cron 与 Workflow 即使同时结算同一个 hold，也只有一方生效。
+
+### 过期（Cron，每小时）
+`status='active' AND expires_at <= now()` 的批次：写 `credit_ledger(type='expire', delta=-remaining)`（`remaining>0` 时），置 `remaining=0, status='expired'`。被 hold 占用的部分不在此时过期，之后的 capture 正常消费，release 按「退回到非 active 批次」处理。
+
+### 退款与争议
+- 订阅/积分包退款：通过 `payment.id` 找到对应批次（年付为 `{payment.id}:*` 的所有批次）。
+  - **全额退款**：回收全部**剩余**积分（`type='revoke'`，置 `status='revoked'`），被 hold 占用的部分结算时退回到非 active 批次。
+  - **部分退款按比例回收**（Q6，2026-10-15 起）：每个批次只保留未退款份额 `floor(amount × (付款金额 − 累计退款) / 付款金额)`，超出部分从剩余积分中收回（`type='revoke'`，批次仍为 active）。目标按累计退款与该批次已收回总量计算，重放与多次部分退款不会重复收回；hold 释放回来的积分在下次回收时一并计入。年付后续月份的批次仍记录原始积分，发放后立即按同一份额保留。
+  - 已消费部分不追溯：剩余积分不足目标时只收回剩余部分，不产生欠费。
+- 争议（chargeback）：同退款处理，并可将 workspace 标记为受限。
+
+### 退款申请（人工审核）
+
+模板**默认不主动退款**（包括取消订阅和删除账号），用户如有诉求通过退款申请提出，管理员审核通过后才退款：
+
+1. **发起**：账单页的「申请退款」入口，以及删除账号流程中的提醒（见 04-auth-and-tenancy「删除账号」）。用户选择要申诉的付款（只列出 `refundWindowDays` 内、状态为 `succeeded` 的 `payment`），填写理由，创建 `refund_request(status='pending')`。同一笔付款同时只能有一个 pending 申请。
+2. **审核**（`/admin/billing/refunds`）：页面展示该付款对应批次的原始 / 剩余积分，供管理员参考；两者之差包含预扣、过期或收回，不能直接当作已消费用量。
+   - 管理员决定全额或部分退款金额；通过后调用 `provider.refund(paymentId, amount)`（`capabilities.refundsViaApi=false` 的平台转为线下处理并手动标记）。
+   - 驳回需填写原因。
+   - 两种结果都写 `audit_log`，并邮件通知申请人。
+3. **入账**：积分回收不在审核时做，而是等平台的 `payment.refunded` Webhook 到达后，按上面的「退款」规则处理，与用户在平台侧直接退款走同一条路径；申请置 `status='refunded'`。
+4. **联系方式**：申请时记录 `contact_email`，因为删号后 `user.email` 会被匿名化；申请结束（退款完成或驳回）后 30 天清空该字段。
+
+## 5. 权益（Entitlements）
+
+`plan.features` 示例：
+
+```json
+{
+  "models": ["*"],               // 或允许的模型 key / 标签列表
+  "maxConcurrentTasks": 3,
+  "maxSeats": 1,
+  "storageGb": 5,
+  "publicApi": false,
+  "priorityQueue": false,
+  "watermark": true
+}
+```
+
+- 平台管理员在 `/admin/billing/plans` 维护 `features.models`：多选现有模型 key 或 `*`，
+  保留并警告不存在的历史 key，其他权益和价格不变；写入经过实时鉴权并记录前后审计。
+  下一次权益读取即生效，无跨请求权益缓存。首次 seed 的 free 默认 `models=[]`；
+  重跑 `billing:seed` 保留既有 models（包括空列表），其他示例配置仍按 seed 更新。
+- 当前权益 = 所有**生效中**订阅对应 plan 中 `sort` 最高者的 features，否则取 `free` plan；可叠加积分包附带的权益（首版不做）。同一空间可能短暂存在两个生效订阅（换套餐重叠期，见 §6）。
+- 使用方式：`await can(ctx, 'ai.useModel', { modelKey })`、`limit(ctx, 'maxConcurrentTasks')`。
+- 「生效中」在**读取时计算**，不依赖定时任务改状态：
+  - `trialing` / `active`：生效。
+  - `past_due`：在 `past_due_since + billing.pastDueGraceDays` 之前生效，之后视为 free。
+    `past_due_since` 由 `nextPastDueSince()` 统一计算：取本次进入欠费（`past_due`，含 PayPal 挂起的
+    `paused`）的首个时间点；保持欠费期间的订阅更新、每日对账与扣款重试失败都不清空或推后它
+    （Stripe 订阅快照不带欠费时间，不能直接覆盖）；离开欠费状态时清空，再次欠费时重新记录。
+  - `canceled` / `expired`：`now() < current_period_end` 时生效（周期内取消保留权益）。
+  - `paused`：不生效。
+
+## 6. 升降级策略（首版）
+
+| 场景 | 行为 |
+|---|---|
+| 升级（Stripe，同一计费周期） | 立即生效，平台按比例计费；权益立即切换；积分在下一次 `invoice.paid` 按新套餐发放，当前实现不提供立即补发差额开关（Q5） |
+| 降级（Stripe，同一计费周期） | 周期结束时生效（schedule） |
+| 月付 ↔ 年付（Stripe） | 无论档位升降，一律在当前周期结束时生效（复用降级的 schedule，第二段设 `billing_cycle_anchor=phase_start`）：当前周期照常到期，周期末重置锚点并开出新价格的整周期发票，该笔付款按续费入账并发放积分（年付仍按月发放）。未重置锚点时 Stripe 在 `proration_behavior=none` 下会把当前周期直接延长为新周期且不开票（2026-10-24 测试时钟实测）；同周期降级保持原锚点。立即切换会产生按比例的调整账单，年付款无法按续费入账。账单页在确认前提示该生效时间 |
+| PayPal | 首版不支持订阅内升降级：取消当前（周期末生效）+ 新订阅，重叠期见下 |
+
+### 「一个空间一个订阅」约束与重叠期
+
+数据库约束（见 03-data-model §7）：同一空间最多一个「**会续费的**」订阅，即 `status IN ('trialing','active','past_due','paused') AND cancel_at_period_end = false`。已设置周期末取消的旧订阅不计入，因此允许：
+
+- PayPal 换套餐：旧订阅 `cancel_at_period_end=true` 持续到周期末，新订阅立即 active，二者并存至旧订阅到期。
+- 跨平台更换支付方式（Stripe → PayPal 或反之）：同上，先取消旧的（周期末），再新建。
+
+重叠期的规则：
+- 权益取较高套餐（§5）。
+- 积分各自按自身付款发放，不做互相抵扣（新订阅即时付全款，旧订阅已付款的周期正常用完）。
+- 账单页提示「旧套餐将于 X 日结束」。
+
+**结账前置检查**（`createCheckout` 之前，mode=subscription）：
+- 已有「会续费的」订阅且与目标是同一 provider、该 provider 支持 `changePlan` → 拒绝新建，引导走升降级。
+- 否则若已有「会续费的」订阅 → 要求用户确认，服务端先调用 `cancelSubscription(old, { atPeriodEnd: true })`，成功后再创建结账。
+- 即使检查通过，Webhook 写入时仍可能因并发（两个标签页同时结账）撞上唯一约束：此时保留先到的订阅，对后到的订阅调用 `cancelSubscription(atPeriodEnd: false)` + 全额退款，并写 `audit_log` 告警。
+
+## 7. 页面
+
+- `/pricing`：展示一次性积分包和优先排队说明，支付方式按 `billing.providers` 提供。
+- `/app/$slug/billing`：当前套餐、下次扣费、积分余额与批次明细、账单记录、取消/恢复、（Stripe）打开门户。
+- `/app/$slug/usage`：积分流水、按模型/成员的用量统计。
+- `/admin/billing`：付款、订阅、Webhook 事件（可重放）；手动调积分和完整管理能力在 P5。
+
+### 当地货币参考价（`@memewhirl/shared/fx`）
+
+页面需要显示「约 NT$620」这类当地货币估价时，服务端调用 `loadUsdRates({ store, fallback })` 取 USD 基准汇率：
+默认数据源为 Exchange Rate API 免费端点，结果按 `store`（KV、Cache API 或内存）缓存 12 小时；拉取失败、超时或响应无效时
+返回调用方提供的参考值并标记 `source: 'fallback'`，回退结果不缓存。估价只用于展示，不参与扣款，实际金额以支付服务商显示为准。
+该子路径依赖服务端日志，不能进入浏览器包。
+
+**署名要求**：免费端点要求在使用其汇率的页面链接到其站点。凡展示由它得到的估价的页面，须渲染
+`FX_ATTRIBUTION`（文字 `Rates By Exchange Rate API`，链接 `https://www.exchangerate-api.com`），例如放在估价下方的一行小字。
+上线前由项目确认该链接可见；改用其他数据源（传入 `url`）时按该数据源的条款处理署名。模板自身页面不使用该模块。
+
+## 8. 支付模式与生产切换清单
+
+### 本地与预发模拟收款
+
+预发在 Web 和 Jobs 的 `env.staging.vars` 配置 `BILLING_MOCK="enabled"`。本地开发可在 Web、Jobs 各自的 `.dev.vars` 加同一项后重启。模板的 `billing.providers` 继续填 `['stripe', 'paypal']`。
+
+首次为本地或预发环境上架模拟收款报价时，确认数据库连接指向该环境后，运行 `pnpm billing:seed --enable-new-prices`。已上架积分包本次新增的报价会立即启用。直接运行 `pnpm billing:seed` 时，新增报价默认停用。两种命令都会保留已有积分包和报价的上下架状态，渠道同步也保留已有报价状态。目录初始化只写数据库，模拟收款需在对应部署单独开启。
+
+两个渠道都能用已启用的报价进入站内模拟收银页，无需支付平台密钥或价格同步。选择 **Simulate payment** 后由服务端构造签名事件，进入现有 Webhook 入账与通知流程。确认时会重新核对商品和价格；两者任一下架，订单保持待付款，页面提示无法购买。选择 **Cancel** 可返回账单页。
+
+价格页和常见问题按运行时设置 `meme.freeLaneRule` 显示优先排队说明。排队页可直接复用 `apps/web/src/features/memes/queue-copy.ts` 的 `getQueueCopy`。默认规则按有效付款判断，全额退款或拒付的购买不计入；切换为 `no_purchased_credits_in_hold` 时，仅使用购买积分生成的视频优先。设置缺失或读取失败时使用默认规则。
+
+要在非生产环境恢复支付平台测试，移除两端的 `BILLING_MOCK`，按该环境的支付模式配置相应凭据与已同步价格。生产构建在编译时禁用模拟收款，更改运行时变量也无法开启。仅标记为 `development`、`staging` 或 `smoke` 的构建，在显式配置 `PAYMENT_MODE=test` 时允许模拟收款。监控标签不参与开关判断。生产、未构建或未知目标，以及缺少测试支付模式时，请求开启模拟会使支付入口返回 503。生产 Web 和 Jobs 配置要求 `SENTRY_ENVIRONMENT=production`，禁设 `BILLING_MOCK`、`PAYMENT_MODE`。发布在迁移前检查实际部署配置和 Worker 密钥名称，自托管发布检查展开后的 Compose 配置。
+
+### 支付平台模式
+
+`createPaymentRuntime` 是 Web、Jobs 和认证删除步骤共用的支付工厂。非敏感 Worker var `PAYMENT_MODE` 只接受 `test` / `live`，两端 Wrangler 顶层与 `env.staging` 均显式设为 `test`；生产配置暂未启用支付。只有 `SENTRY_ENVIRONMENT=development` 缺少模式时默认 test，staging、production 和未知环境缺失模式时关闭支付：HTTP 支付入口返回 503，Jobs 事件失败并交给既有重试机制。结构化日志 `billing.runtime_invalid` 只包含安全字段名与模式，公开营销定价降级为支付不可用。
+
+| 模式 | Stripe Secret Key | PayPal API origin |
+|---|---|---|
+| test | 仅 `sk_test_` | `https://api-m.sandbox.paypal.com` |
+| live | `sk_live_` 或 `rk_live_` | `https://api-m.paypal.com` |
+
+模式与 Stripe key 错配时在远端请求前返回 503，绝不自动切换；后台显示实际模式。Stripe 已验签事件和后台重放的 `livemode` 也必须匹配当前模式，在平台快照查询和账务写入前拒绝跨模式事件。`STRIPE_WEBHOOK_SECRET` 与 PayPal Client ID / Secret / webhook ID 本身无法通过前缀判断 test/live，必须由部署配置提供同一模式的完整一组；PayPal OAuth、业务请求及验签始终只访问选定 origin，失败不重试另一环境。
+
+生产切换前逐项完成以下清单；本 change 只交付代码与离线验证，未配置 live 凭据或执行真实收款：
+
+- [ ] 解决 路线图 Q9（模板维护资料；请为本项目建立相应记录）：确认 Stripe 正式收款主体及支持地区、账户归属；若选择仅 PayPal 或 MoR，按最终方案配置启用的 provider。代码支持 live 不代表主体已获批准。
+- [ ] 为生产配置独立数据库、KV、队列、域名与价格对象。不要复用测试数据库的 customer、subscription、payment、price ID；现有 `billing:sync` 仍要求 `BILLING_SYNC_MODE=test`，不能用它创建 live 价格。
+- [ ] 在生产 web **和** jobs 配置 `SENTRY_ENVIRONMENT=production`、`PAYMENT_MODE=live`；staging 继续 `PAYMENT_MODE=test`，不修改 staging secrets。生产配置由上线任务单独建立。
+- [ ] 分别为两个 Worker 配置生产 `STRIPE_SECRET_KEY`（优先有足够业务权限的 `rk_live_`）与 `STRIPE_WEBHOOK_SECRET`。密钥通过 Wrangler secrets 安全写入，不写模板、Git、PR 或日志。
+- [ ] 在 Stripe live 环境登记 `https://<生产域名>/api/billing/webhooks/stripe`，订阅 §2 的事件并匹配固定 API 版本；取此 live endpoint 的 signing secret。不要复用 test endpoint 或本地 `stripe listen` secret；签名不通过或事件模式错配都会拒绝入账。
+- [ ] 在 PayPal live 应用取得生产 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET`，登记 `https://<生产域名>/api/billing/webhooks/paypal` 并订阅 §2 所需事件，将此 live webhook ID 配到两个 Worker 的 `PAYPAL_WEBHOOK_ID`。Sandbox 应用、账号、ID 与当前验收 runbook 保持独立。
+- [ ] 上线负责人完成受控真实付款、订阅、退款、回调和 Jobs 对账验收，核对后台 live 标识、账务幂等和积分。回滚到已验证部署；已有 live 账务的数据库不能直接切回 test。
