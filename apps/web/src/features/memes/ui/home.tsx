@@ -50,15 +50,15 @@ export function HomeHero() {
         </div>
         {main && (
           <div className="flex items-end justify-center gap-4 lg:shrink-0 lg:justify-end">
-            {/* 手机上小卡约主卡宽度一半多、上移到主卡下半部分，两张加间隙不超出窄屏；桌面宽 240 */}
+            {/* 手机上小卡 128、主卡 176，上移到主卡下半部分，360 宽也不超出屏幕（设计师第 3 轮）；桌面小卡 240 */}
             {second && (
               <ExampleTile
                 meme={second}
                 compact
-                className="mb-16 w-28 shrink-0 -rotate-4 md:mb-0 md:w-60"
+                className="mb-16 w-32 shrink-0 -rotate-4 md:mb-0 md:w-60"
               />
             )}
-            <ExampleTile meme={main} featured className="w-48 shrink-0 md:w-72" />
+            <ExampleTile meme={main} featured className="w-44 shrink-0 md:w-72" />
           </div>
         )}
       </div>
