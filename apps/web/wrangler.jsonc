@@ -176,12 +176,13 @@
         // 真实视频生成开关（apps/web/src/features/memes/generation.ts）：closed 时服务器拒收生成与上传、页面写明暂未开放；
         // 开放时改为 open 再发布。staging 不设，照常开放（模拟生成）
         "MEME_GENERATION": "closed",
-        "TURNSTILE_SITE_KEY": "",
+        // 生产 Turnstile 站点 memewhirl-production（只允许 memewhirl.com），站点公钥是公开值
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGicWrURJMguCMZi",
         "AI_TEXT_EGRESS": "direct",
         "R2_ACCOUNT_ID": "",
         "R2_FILES_BUCKET": "memewhirl-files-production"
       },
-      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000006" }],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "8646a751341d41c0b4bb89948568ccf6" }],
       "ratelimits": [
         { "name": "RL_AUTH", "namespace_id": "706910", "simple": { "limit": 10, "period": 60 } },
         { "name": "RL_AI", "namespace_id": "706911", "simple": { "limit": 20, "period": 60 } },
@@ -198,10 +199,9 @@
         }
       ],
       "hyperdrive": [
-        // 模板生产资源已于 2026-10-18 拆除（docs/07 §0）：KV 与 Hyperdrive 为占位 ID，
-        // 部署前由 pnpm deploy:resources 按约定名称解析（add-deploy-autoprovision 1.5）。
-        { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000007" },
-        { "binding": "HYPERDRIVE_CACHED", "id": "00000000000000000000000000000008" }
+        // MemeWhirl 生产 KV 与 Hyperdrive 已建（2026-12-06），编号按约定名称由 pnpm deploy:resources 解析后固定于此。
+        { "binding": "HYPERDRIVE", "id": "563449b9b29e4852a8a71745ae3e287b" },
+        { "binding": "HYPERDRIVE_CACHED", "id": "4d80218e9eba4e968d9b5a6f817968fc" }
       ],
       "workflows": [
         {

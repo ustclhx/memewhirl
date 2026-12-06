@@ -147,7 +147,7 @@
       }
     },
     // add-cloud-production-neon 2.1：生产绑定与 staging 一一对应（production runbook §8.B）。
-    // 模板生产资源已于 2026-10-18 拆除（docs/07 §0）：KV 与 Hyperdrive 为占位 ID，由 pnpm deploy:resources 解析。
+    // MemeWhirl 生产 KV 与 Hyperdrive 已建（2026-12-06），编号按约定名称由 pnpm deploy:resources 解析后固定于此。
     // 无真实用户期间用 reduced Cron，开放支付前显式改回 default（成本基线见 production-neon §4）；不设 PAYMENT_MODE / AI_FAULT_INJECTION。
     "production": {
       "name": "memewhirl-jobs-production",
@@ -162,14 +162,17 @@
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
         "CRON_PROFILE": "reduced",
         "R2_ACCOUNT_ID": "",
-        "R2_FILES_BUCKET": "memewhirl-files-production"
+        "R2_FILES_BUCKET": "memewhirl-files-production",
+        // 注册验证与验证码邮件经 Resend 发出（发信域 mail.memewhirl.com），RESEND_API_KEY 随首发密钥上传
+        "EMAIL_TRANSPORT": "resend",
+        "EMAIL_FROM": "MemeWhirl <noreply@mail.memewhirl.com>"
       },
 
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-production" }],
-      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000006" }],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "8646a751341d41c0b4bb89948568ccf6" }],
       "hyperdrive": [
-        { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000007" },
-        { "binding": "HYPERDRIVE_CACHED", "id": "00000000000000000000000000000008" }
+        { "binding": "HYPERDRIVE", "id": "563449b9b29e4852a8a71745ae3e287b" },
+        { "binding": "HYPERDRIVE_CACHED", "id": "4d80218e9eba4e968d9b5a6f817968fc" }
       ],
       "workflows": [
         {
