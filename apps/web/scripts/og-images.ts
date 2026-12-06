@@ -11,6 +11,7 @@ import { resolveShareCardTheme } from '../src/features/share-cards/theme.ts'
 import { createNodeShareCardRenderer } from '../src/node/share-card-renderer.ts'
 import { templateConfig } from '../src/server/template-config.ts'
 import { renderMemeOgImage } from './meme-og-card.tsx'
+import { staticHeaders } from './static-headers.ts'
 
 const root = new URL('..', import.meta.url)
 // 与运行时分享卡片共用字体目录与渲染核心；构建期逐页串行渲染，不触及并发上限。
@@ -69,7 +70,7 @@ function renderPageImage(page: { path: string; locale: string; title: string }) 
 }
 
 /** WASM 与完整字体只在 Node 构建阶段使用，PNG 作为客户端静态资源输出。 */
-export function ogImages(): Plugin {
+export function ogImages({ indexing }: { indexing: boolean }): Plugin {
   return {
     name: 'saas:og-images',
     enforce: 'pre',
@@ -94,10 +95,7 @@ export function ogImages(): Plugin {
       this.emitFile({
         type: 'asset',
         fileName: '_headers',
-        source:
-          '/og/*\n  Cache-Control: public, max-age=86400\n  X-Robots-Tag: noindex\n  X-Content-Type-Options: nosniff\n' +
-          // 分享卡片字体：文件名不变但内容稳定，长期缓存；不被索引
-          '/fonts/share-card/*\n  Cache-Control: public, max-age=31536000, immutable\n  X-Robots-Tag: noindex\n  X-Content-Type-Options: nosniff\n',
+        source: staticHeaders(indexing),
       })
     },
     configureServer(server) {

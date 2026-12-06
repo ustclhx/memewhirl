@@ -129,12 +129,21 @@ describe('公开页面 SEO（4.1–4.3）', () => {
     }
   })
 
-  it('私有路径禁止索引，公开页面保持可索引', () => {
-    for (const path of ['/app', '/app/me/chat', '/account', '/admin', '/api/health']) {
-      expect(privateMeta(path)).toContainEqual({ name: 'robots', content: 'noindex, nofollow' })
+  it('私有路径禁止索引；允许收录时公开页面可索引，整站不收录时公开页面也写 noindex', () => {
+    for (const indexing of [true, false])
+      for (const path of ['/app', '/app/me/chat', '/account', '/admin', '/api/health']) {
+        expect(privateMeta(path, indexing)).toContainEqual({
+          name: 'robots',
+          content: 'noindex, nofollow',
+        })
+      }
+    for (const path of ['/', '/pricing', '/blog/published', '/legal/terms', '/docs/guide']) {
+      expect(privateMeta(path, true)).toEqual([])
+      expect(privateMeta(path, false)).toContainEqual({
+        name: 'robots',
+        content: 'noindex, nofollow',
+      })
     }
-    for (const path of ['/', '/pricing', '/blog/published', '/legal/terms', '/docs/guide'])
-      expect(privateMeta(path)).toEqual([])
   })
 
   it('llms.txt 只列默认语言的公开页面，链接都指向本站', () => {

@@ -291,10 +291,31 @@ export function combineFetch(...fakes) {
       redirect: init.redirect,
     })
     const handler = handlers[url.hostname]
+    // 生产站点的 robots.txt：默认已开放收录（列出本域名站点地图）；关闭收录用 fakeRobots 覆盖
+    if (!handler && url.pathname === '/robots.txt')
+      return new Response(
+        `User-agent: *\nDisallow: /app\nSitemap: https://${url.hostname}/sitemap.xml\n`,
+      )
     if (!handler) throw new Error(`unexpected host ${url.hostname}`)
     return handler(url, init)
   }
   return { fetch, all }
+}
+
+/** 生产站点的 robots.txt：open=false 时为整站不收录（Disallow: /、不列站点地图） */
+export function fakeRobots(host, { open }) {
+  return {
+    handlers: {
+      [host]: (url) =>
+        url.pathname === '/robots.txt'
+          ? new Response(
+              open
+                ? `User-agent: *\nSitemap: https://${host}/sitemap.xml\n`
+                : 'User-agent: *\nDisallow: /\n',
+            )
+          : new Response('not found', { status: 404 }),
+    },
+  }
 }
 
 /** 假钥匙串：values 为条目名 → 值；write 记录写入。 */

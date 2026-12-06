@@ -1,6 +1,7 @@
 import { PVUV_API_ORIGIN, PVUV_SCRIPT_ORIGIN } from '@memewhirl/config'
 
 import { FIRST_TOUCH_DISABLED_ATTRIBUTE } from './features/analytics/first-touch-region.ts'
+import { NOINDEX_VALUE } from './features/seo/indexing.ts'
 
 export interface SecurityHeaderOptions {
   readonly disableFirstTouch?: boolean
@@ -16,6 +17,8 @@ export interface SecurityHeaderOptions {
   readonly clarity?: boolean | undefined
   /** 部署配置了 pvuv site（PVUV_SITE / PVUV_SITES）时放行其脚本与上报域名；未配置时策略不含 pvuv */
   readonly pvuv?: boolean | undefined
+  /** 整站不收录（features/seo/indexing.ts）：每个响应都带 X-Robots-Tag，覆盖上游的值 */
+  readonly noindex?: boolean | undefined
 }
 
 /** 只列出浏览器实际使用的集成；Sentry 目前仅在服务端运行，预留配置的精确 ingest origin。 */
@@ -77,6 +80,7 @@ export function withSecurityHeaders(headers: HeadersInit, options: SecurityHeade
   for (const [name, value] of Object.entries(defaults)) {
     if (!result.has(name)) result.set(name, value)
   }
+  if (options.noindex) result.set('X-Robots-Tag', NOINDEX_VALUE)
   // 带地区标记的文档需要重新验证；已有禁止存储的敏感页面继续遵循上游策略。
   if (options.disableFirstTouch && result.get('content-type')?.includes('text/html')) {
     if (!/\bno-store\b/i.test(result.get('cache-control') ?? ''))

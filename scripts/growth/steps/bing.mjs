@@ -1,3 +1,4 @@
+import { indexingClosedResult } from '../lib/indexing.mjs'
 import { STATUS, worstStatus } from '../lib/steps.mjs'
 import { addVerificationRecord, dnsUnavailable, inactiveZone } from './cloudflare-dns.mjs'
 
@@ -252,6 +253,8 @@ export const bingStep = {
           },
         ],
       }
+    const closed = await indexingClosedResult(ctx, hosts)
+    if (closed) return closed
     const key = await ctx.keychain.read(BING_KEY_ITEM, { envVar: BING_KEY_ENV })
     if (!key.ok)
       return {

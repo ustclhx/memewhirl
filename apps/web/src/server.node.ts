@@ -12,6 +12,7 @@ import {
 import { gateLocaleRequest } from './features/i18n/gate.ts'
 import { localizeRequest } from './features/i18n/request.server.ts'
 import { runPluginFetch } from './features/plugins/extensions.ts'
+import { searchIndexingAllowed } from './features/seo/indexing.ts'
 import { requestWebRuntime } from './node/request-runtime.ts'
 import { nodePlugins } from './plugins.node.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
@@ -80,6 +81,7 @@ export default {
       clarity: Boolean(templateConfig.analytics.clarityProjectId.trim()),
       pvuv: pvuvSite(templateConfig.features.analytics, process.env) !== null,
       storageOrigin: process.env.S3_ENDPOINT,
+      noindex: !searchIndexingAllowed(),
     })
     headers.set('x-request-id', runtime.requestMeta.requestId)
     return new Response(response.body, {

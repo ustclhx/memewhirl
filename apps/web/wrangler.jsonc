@@ -171,6 +171,8 @@
         "PVUV_SITE": "",
         "PVUV_SITES": "",
         "APP_URL": "https://memewhirl.com",
+        // 整站收录开关（apps/web/src/features/seo/indexing.ts）：正式开放收录前保持 off，开放时改为 on 再发布
+        "SEARCH_INDEXING": "off",
         "TURNSTILE_SITE_KEY": "",
         "AI_TEXT_EGRESS": "direct",
         "R2_ACCOUNT_ID": "",

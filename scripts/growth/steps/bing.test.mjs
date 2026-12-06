@@ -5,6 +5,7 @@ import {
   combineFetch,
   fakeBing,
   fakeCloudflareDns,
+  fakeRobots,
   runProvision,
   ZONE_ID,
 } from './cloudflare-dns.fakes.mjs'
@@ -32,6 +33,18 @@ const methods = (bing) => bing.calls.map((call) => call.method)
 const secrets = (bing) => [CF_TOKEN, BING_KEY, CODE, bing.code, `${bing.code}.example.org`]
 
 describe('bing 步骤（add-growth-autoprovision 4.4）', () => {
+  it('生产未开放收录（robots.txt 禁止全站）：不适用，不调用 Bing 也不提交站点地图', async () => {
+    const fakeB = fakeBing()
+    const net = combineFetch(fakeB, fakeCloudflareDns(), fakeRobots('example.org', { open: false }))
+    const result = await runProvision(['--env', 'production', '--only', 'bing', '--apply'], {
+      fetch: net.fetch,
+      keychain: KEYCHAIN,
+    })
+    assert.match(result.out, /bing）：不适用，生产未开放收录/)
+    assert.equal(result.code, 0)
+    assert.ok(net.all.every((call) => call.host !== 'ssl.bing.com'))
+  })
+
   it('已验证且站点地图已提交：ok，只读', async () => {
     const env = setup({
       bing: {
@@ -94,6 +107,8 @@ describe('bing 步骤（add-growth-autoprovision 4.4）', () => {
       .filter((item, index, all) => item !== all[index - 1])
     assert.deepEqual(timeline, [
       'cf:GET /user/tokens/verify',
+      // 先确认生产已开放收录（robots.txt 列出站点地图）
+      'cf:GET /robots.txt',
       'bing:GetUserSites',
       'cf:GET /zones',
       'bing:AddSite',

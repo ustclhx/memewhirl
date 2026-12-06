@@ -4,6 +4,8 @@
 
 建站顺序为 `create-project` → `deploy:resources`（Cloudflare）→ 首次部署 → `growth:provision`。首次部署成功后，在项目根目录、本机 macOS 图形界面会话中运行。所选环境须已迁移数据库，站点地图须可访问，启用了管理员 MCP 时其端点须能响应 `ping`。凭据放本机钥匙串。增长接入出错时，可修复后单独重跑，发布流水线照常运行。参见 [部署准备](../07-infrastructure.md#0-部署准备)。
 
+生产整站收录开关（`SEARCH_INDEXING`，见[生产数据库与发布 §1b](production-neon.md#1b-收录开关)）关闭时，线上 robots.txt 禁止全站抓取、不列站点地图，`gsc` 和 `bing` 两步先读线上 robots.txt，未开放即记为「不适用」，不验证站点、不提交站点地图，也不计入退出码；此时也不建 `INDEXNOW_KEY`。上线初期只接管理员令牌和统计，负责人同意开放收录、生产改为 `on` 发布后，再运行 `pnpm growth:provision --env production --only gsc,bing,indexnow --apply`。
+
 ## 先计划，再执行
 
 ```sh

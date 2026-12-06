@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { STATIC_BYPASS_PATHS } from '../../scripts/static-headers.ts'
 
 /**
  * 认证页 fieldset 在 hydration 前保持 disabled。发布刚生效时曾两次出现 30 秒内未 hydration
@@ -97,4 +98,16 @@ test('登录页有邮箱入口，谷歌凭据待建时没有谷歌入口', async
   await waitHydrated(page, page.getByLabel('Email').first(), problems)
   await expect(page.getByLabel('Email').first()).toBeVisible()
   await expect(page.getByText('Continue with Google')).toHaveCount(0)
+})
+
+// 预发永远不收录（features/seo/indexing.ts）：robots.txt 禁止全站，页面和所有绕过 Worker 的静态路径（含其 404）都带 noindex。
+test('预发不收录：robots.txt 禁止全站，页面与静态 404 都带 noindex 响应头', async ({ request }) => {
+  const robots = await request.get('/robots.txt')
+  expect(robots.status()).toBe(200)
+  expect(await robots.text()).toBe('User-agent: *\nDisallow: /\n')
+  const paths = ['/', ...STATIC_BYPASS_PATHS.map((path) => path.replace('*', '__smoke_missing'))]
+  for (const path of paths) {
+    const response = await request.get(path, { maxRedirects: 0 })
+    expect(response.headers()['x-robots-tag'], path).toContain('noindex')
+  }
 })
