@@ -495,3 +495,23 @@ export function BillingError({ onRetry }: { onRetry(): void }) {
     </div>
   )
 }
+
+/** 能付款的渠道：渠道可用，且在本次可购买的价格里有该渠道的可售价格 */
+export function availablePurchaseProviders<P extends { id: string; available: boolean }>(
+  providers: readonly P[],
+  purchasePrices: readonly { provider: string; available: boolean }[],
+): P[] {
+  return providers.filter(
+    (channel) =>
+      channel.available &&
+      purchasePrices.some((price) => price.available && price.provider === channel.id),
+  )
+}
+
+/**
+ * 「暂不能付款」提示：所有者且没有可付款渠道时显示。收款关闭（渠道全部不可用）与没有上架价格
+ * 两种情况都要提示，所以不以存在生效价格为前提。
+ */
+export function paymentsUnavailableNotice(owner: boolean, availableProviders: readonly unknown[]) {
+  return owner && availableProviders.length === 0
+}

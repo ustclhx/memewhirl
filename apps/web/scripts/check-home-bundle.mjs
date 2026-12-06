@@ -9,7 +9,7 @@
 // StartClient 与整棵路由树，水合必然下载）；发现 zod 时按 sourcemap 列出引用 zod 的源文件，便于定位
 // （0.5.8 起只列生成代码实际使用 zod 绑定的文件）。
 // 用法：node scripts/check-home-bundle.mjs [dist/client] [dist/server]；`pnpm build` 在预渲染后自动执行。
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
@@ -48,6 +48,26 @@ export const RENDERER_MARKERS = [
 export const HYDRATION_PATTERNS = [
   { marker: 'DataTable', pattern: /["']?data-slot["']?\s*:\s*[`"']data-table[`"']/ },
 ]
+
+/**
+ * 全部客户端脚本都不得含服务端代码：数据库驱动与 Stripe 服务端 SDK 进到浏览器会在启动时抛错
+ * （如 Buffer is not defined），使整页交互失效。常见原因是 *.functions.ts 顶层用 typeof 引用了服务端函数。
+ */
+export const SERVER_ONLY_MARKERS = ['PostgresError', 'api.stripe.com']
+
+/** 扫描 assets 下全部客户端脚本，不限首页闭包 */
+export function clientServerOnlyViolations(clientDir) {
+  const assets = join(clientDir, 'assets')
+  if (!existsSync(assets)) return []
+  const violations = []
+  for (const name of readdirSync(assets)) {
+    if (!name.endsWith('.js')) continue
+    const text = readFileSync(join(assets, name), 'utf8')
+    for (const marker of SERVER_ONLY_MARKERS)
+      if (text.includes(marker)) violations.push({ asset: `/assets/${name}`, marker })
+  }
+  return violations
+}
 
 /** 在水合闭包中查找 HYDRATION_PATTERNS */
 export function hydrationViolations(clientDir, files) {
@@ -353,7 +373,17 @@ if (isMain(import.meta.url)) {
     for (const { asset, marker } of server?.violations ?? [])
       console.error(`  - 服务端 ${asset} 含 "${marker}"`)
     process.exitCode = 1
-  } else if (process.exitCode !== 1) {
+  }
+  const serverOnly = clientServerOnlyViolations(clientDir)
+  if (serverOnly.length > 0) {
+    console.error(
+      '客户端包检查失败：浏览器端脚本混入了服务端代码（数据库驱动 / Stripe 服务端 SDK），页面启动会报错。' +
+        '检查 *.functions.ts 等文件顶层是否用 typeof 引用了服务端函数，改为从 @memewhirl/db 等包做纯类型导入。',
+    )
+    for (const { asset, marker } of serverOnly) console.error(`  - 客户端 ${asset} 含 "${marker}"`)
+    process.exitCode = 1
+  }
+  if (process.exitCode !== 1) {
     console.log(
       `首页包检查通过：${files.length} 个脚本，gzip 合计 ${gzipBytes} B${budget === null ? '' : ` / 预算 ${budget} B`}` +
         `；水合闭包 ${hydration.length} 个脚本，gzip 合计 ${hydrationGzipBytes} B`,

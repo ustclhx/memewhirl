@@ -8,6 +8,7 @@ import {
   budgetViolation,
   checkHomeBundle,
   checkServerHomeBundle,
+  clientServerOnlyViolations,
   decodeMappings,
   entryDynamicImports,
   entryScripts,
@@ -79,6 +80,21 @@ describe('营销预渲染构建后处理', () => {
     expect(inline.stderr).toContain('未找到可内联样式表的 HTML')
     expect(check.status).toBe(1)
     expect(check.stderr).toMatch(/ENOENT.*index\.html/)
+  })
+})
+
+describe('客户端包不含服务端代码', () => {
+  it('任一客户端脚本（不限首页闭包）含数据库驱动或 Stripe 服务端 SDK 时报出', () => {
+    const root = fixture({
+      'index.html': '<script type="module" src="/assets/entry.js"></script>',
+      'assets/entry.js': '',
+      'assets/billing.js': 'class PostgresError extends Error{};const h="api.stripe.com";',
+      'assets/clean.js': 'const s="stripe";',
+    })
+    expect(clientServerOnlyViolations(root)).toEqual([
+      { asset: '/assets/billing.js', marker: 'PostgresError' },
+      { asset: '/assets/billing.js', marker: 'api.stripe.com' },
+    ])
   })
 })
 

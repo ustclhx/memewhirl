@@ -4,6 +4,7 @@ import {
   notifyRefundRequest,
   submitRefundRequest,
 } from '@memewhirl/billing'
+import type { Database } from '@memewhirl/db'
 import { requireCapability } from '@memewhirl/platform'
 import { AppError } from '@memewhirl/shared'
 import { createServerFn } from '@tanstack/react-start'
@@ -16,8 +17,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { enqueueRefundOperations } from '../notifications/operations.ts'
 
 const workspace = z.object({ slug: z.string().min(1).max(64) })
-type RefundDb = Parameters<typeof listRefundablePayments>[0]['db']
-function options(db: RefundDb) {
+function options(db: Database) {
   let runtime: ReturnType<typeof createPaymentRuntime>
   try {
     runtime = createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
@@ -31,7 +31,7 @@ function options(db: RefundDb) {
   return { ...listOptions(db), providers: runtime.providers }
 }
 /** 列出可退款付款只读本地记录，不需要支付渠道；收款关闭时账单页照常显示 */
-function listOptions(db: RefundDb) {
+function listOptions(db: Database) {
   return {
     db,
     providers: {},

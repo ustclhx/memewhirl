@@ -95,7 +95,7 @@ import { isCreditPackOffer } from '@memewhirl/billing'
 import { handlePaymentWebhook } from '../../routes/api/billing/webhooks/$provider.ts'
 import { getMarketingPricing } from '../marketing/pricing.functions.ts'
 import { getAdminBilling, replayAdminWebhook } from './admin.functions.ts'
-import { checkoutCustomer, getCustomerBilling } from './customer.functions.ts'
+import { checkoutCustomer, getCustomerBilling, getPublicPricing } from './customer.functions.ts'
 import { createBillingDeletionSteps as billingDeletionSteps } from './deletion.server.ts'
 import { getCustomerRefunds, requestCustomerRefund } from './refund.functions.ts'
 
@@ -165,6 +165,51 @@ it('production with payments closed still renders the customer billing page with
     getCustomerRefunds as unknown as (input: unknown) => Promise<{ payments: unknown[] }>
   )({ context, data: { slug: 'team' } })
   expect(refunds.payments).toEqual([])
+  expect(mocks.status).not.toHaveBeenCalled()
+})
+
+const STRIPE_ENV = {
+  PAYMENT_MODE: 'test',
+  STRIPE_SECRET_KEY: 'sk_test_fixture',
+  STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+}
+const PAYPAL_ENV = {
+  PAYPAL_CLIENT_ID: 'paypal-client-fixture',
+  PAYPAL_CLIENT_SECRET: 'paypal-secret-fixture',
+  PAYPAL_WEBHOOK_ID: 'paypal-webhook-fixture',
+}
+it.each([
+  ['未配置', { SENTRY_ENVIRONMENT: 'production' }, { stripe: false, paypal: false }],
+  ['只配 Stripe', STRIPE_ENV, { stripe: true, paypal: false }],
+  ['两家都配齐', { ...STRIPE_ENV, ...PAYPAL_ENV }, { stripe: true, paypal: true }],
+])('收款配置矩阵（%s）：账单页、公开价格与营销定价的渠道状态一致', async (_case, env, expected) => {
+  Object.assign(mocks.env, env)
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const context = {
+    db: mocks.db,
+    workspace: { id: 'workspace' },
+    member: { role: 'owner' },
+    user: { id: 'user', email: 'owner@example.test' },
+    workspaceReadOnly: false,
+  }
+  const want = [
+    { id: 'stripe', available: expected.stripe },
+    { id: 'paypal', available: expected.paypal },
+  ]
+  const billing = await (
+    getCustomerBilling as unknown as (input: unknown) => Promise<{
+      catalog: { providers: unknown }
+    }>
+  )({ context, data: { slug: 'team' } })
+  expect(billing.catalog.providers).toEqual(want)
+  const publicPricing = await (
+    getPublicPricing as unknown as () => Promise<{ providers: unknown }>
+  )()
+  expect(publicPricing.providers).toEqual(want)
+  const marketing = await (
+    getMarketingPricing as unknown as () => Promise<{ providers: unknown }>
+  )()
+  expect(marketing.providers).toEqual(want)
   expect(mocks.status).not.toHaveBeenCalled()
 })
 
