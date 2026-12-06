@@ -220,6 +220,10 @@ GRANT pg_read_all_data TO readonly;
 
 **C. 生产 Worker secrets**——名称以首发清单为准（`scripts/production/first-release-secrets.mjs` 的 `FIRST_RELEASE_REQUIRED`，正式阶段另加两端 `SENTRY_DSN`，见 §9），值需用户提供或新生成（如 `BETTER_AUTH_SECRET` 新随机值，OAuth / Turnstile 需为本项目生产域名新建生产应用）。
 
+## 8a. 调价
+
+调价只改金额（新建报价或调整报价金额）；要改某个积分包或套餐送的积分数，新建一个套餐（新 key），不要改原套餐的积分数。付款入账时按套餐当前的积分数发放，改原套餐会让已下单未入账的订单、已售出订单的退款回收和对账按新数字计算，与买家当时看到的不一致。旧套餐不再售卖时只下架（`active=false`），不删除。
+
 ## 9. 生产 Worker secrets
 
 按功能开关与两端运行时实际读取点建立清单，以首发清单 `scripts/production/first-release-secrets.mjs` 的 `FIRST_RELEASE_REQUIRED` 为准（预发检查 `scripts/staging/check-secrets.mjs` 与它同源）。写入前核对目标 Worker/environment。值由用户提供或安全生成，真值经交互或 stdin 写入；仅用 `wrangler secret list --env production` 核对名称。
