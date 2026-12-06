@@ -13,6 +13,7 @@ import {
   snapshotProblem,
   snapshotSitemaps,
   submitChanged,
+  submitIndexNow,
   validLastmod,
 } from './submit-indexnow.mjs'
 
@@ -33,6 +34,7 @@ function site({
   missing = [],
   post = 200,
   delay = 0,
+  indexing = true,
 }) {
   const posts = []
   const pages = []
@@ -54,6 +56,11 @@ function site({
       return new Response('', { status: post })
     }
     if (origin !== SITE) throw new Error(`fetched other site ${input}`)
+    // 线上收录开关：开放时 robots.txt 列出站点地图，关闭时禁止全站抓取
+    if (pathname === '/robots.txt')
+      return new Response(
+        indexing ? `User-agent: *\nSitemap: ${SITE}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n',
+      )
     if (pathname === '/sitemap.xml')
       return new Response(
         `<sitemapindex>${children.map((path) => `<sitemap><loc>${SITE}${path}</loc></sitemap>`).join('')}<sitemap><loc>https://other.example/sitemap/en.xml</loc></sitemap></sitemapindex>`,
@@ -106,6 +113,29 @@ test('changedUrls: new and lastmod-changed URLs; unchanged and blank<->date swit
     ),
     { added: ['new'], updated: ['b'] },
   )
+})
+
+test('site closed for indexing (robots.txt Disallow: /): full and changed submissions send nothing even with a key', async () => {
+  const maps = { '/en.xml': urlset(url('/a', '2026-11-01'), url('/b')) }
+  const open = site({ maps })
+  const { before } = await snapshot(open.fetchImpl)
+  const closed = site({
+    maps: { '/en.xml': urlset(url('/a', '2026-11-02'), url('/new')) },
+    indexing: false,
+  })
+  const { result, log } = await run({ before, fetchImpl: closed.fetchImpl })
+  assert.deepEqual(result, { status: 'skipped', count: 0 })
+  assert.match(log, /site is not open for indexing/)
+  const lines = []
+  const full = await submitIndexNow({
+    baseUrl: SITE,
+    key: 'secret-key',
+    fetchImpl: closed.fetchImpl,
+    write: (line) => lines.push(line),
+  })
+  assert.deepEqual(full, { status: 'skipped' })
+  assert.match(lines.join('\n'), /not open for indexing/)
+  assert.equal(closed.posts.length, 0)
 })
 
 test('a fix-only release with an unchanged sitemap submits nothing', async () => {
@@ -496,6 +526,7 @@ test('root or child sitemaps answering anything but HTTP 200 (such as 206) submi
       const path = new URL(String(input)).pathname
       calls.push(path)
       if (init?.method === 'POST') return new Response('', { status: 200 })
+      if (path === '/robots.txt') return new Response(`Sitemap: ${SITE}/sitemap.xml\n`)
       if (path in maps) return new Response(maps[path], { status: path === partial ? 206 : 200 })
       return new Response('<html></html>', { status: 200 })
     }

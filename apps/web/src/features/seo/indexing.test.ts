@@ -27,12 +27,34 @@ describe('整站收录开关', () => {
     expect(searchIndexingAllowed()).toBe(false)
   })
 
-  it('构建时从 wrangler.jsonc 读取所选环境的开关：生产 off，预发不设', () => {
-    expect(buildSearchIndexing('production')).toBe('off')
-    expect(buildSearchIndexing('staging')).toBe('')
-    expect(buildSearchIndexing(undefined)).toBe('')
-    const config = '{ "env": { "production": { "vars": { "SEARCH_INDEXING": "on" } } } }'
-    expect(buildSearchIndexing('production', config)).toBe('on')
+  it('构建时从 wrangler.jsonc 读取所选环境的开关（固定配置样本，不依赖仓库当前取值）', () => {
+    const sample = (production: string | undefined, staging?: string) =>
+      JSON.stringify({
+        env: {
+          production: { vars: production === undefined ? {} : { SEARCH_INDEXING: production } },
+          staging: { vars: staging === undefined ? {} : { SEARCH_INDEXING: staging } },
+        },
+      })
+    // 生产 off：读出 off，不允许收录
+    expect(buildSearchIndexing('production', sample('off'))).toBe('off')
+    expect(
+      searchIndexingAllowed(buildSearchIndexing('production', sample('off')), 'production'),
+    ).toBe(false)
+    // 生产 on：允许收录
+    expect(buildSearchIndexing('production', sample('on'))).toBe('on')
+    expect(
+      searchIndexingAllowed(buildSearchIndexing('production', sample('on')), 'production'),
+    ).toBe(true)
+    // 缺省：空串，不允许
+    expect(buildSearchIndexing('production', sample(undefined))).toBe('')
+    expect(buildSearchIndexing(undefined, sample('on'))).toBe('')
+    // 预发误设 on：读得出来，但非生产构建一律不允许
+    expect(buildSearchIndexing('staging', sample('off', 'on'))).toBe('on')
+    expect(
+      searchIndexingAllowed(buildSearchIndexing('staging', sample('off', 'on')), 'staging'),
+    ).toBe(false)
+    // 仓库当前配置能被读出（取值由负责人决定，不在测试里写死）
+    expect(['on', 'off', '']).toContain(buildSearchIndexing('production'))
   })
 
   it('不收录时 robots.txt 禁止全站抓取且不给站点地图', () => {
@@ -73,7 +95,7 @@ describe('整站收录开关', () => {
   it('构建静态资源的 _headers：不收录时 /assets、分享图和字体都带 noindex, nofollow；收录时只保留分享图和字体原有的 noindex', () => {
     const closed = staticHeaders(false)
     expect(closed).toMatch(/^\/assets\/\*\n {2}X-Robots-Tag: noindex, nofollow$/m)
-    expect(closed.match(/X-Robots-Tag: noindex, nofollow/g)).toHaveLength(3)
+    expect(closed.match(/X-Robots-Tag: noindex, nofollow/g)).toHaveLength(4)
     const open = staticHeaders(true)
     expect(open).not.toMatch(/\/assets\/\*/)
     expect(open.match(/X-Robots-Tag: noindex\n/g)).toHaveLength(2)

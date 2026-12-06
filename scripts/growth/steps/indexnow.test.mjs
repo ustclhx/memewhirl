@@ -5,7 +5,7 @@ import { assertNoSecrets, runProvision } from './cloudflare-dns.fakes.mjs'
 const KEY = 'indexnow-key-secret-0003'
 
 /** 假站点地图与 IndexNow 端点；fail 中的主机提交时返回 500。 */
-function fakeSites({ fail = [] } = {}) {
+function fakeSites({ fail = [], closed = [] } = {}) {
   const calls = []
   async function fetch(input, init = {}) {
     const url = new URL(input)
@@ -14,6 +14,12 @@ function fakeSites({ fail = [] } = {}) {
       const body = JSON.parse(init.body)
       return new Response(null, { status: fail.includes(body.host) ? 500 : 200 })
     }
+    if (url.pathname === '/robots.txt')
+      return new Response(
+        closed.includes(url.hostname)
+          ? 'User-agent: *\nDisallow: /\n'
+          : `User-agent: *\nSitemap: https://${url.hostname}/sitemap.xml\n`,
+      )
     if (url.pathname === '/sitemap.xml')
       return new Response(
         `<urlset><url><loc>https://${url.hostname}/</loc></url><url><loc>https://${url.hostname}/pricing</loc></url></urlset>`,
@@ -34,6 +40,19 @@ describe('indexnow 步骤（add-growth-autoprovision 4.5）', () => {
     assert.equal(result.code, 0)
   })
 
+  it('生产未开放收录（robots.txt 禁止全站）：即使有 INDEXNOW_KEY 也不适用、0 次推送', async () => {
+    const sites = fakeSites({ closed: ['a.com'] })
+    const result = await runProvision(['--env', 'production', '--only', 'indexnow', '--apply'], {
+      fetch: sites.fetch,
+      env: { INDEXNOW_KEY: KEY },
+      hosts: ['a.com'],
+    })
+    assert.match(result.out, /indexnow）：不适用，生产未开放收录/)
+    assert.equal(result.code, 0)
+    assert.equal(sites.calls.filter((call) => call.method === 'POST').length, 0)
+    assertNoSecrets(assert, result, [KEY])
+  })
+
   it('计划模式只列出将提交的站点，不发送', async () => {
     const sites = fakeSites()
     const result = await runProvision(['--env', 'production', '--only', 'indexnow'], {
@@ -44,7 +63,8 @@ describe('indexnow 步骤（add-growth-autoprovision 4.5）', () => {
     assert.match(result.out, /indexnow）：待执行，将提交 2 个站点/)
     assert.match(result.out, /向 IndexNow 提交 https:\/\/a\.com /)
     assert.match(result.out, /向 IndexNow 提交 https:\/\/b\.com /)
-    assert.equal(sites.calls.length, 0)
+    // 只读线上 robots.txt 确认已开放收录，不向 IndexNow 发送
+    assert.equal(sites.calls.filter((call) => call.method === 'POST').length, 0)
     assertNoSecrets(assert, result, [KEY])
   })
 

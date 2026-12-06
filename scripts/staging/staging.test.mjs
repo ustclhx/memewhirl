@@ -498,6 +498,8 @@ test('IndexNow submits only this site URLs, skips without a key and never fails 
   const calls = []
   const fetchImpl = async (url, init) => {
     calls.push({ url: String(url), init })
+    // 线上已开放收录：robots.txt 列出本站站点地图
+    if (String(url).endsWith('/robots.txt')) return new Response(`Sitemap: ${SITE}/sitemap.xml\n`)
     if (String(url).endsWith('/sitemap.xml'))
       return new Response(
         `<urlset><url><loc>${SITE}/a</loc></url><url><loc>https://other.example/b</loc></url></urlset>`,
@@ -514,7 +516,8 @@ test('IndexNow submits only this site URLs, skips without a key and never fails 
     status: 'submitted',
     count: 1,
   })
-  assert.deepEqual(JSON.parse(calls[1].init.body), {
+  // robots.txt → sitemap.xml → POST
+  assert.deepEqual(JSON.parse(calls[2].init.body), {
     host: 'own.example',
     key: 'k1',
     keyLocation: `${SITE}/indexnow.txt`,
@@ -524,7 +527,10 @@ test('IndexNow submits only this site URLs, skips without a key and never fails 
     await submitIndexNow({
       baseUrl: SITE,
       key: 'secret-key',
-      fetchImpl: async () => new Response('', { status: 500 }),
+      fetchImpl: async (url) =>
+        String(url).endsWith('/robots.txt')
+          ? new Response(`Sitemap: ${SITE}/sitemap.xml\n`)
+          : new Response('', { status: 500 }),
       write,
     }),
     { status: 'failed' },
@@ -546,6 +552,7 @@ test('IndexNow expands a sitemap index into page URLs of this site', async () =>
       return new Response('', { status: 200 })
     }
     if (origin !== SITE) throw new Error(`fetched other site ${url}`)
+    if (pathname === '/robots.txt') return new Response(`Sitemap: ${SITE}/sitemap.xml\n`)
     return new Response(xml[pathname])
   }
   assert.deepEqual(await submitIndexNow({ baseUrl: SITE, key: 'k1', fetchImpl, write: () => {} }), {

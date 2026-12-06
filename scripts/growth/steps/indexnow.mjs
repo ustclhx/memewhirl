@@ -1,4 +1,5 @@
 import { submitIndexNow } from '../../production/submit-indexnow.mjs'
+import { indexingClosedResult } from '../lib/indexing.mjs'
 import { notApplicable, STATUS } from '../lib/steps.mjs'
 
 /**
@@ -17,6 +18,9 @@ export const indexnowStep = {
     ctx.redact.add(key)
     const hosts = ctx.targets.environments.production?.hosts ?? []
     if (hosts.length === 0) return notApplicable('没有生产访问域名')
+    // 生产未开放收录时即使已有密钥也不推送（submitIndexNow 自身也会再查一次）
+    const closed = await indexingClosedResult(ctx, hosts)
+    if (closed) return closed
     const sites = hosts.map((host) => `https://${host}`)
     if (!ctx.options.apply)
       return {

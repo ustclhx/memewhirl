@@ -370,10 +370,34 @@ async function post({ origin, host, key, urlList, fetchImpl, signal }) {
   if (!response.ok) throw new StepError('submit', `indexnow status ${response.status}`)
 }
 
+/**
+ * 线上是否已开放收录（apps/web/src/features/seo/indexing.ts 的整站开关）：关闭时 robots.txt 为 `Disallow: /`、
+ * 不列站点地图。只有 robots.txt 正常返回、没有全站禁抓、并列出本域名站点地图时才算开放；
+ * 读取失败按未开放处理。IndexNow 全量与增量提交、增长接入的 GSC / Bing / IndexNow 都先过这一关。
+ */
+export async function liveIndexingOpen({ baseUrl, fetchImpl = fetch }) {
+  try {
+    const { origin } = new URL(baseUrl)
+    const response = await fetchImpl(`${origin}/robots.txt`, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(TIMEOUT),
+    })
+    if (!response.ok) return false
+    const lines = (await response.text()).split(/\r?\n/).map((line) => line.trim().toLowerCase())
+    return !lines.includes('disallow: /') && lines.includes(`sitemap: ${origin}/sitemap.xml`)
+  } catch {
+    return false
+  }
+}
+
 /** 全量提交站点地图中的本站地址：只用于新站上线当天手动补交，不在日常发版后运行 */
 export async function submitIndexNow({ baseUrl, key, fetchImpl = fetch, write = console.error }) {
   if (!key) {
     write('indexnow: INDEXNOW_KEY not set, skipped')
+    return { status: 'skipped' }
+  }
+  if (!(await liveIndexingOpen({ baseUrl, fetchImpl }))) {
+    write('indexnow: site is not open for indexing (robots.txt), skipped')
     return { status: 'skipped' }
   }
   try {
@@ -441,6 +465,9 @@ export async function submitChanged({
   const beforeProblem = snapshotProblem(before, origin)
   if (beforeProblem)
     return result('skipped', 0, `snapshot: pre-deploy snapshot is invalid (${beforeProblem})`)
+  // 快照问题不需要联网就能判定；之后先确认线上已开放收录，关闭期间即使有密钥也 0 次推送
+  if (!(await liveIndexingOpen({ baseUrl, fetchImpl })))
+    return result('skipped', 0, 'site is not open for indexing (robots.txt)')
 
   // 读图、逐页确认和发送共用一个截止时间；逐页确认给发送留出 sendReserve
   const deadline = Date.now() + budgetMs
