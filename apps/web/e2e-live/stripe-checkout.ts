@@ -27,9 +27,7 @@ export async function requireSubscriptionPlans(...keys: string[]) {
  */
 export async function startStripeCheckout(page: Page, slug: string, price: RegExp) {
   await page.goto(`/app/${slug}/billing`)
-  await chooseOption(page.getByRole('combobox', { name: 'Payment method', exact: true }), {
-    value: 'stripe',
-  })
+  await chooseStripe(page)
   await chooseOption(page.getByRole('combobox', { name: 'Plan', exact: true }), price)
   await page.getByRole('button', { name: 'Continue to checkout' }).click()
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 })
@@ -66,9 +64,7 @@ export async function payOnStripeCheckout(
  */
 export async function buyPackOnStripe(page: Page, slug: string, pack: RegExp) {
   await page.goto(`/app/${slug}/billing`)
-  await chooseOption(page.getByRole('combobox', { name: 'Payment method', exact: true }), {
-    value: 'stripe',
-  })
+  await chooseStripe(page)
   const packs = page.getByRole('region', { name: 'Buy credit packs' })
   await packs.getByRole('button', { name: pack }).click()
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 })
@@ -82,9 +78,7 @@ export async function expectBillingReturn(page: Page, slug: string) {
 
 /** 已有 Stripe 订阅时在账单页选择目标报价并点击 Change plan，返回所选 plan_price id */
 export async function chooseChange(page: Page, price: RegExp, notice?: RegExp) {
-  await chooseOption(page.getByRole('combobox', { name: 'Payment method', exact: true }), {
-    value: 'stripe',
-  })
+  await chooseStripe(page)
   const planPriceId = await chooseOption(
     page.getByRole('combobox', { name: 'Plan', exact: true }),
     price,
@@ -95,4 +89,9 @@ export async function chooseChange(page: Page, price: RegExp, notice?: RegExp) {
   await expect(page.getByRole('button', { name: 'Change plan', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Change plan', exact: true }).click()
   return planPriceId
+}
+
+async function chooseStripe(page: Page) {
+  const method = page.getByRole('combobox', { name: 'Payment method', exact: true })
+  if (await method.count()) await chooseOption(method, { value: 'stripe' })
 }

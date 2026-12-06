@@ -57,13 +57,12 @@ export function RootDocument({
       <head>
         <HeadContent />
       </head>
-      {/* 浮动控件存在时声明在 body 上：md 及以上 --floating-controls-offset 让右下的其他悬浮按钮
-          （SubjectChat 触发器）叠在主题切换上方（app.css） */}
+      {/* 桌面无站点页脚时在右下显示主题切换，app.css 据此为其他悬浮控件留出位置。 */}
       <body data-floating-controls={floatingControls ? '' : undefined}>
         <UiRoot shape={templateConfig.ui.shape} density={templateConfig.ui.density}>
           {children}
           {floatingControls && (
-            <ThemeToggle className="fixed right-4 bottom-4 z-(--z-sticky) max-md:hidden print:hidden" />
+            <ThemeToggle className="fixed right-4 bottom-4 z-(--z-sticky) max-md:hidden print:hidden [body:has([data-site-footer])_&]:hidden" />
           )}
         </UiRoot>
         <Scripts />

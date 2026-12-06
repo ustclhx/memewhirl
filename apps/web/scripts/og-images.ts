@@ -64,7 +64,7 @@ function renderPageImage(page: { path: string; locale: string; title: string }) 
   if (ogImagePath(page) === SITE_OG_IMAGE) return null
   const meme = memeForPath(page.path)
   return meme
-    ? renderMemeOgImage(meme, { publicDir, siteName: templateConfig.app.name })
+    ? renderMemeOgImage(meme.og, { publicDir, siteName: templateConfig.app.name })
     : renderOgImage(page.title, page)
 }
 

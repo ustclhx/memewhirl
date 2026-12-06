@@ -21,7 +21,7 @@ import {
   SidebarTrigger,
   Tooltip,
 } from '@memewhirl/ui'
-import { ChevronsUpDown, LogOut, Menu, Sparkles, User, X, Zap } from '@memewhirl/ui/icons'
+import { ChevronsUpDown, LogOut, Menu, User, X, Zap } from '@memewhirl/ui/icons'
 import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { type ReactNode, useMemo, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
@@ -138,9 +138,13 @@ export function SidebarLayout({
                 params={{ slug }}
                 className="flex min-w-0 items-center gap-2 in-data-[collapsible=icon]:hidden"
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                  <Sparkles size={14} strokeWidth={2} aria-hidden="true" />
-                </span>
+                <img
+                  src="/icon.svg"
+                  alt=""
+                  width={24}
+                  height={24}
+                  className="shrink-0 rounded-md"
+                />
                 <span className="truncate font-display text-heading uppercase">
                   {templateConfig.app.name}
                 </span>

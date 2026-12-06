@@ -6,7 +6,7 @@ import { localized } from '../../marketing/localized.ts'
 import { memes } from '../config.ts'
 import { memeGridLayout } from '../layout.ts'
 import type { MemePublic } from '../types.ts'
-import { AiBadge, ExampleVideo, MemeTag } from './media.tsx'
+import { ExampleTile } from './media.tsx'
 
 // 内容最大 1280，内边距另计：1440 桌面时内容离窗边 80。
 export const pageContainer = 'mx-auto box-content max-w-7xl px-4 md:px-8 lg:px-16'
@@ -14,42 +14,13 @@ export const pageContainer = 'mx-auto box-content max-w-7xl px-4 md:px-8 lg:px-1
 // 注册赠送只在积分开启且配置了数额时提示；数额读模板配置，与发放一致
 const signupBonus = templateConfig.credits.enabled ? templateConfig.billing.signupBonusCredits : 0
 
-/** 竖版示例视频：近黑舞台底、右上 AI GENERATED、左下黄绿梗名（规格第 5 节） */
-export function ExampleTile({
-  meme,
-  featured,
-  className,
-}: {
-  meme: MemePublic
-  featured: boolean
-  className?: string
-}) {
-  return (
-    <figure
-      className={
-        featured
-          ? `relative aspect-9/16 overflow-hidden rounded-xl bg-stage outline-3 outline-lime outline-offset-4 ${className ?? ''}`
-          : `relative aspect-9/16 overflow-hidden rounded-xl bg-stage ${className ?? ''}`
-      }
-    >
-      <ExampleVideo
-        src={meme.example.video}
-        poster={meme.example.poster}
-        label={m.memes_example_label({ name: meme.name })}
-      />
-      <AiBadge className="absolute top-3 right-3" />
-      <MemeTag className="absolute bottom-3 left-3">{meme.name}</MemeTag>
-    </figure>
-  )
-}
-
 export function HomeHero() {
   const [main, second] = memes
   return (
     <section className="py-12 md:py-16">
-      <div className={`${pageContainer} grid items-center gap-12 md:grid-cols-2`}>
+      <div className={`${pageContainer} grid items-center gap-12 lg:grid-cols-2`}>
         <div className="grid content-start justify-items-start gap-6">
-          <h1 className="font-display text-poster uppercase md:text-poster-xl">
+          <h1 className="font-display text-poster uppercase xl:text-poster-xl">
             {m.memes_hero_title_1()}
             <br />
             {m.memes_hero_title_2()}
@@ -76,10 +47,8 @@ export function HomeHero() {
           )}
         </div>
         {main && (
-          <div className="flex items-end justify-center gap-4 md:justify-end">
-            {second && (
-              <ExampleTile meme={second} featured={false} className="w-36 -rotate-4 md:w-48" />
-            )}
+          <div className="flex items-end justify-center gap-4 lg:justify-end">
+            {second && <ExampleTile meme={second} className="w-36 -rotate-4 md:w-48" />}
             <ExampleTile meme={main} featured className="w-48 md:w-72" />
           </div>
         )}

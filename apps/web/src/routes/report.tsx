@@ -22,7 +22,7 @@ function ReportPage() {
           <h1 className="font-display text-poster-md uppercase md:text-poster">
             {m.memes_report_title()}
           </h1>
-          <p className="text-heading text-muted-foreground">{m.memes_report_intro()}</p>
+          <p className="text-body text-muted-foreground">{m.memes_report_intro()}</p>
         </div>
         <ReportForm />
       </div>

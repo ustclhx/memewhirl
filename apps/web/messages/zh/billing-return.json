@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "billing_return_title": "结账返回",
+  "billing_return_title": "结账",
   "billing_return_canceled": "已取消结账。可以返回计费页重新尝试。",
   "billing_return_pending": "支付验证通过后，套餐与积分才会更新。回到本页并不代表支付已成功。",
   "billing_return_confirm": "确认支付",
@@ -8,7 +8,6 @@
   "billing_return_confirm_rejected": "无法确认这笔支付。请返回计费页或重试。",
   "billing_return_confirm_failed": "暂时无法确认付款结果，请先查看账单再重试。",
   "billing_return_back": "返回账单页",
-  "billing_mock_title": "模拟收银台",
   "billing_mock_notice": "这是模拟付款，不会实际扣款。",
   "billing_mock_paid": "模拟付款已完成，积分已到账。",
   "billing_mock_offer_unavailable": "这个积分包已下架，或当前价格已失效。这次没有付款，也没有增加积分。请返回账单页重新选择。",

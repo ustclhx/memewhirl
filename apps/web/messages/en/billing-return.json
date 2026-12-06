@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "billing_return_title": "Checkout return",
+  "billing_return_title": "Checkout",
   "billing_return_canceled": "Checkout was canceled. You can return to billing to try again.",
   "billing_return_pending": "Your credits update after payment is verified. Returning here does not confirm that payment succeeded.",
   "billing_return_confirm": "Confirm payment",
@@ -8,7 +8,6 @@
   "billing_return_confirm_rejected": "Unable to confirm this payment. Return to billing or try again.",
   "billing_return_confirm_failed": "We couldn’t confirm your payment. Check your billing page before trying again.",
   "billing_return_back": "Return to billing",
-  "billing_mock_title": "Simulated checkout",
   "billing_mock_notice": "This is a test payment. No money will be charged.",
   "billing_mock_paid": "Test payment complete. Credits have been added.",
   "billing_mock_offer_unavailable": "This credit pack or price is no longer available. No payment was made and no credits were added. Return to billing to choose another pack.",

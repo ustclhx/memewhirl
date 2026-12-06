@@ -2,7 +2,6 @@
   "billing_page_title": "Billing",
   "billing_page_desc": "Buy a credit pack for your next videos. Credits that expire first are used first.",
   "billing_page_payment_method": "Payment method",
-  "billing_page_provider_unavailable": "{provider} — unavailable",
   "billing_page_payments_unavailable": "Payments are currently unavailable.",
   "billing_page_subscription": "Subscription",
   "billing_page_free_plan": "Free plan",
@@ -79,11 +78,20 @@
   "billing_page_daily_claimed": "Claimed today",
   "billing_page_daily_limit": "Monthly limit reached",
   "billing_page_daily_verify": "Verify email to claim",
-  "billing_page_other_credits": "Other credits: {count}",
   "billing_page_usage_link": "Credit balance and usage",
   "billing_page_packs_title": "Buy credit packs",
   "billing_page_packs_desc": "Choose a pack and pay once.",
   "billing_page_pack_amount": "{count} credits",
+  "billing_page_pack_videos": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "About {count} video",
+        "countPlural=other": "About {count} videos"
+      }
+    }
+  ],
   "billing_page_buy": "Buy",
   "billing_page_buy_label": "Buy {name}",
   "billing_page_history": "Payment history",

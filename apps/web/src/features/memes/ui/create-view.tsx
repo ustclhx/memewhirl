@@ -183,6 +183,7 @@ export function CreateForm(props: CreateFormProps) {
       <Label htmlFor={`${ids}-rights`} className="min-h-11 font-normal text-body leading-normal">
         <Checkbox
           id={`${ids}-rights`}
+          className="data-[state=checked]:border-foreground data-[state=checked]:bg-foreground enabled:hover:data-[state=checked]:border-foreground disabled:opacity-100 data-[state=checked]:[&>svg]:text-background data-[state=unchecked]:[&>svg]:hidden"
           disabled={(upload.kind !== 'selected' && upload.kind !== 'ready') || props.submitting}
           checked={props.rights}
           onCheckedChange={(checked) => props.onRights(checked)}
@@ -265,7 +266,7 @@ function GenerateButton({
     )
   if (action?.kind === 'get-credits')
     return (
-      <BrandButton asChild className={wide}>
+      <BrandButton asChild className={cn(wide, 'transition-none before:transition-none')}>
         <Link to="/pricing">{m.memes_get_credits()}</Link>
       </BrandButton>
     )

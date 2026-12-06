@@ -1,4 +1,4 @@
-// 梗落地页的构建期分享图（1200×630），按设计师模板（私有设计稿 og/：README.md、og-dance.html、og-hug.html）：
+// 站点与梗落地页的分享图（1200×630）沿用设计稿的海报版式：
 // 近黑底；左上站名（Anton 34）加黄绿标签；标题 Anton 148、行高 0.96、两行（任一行超过 9 个字母降到 128）；
 // 底部一句 Archivo 500、34 号、说明色；右侧配图带 4px 黄绿描边与「AI GENERATED」标注。
 // 竖版配图按 og-dance 的摆法（宽 282，9:16），横版按 og-hug 的摆法（宽 420，4:3，歪 3 度）。
@@ -16,6 +16,12 @@ const brand = {
   scrim: 'rgba(12,12,16,0.72)',
   tile: '#24242d',
 }
+const displayFont = { fontFamily: 'Anton', fontWeight: 400 } as const
+const bodyFont = 'Archivo'
+
+type OgCopy = Omit<MemePublic['og'], 'tag' | 'image'> & { tag?: string }
+type OgImage = { src: string; width: number; height: number }
+type OgRenderOptions = { publicDir: string; siteName: string }
 
 export const OG_WIDTH = 1200
 export const OG_HEIGHT = 630
@@ -40,33 +46,28 @@ export function imageSize(bytes: Uint8Array): { width: number; height: number } 
   return null
 }
 
-// Anton 大写字母平均宽约 0.52em、Archivo 500 约 0.5em：按可用宽度估算，标题最大 148（超长降到 128 以下），
-// 底部一句保持一行（最大 34，最小 26）。横版配图更宽，标题与一句话的可用宽度更窄。
-function titleSize(lines: readonly string[], width: number) {
-  const longest = Math.max(...lines.map((line) => line.length))
-  return Math.min(longest > 9 ? 128 : 148, Math.floor(width / (longest * 0.52)))
-}
-
+// Archivo 500 平均宽约 0.5em，底部一句保持一行（最大 34，最小 26）。
 function lineSize(line: string, width: number) {
   return Math.max(26, Math.min(34, Math.floor(width / (line.length * 0.5))))
 }
 
-export function MemeOgCard({
-  meme,
+function MemeOgCard({
+  copy,
   siteName,
   image,
-  portrait,
+  secondaryImage,
 }: {
-  meme: MemePublic
+  copy: OgCopy
   siteName: string
-  image: string
-  portrait: boolean
+  image: OgImage
+  secondaryImage?: OgImage
 }) {
+  const portrait = image.height > image.width
   const frame = portrait
-    ? { right: 72, top: 64, width: 282, aspect: 9 / 16, rotate: 0, text: 680 }
-    : { right: 72, top: 190, width: 420, aspect: 4 / 3, rotate: 3, text: 590 }
-  const size = titleSize(meme.og.title, frame.text)
-  const line = lineSize(meme.og.line, frame.text)
+    ? { right: 72, top: 64, width: 282, aspect: 9 / 16, rotate: 0, copyWidth: 680 }
+    : { right: 72, top: 190, width: 420, aspect: 4 / 3, rotate: 3, copyWidth: 590 }
+  const titleSize = copy.title.some((line) => line.replace(/\s/g, '').length > 9) ? 128 : 148
+  const line = lineSize(copy.line, frame.copyWidth)
   return (
     <div
       style={{
@@ -77,7 +78,7 @@ export function MemeOgCard({
         overflow: 'hidden',
         background: brand.stage,
         color: brand.stageForeground,
-        fontFamily: 'Archivo',
+        fontFamily: bodyFont,
       }}
     >
       <div
@@ -90,38 +91,41 @@ export function MemeOgCard({
           gap: 16,
         }}
       >
-        <span style={{ fontFamily: 'Anton', fontSize: 34, lineHeight: '40px', letterSpacing: 1 }}>
+        <span style={{ ...displayFont, fontSize: 34, lineHeight: '40px', letterSpacing: 1 }}>
           {siteName.toUpperCase()}
         </span>
-        <span
-          style={{
-            padding: '0 14px',
-            borderRadius: 999,
-            background: brand.lime,
-            color: brand.stage,
-            fontFamily: 'Anton',
-            fontSize: 22,
-            lineHeight: '36px',
-            letterSpacing: 1,
-          }}
-        >
-          {meme.og.tag.toUpperCase()}
-        </span>
+        {copy.tag && (
+          <span
+            style={{
+              ...displayFont,
+              padding: '0 14px',
+              borderRadius: 999,
+              background: brand.lime,
+              color: brand.stage,
+              fontSize: 22,
+              lineHeight: '36px',
+              letterSpacing: 1,
+            }}
+          >
+            {copy.tag.toUpperCase()}
+          </span>
+        )}
       </div>
       <div
         style={{
           position: 'absolute',
           left: 72,
           top: 168,
-          width: frame.text,
           display: 'flex',
           flexDirection: 'column',
-          fontFamily: 'Anton',
-          fontSize: size,
+          ...displayFont,
+          fontSize: titleSize,
           lineHeight: 0.96,
+          // 横版配图较宽，收紧字距以保留 148 的标题字号和两列之间的空间。
+          letterSpacing: portrait ? 0 : -4,
         }}
       >
-        {meme.og.title.map((line) => (
+        {copy.title.map((line) => (
           <span key={line}>{line.toUpperCase()}</span>
         ))}
       </div>
@@ -130,16 +134,32 @@ export function MemeOgCard({
           position: 'absolute',
           left: 72,
           bottom: 64,
-          width: frame.text,
+          width: frame.copyWidth,
           fontSize: line,
           lineHeight: 1.25,
           fontWeight: 500,
           color: brand.stageMuted,
         }}
       >
-        {meme.og.line}
+        {copy.line}
       </div>
-      {/* 描边外移 5：satori 不支持 outline，用外层黄绿底加内边距画出同样的效果 */}
+      {secondaryImage && (
+        <img
+          src={secondaryImage.src}
+          alt=""
+          width={200}
+          height={Math.round((200 * secondaryImage.height) / secondaryImage.width)}
+          style={{
+            position: 'absolute',
+            right: 312,
+            bottom: 80,
+            borderRadius: 16,
+            objectFit: 'cover',
+            transform: 'rotate(-5deg)',
+          }}
+        />
+      )}
+      {/* 描边外移 5：satori 不支持 outline，用外层边框和内边距画出同样的效果 */}
       <div
         style={{
           position: 'absolute',
@@ -164,7 +184,7 @@ export function MemeOgCard({
           }}
         >
           <img
-            src={image}
+            src={image.src}
             alt=""
             width={frame.width}
             height={Math.round(frame.width / frame.aspect)}
@@ -202,50 +222,52 @@ let fonts:
   | undefined
 
 function brandFonts(fontDir: string) {
-  fonts ??= Promise.all([
-    readBuffer(join(fontDir, 'anton-latin-400-normal.woff.bin')).then((data) => ({
-      name: 'Anton',
-      data,
-      weight: 400 as const,
+  fonts ??= Promise.all(
+    [
+      { name: displayFont.fontFamily, weight: displayFont.fontWeight },
+      { name: bodyFont, weight: 500 as const },
+      { name: bodyFont, weight: 700 as const },
+    ].map(async ({ name, weight }) => ({
+      name,
+      data: await readBuffer(
+        join(fontDir, `${name.toLowerCase()}-latin-${weight}-normal.woff.bin`),
+      ),
+      weight,
       style: 'normal' as const,
     })),
-    readBuffer(join(fontDir, 'archivo-latin-500-normal.woff.bin')).then((data) => ({
-      name: 'Archivo',
-      data,
-      weight: 500 as const,
-      style: 'normal' as const,
-    })),
-    readBuffer(join(fontDir, 'archivo-latin-700-normal.woff.bin')).then((data) => ({
-      name: 'Archivo',
-      data,
-      weight: 700 as const,
-      style: 'normal' as const,
-    })),
-  ])
+  )
   return fonts
 }
 
-/** publicDir 为 apps/web/public；配图取梗配置 og.image（public/ 下路径），以 data URL 内嵌 */
-export async function renderMemeOgImage(
-  meme: MemePublic,
-  options: { publicDir: string; siteName: string },
-): Promise<Uint8Array> {
-  const bytes = new Uint8Array(await readFile(join(options.publicDir, meme.og.image)))
+async function loadOgImage(publicDir: string, path: string): Promise<OgImage> {
+  const bytes = await readFile(join(publicDir, path))
   const size = imageSize(bytes)
-  if (!size) throw new Error(`Unsupported share image for meme ${meme.id}: ${meme.og.image}`)
+  if (!size) throw new Error(`Unsupported share image: ${path}`)
   const mime = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg'
-  const image = `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`
+  return { ...size, src: `data:${mime};base64,${bytes.toString('base64')}` }
+}
+
+/** publicDir 为 apps/web/public，配图和字体以本地文件加载。 */
+export async function renderMemeOgImage(
+  copy: OgCopy & { image: string; secondaryImage?: string },
+  options: OgRenderOptions,
+): Promise<Uint8Array> {
+  const [image, secondaryImage, fonts] = await Promise.all([
+    loadOgImage(options.publicDir, copy.image),
+    copy.secondaryImage ? loadOgImage(options.publicDir, copy.secondaryImage) : undefined,
+    brandFonts(join(options.publicDir, 'fonts/share-card')),
+  ])
   const response = await ImageResponse.create(
     <MemeOgCard
-      meme={meme}
+      copy={copy}
       siteName={options.siteName}
       image={image}
-      portrait={size.height > size.width}
+      {...(secondaryImage && { secondaryImage })}
     />,
     {
       width: OG_WIDTH,
       height: OG_HEIGHT,
-      fonts: await brandFonts(join(options.publicDir, 'fonts/share-card')),
+      fonts,
     },
   )
   if (!response.ok) throw new Error(`Meme share image render failed: ${response.status}`)

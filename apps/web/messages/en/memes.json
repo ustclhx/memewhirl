@@ -146,7 +146,7 @@
   "memes_idle_example": "Example: {name}",
   "memes_poll_error": "Can't load progress right now. Retrying.",
   "memes_report_title": "Copyright and likeness report",
-  "memes_report_intro": "Report use of your image or work without permission, or a video that breaks our rules, including one showing a public figure. You can also appeal a blocked picture. You don’t need an account.",
+  "memes_report_intro": "Report a video or appeal a blocked picture. No account needed.",
   "memes_report_type": "What's the problem?",
   "memes_report_type_copyright": "Copyright",
   "memes_report_type_likeness": "Use of a person’s image without permission",

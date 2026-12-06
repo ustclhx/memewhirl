@@ -134,9 +134,19 @@ test('投诉回执与英文条款写明下架、封号和复核的顺序及时�
     route.fulfill({ status: 201, json: { id: 'test-report' } }),
   )
   await page.goto('/report')
+  await expect(
+    page.getByText('Report a video or appeal a blocked picture. No account needed.'),
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send report' })).toBeEnabled()
   const category = page.getByRole('radio', { name: 'Copyright', exact: true })
-  await category.click()
+  const widths = await category.evaluate((row) => ({
+    row: row.clientWidth,
+    field: row.parentElement?.parentElement?.clientWidth,
+  }))
+  expect(widths.row).toBe(widths.field)
+  const row = await category.boundingBox()
+  if (!row) throw new Error('Report category row is not visible')
+  await category.click({ position: { x: row.width - 4, y: row.height / 2 } })
   await expect(category).toHaveAttribute('aria-checked', 'true')
   await page.getByLabel('Details').fill('My illustration was used without permission.')
   await page.getByLabel('Your email').fill('reporter@example.test')

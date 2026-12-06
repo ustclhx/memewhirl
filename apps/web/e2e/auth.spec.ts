@@ -1,5 +1,6 @@
 import { expect, type Page, type Response, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
+import { LAST_LOGIN_METHOD_COOKIE } from '../src/features/auth/options.ts'
 import { message, simulateClientIp, siteverifyFixtureResults } from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, SITEVERIFY_BRANCH_TOKENS, stubTurnstile } from './turnstile.ts'
 
@@ -59,6 +60,25 @@ test('登录页只显示启用的登录方式', async ({ page }) => {
     const otp = page.getByRole('form', { name: 'Sign in with email code' })
     await expect(otp.getByRole('button', { name: 'Send code' })).toBeVisible()
   }
+})
+
+test('上次使用的标记随登录方式移动，静默验证不预留组件高度', async ({ page, context, baseURL }) => {
+  test.skip(!auth.emailPassword || !auth.emailOtp, '需要开启邮箱密码和邮箱验证码登录')
+  if (!baseURL) throw new Error('缺少 Playwright baseURL')
+  await context.addCookies([{ name: LAST_LOGIN_METHOD_COOKIE, value: 'email', url: baseURL }])
+  await page.goto('/login')
+  const password = page.getByRole('form', { name: 'Sign in with password' })
+  const submit = password.getByRole('button', { name: 'Sign in', exact: true })
+  await expect(submit).toBeEnabled()
+  await expect(submit).toHaveAccessibleDescription('Last used')
+  const forgotBox = await password.getByRole('link', { name: 'Forgot password?' }).boundingBox()
+  const submitBox = await submit.boundingBox()
+  if (!forgotBox || !submitBox) throw new Error('找回密码链接或登录按钮不可见')
+  expect(submitBox.y - (forgotBox.y + forgotBox.height)).toBeLessThanOrEqual(40)
+
+  await page.getByRole('button', { name: 'Sign in with email code' }).click()
+  const alternative = page.getByRole('button', { name: 'Sign in with password', exact: true })
+  await expect(alternative).toHaveAccessibleDescription('Last used')
 })
 
 test('注册 → 进入 /app；退出后登录 → 进入 /app', async ({ page, context }) => {

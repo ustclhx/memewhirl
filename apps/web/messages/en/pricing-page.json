@@ -1,5 +1,4 @@
 {
-  "pricing_page_eyebrow": "Pricing",
   "pricing_page_title": "Plans and credit packs",
   "pricing_page_subtitle": "Subscription credits and credit packs share one balance.",
   "pricing_page_facts_label": "Credit rules",
@@ -32,7 +31,6 @@
   "pricing_page_buy": "Buy",
   "pricing_page_buy_label": "Buy {name}",
   "pricing_page_credits_monthly": "{count} subscription credits every month",
-  "pricing_page_pack_credits": "{count} credits",
   "pricing_page_pack_expiry": "Credits valid for {count} days",
   "pricing_page_pack_permanent": "Never expires",
   "pricing_page_pack_order": "When you also hold a subscription, credits are used by expiry: subscription credits first, packs last.",

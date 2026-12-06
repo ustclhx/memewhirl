@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
+import { site } from '../src/features/marketing/site.ts'
 import { register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -71,26 +72,12 @@ for (const viewport of [
       test.setTimeout(60_000)
       await page.setViewportSize(viewport)
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-      // 手机端（< 768px）语言与主题不再悬浮，移入页脚设置行（0.5.1，设计稿 mobile-footer-controls）
       const mobile = viewport.width < 768
       await page.goto('/')
-      // 衍生项目可在营销布局内联语言与主题控件，此时根文档不声明浮动控件，用例不适用。
-      test.skip(
-        (await page.locator('body[data-floating-controls]').count()) === 0,
-        '首页未声明 body[data-floating-controls]，没有浮动控件',
-      )
-      // 衍生项目可只保留其中一个浮动控件（如语言菜单移入页头、主题切换仍浮动）：只核对实际存在的控件
-      const present: Locator[] = []
-      for (const control of [languageControl(page), themeControl(page)])
-        if ((await control.count()) > 0) present.push(control)
-      test.skip(present.length === 0, '首页没有浮动的语言或主题控件')
-      if (mobile) {
-        for (const control of present) await expect(control).toBeHidden()
-      } else {
-        for (const control of present) await expectPageLayer(control)
-      }
+      await expect(themeControl(page)).toBeHidden()
+      await expect(page.locator('footer [data-slot="theme-toggle"]')).toBeVisible()
       // 营销页没有模态入口，核对真实 AI 入口采用同一个页面层 token。
-      if (templateConfig.marketing.aiEntry.enabled) {
+      if (site.marketing.aiEntry) {
         await expectPageLayer(page.locator('a.fixed').filter({ hasText: 'Ask AI' }))
       }
 
@@ -98,10 +85,10 @@ for (const viewport of [
       await expect(
         page.locator('[data-theme-option="system"]').filter({ visible: true }).first(),
       ).toBeEnabled({ timeout: 30_000 })
-      // 手机端唯一的页面层悬浮按钮是预览中 SubjectChat 的触发器
+      // 手机预览使用 SubjectChat 的浮动触发器，桌面使用没有站点页脚时的根布局控件。
       const floating = mobile
         ? [page.locator('[data-embedded-chat-trigger]').filter({ visible: true }).first()]
-        : present
+        : [themeControl(page), ...(templateConfig.i18n.enabled ? [languageControl(page)] : [])]
       for (const control of floating) await expectPageLayer(control)
       const positions = await Promise.all(floating.map(center))
       const overlay = page.locator('body > [data-state="open"][class*="--z-overlay"]')
@@ -161,6 +148,9 @@ test('390px：真实 App 导航抽屉盖住页面，inline 控件不泄漏到遮
   await menu.click()
   const drawer = page.getByRole('dialog', { name: 'Navigation' })
   await expect(drawer).toBeVisible()
+  await expect(
+    drawer.getByRole('link', { name: templateConfig.app.name }).locator('img'),
+  ).toHaveAttribute('src', '/icon.svg')
   // 原根浮动主题控件的右下位置应由 SidebarSheet 的遮罩接收点击。
   await expectHit(page.locator('[data-sidebar="overlay"]'), { x: 365, y: 815 })
   await expectHit(drawer, await center(drawer.locator('[data-slot="theme-toggle"]')))

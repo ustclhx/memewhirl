@@ -14,6 +14,7 @@ import { type ReactNode, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
+import { estimatePackVideos, packCreditDetail } from '../billing/pack-copy.ts'
 import { rememberPackClick } from '../billing/pack-intent.ts'
 import { getQueueCopy, type resolveFreeLaneRule } from '../memes/queue-copy.ts'
 import { Bone } from '../shared/bone.tsx'
@@ -60,9 +61,6 @@ export function PricingHero({ kind = 'packs' }: { kind?: PricingKind | undefined
   return (
     <section className="px-4 pt-8 pb-12 md:px-8">
       <div className="mx-auto grid max-w-3xl justify-items-center gap-4 text-center">
-        <span className="rounded-full border px-3 py-1 text-caption text-muted-foreground">
-          {m.pricing_page_eyebrow()}
-        </span>
         <h1 className="font-display text-poster-md uppercase md:text-poster">{title}</h1>
         <p className="max-w-2xl text-heading text-muted-foreground">{subtitle}</p>
       </div>
@@ -139,6 +137,7 @@ export function PricingGroups({
   const [interval, setInterval] = useState<BillingInterval>(initialInterval)
   if (groups.subscriptions.length === 0 && groups.creditPacks.length === 0) return <PricingEmpty />
   const both = groups.subscriptions.length > 0 && groups.creditPacks.length > 0
+  const PackGroup = both ? 'section' : 'div'
   const hasYearly = groups.subscriptions.some((plan) =>
     plan.prices.some((price) => price.interval === 'year'),
   )
@@ -200,29 +199,32 @@ export function PricingGroups({
           </section>
         )}
         {groups.creditPacks.length > 0 && (
-          <section aria-labelledby="pricing-packs" className="grid gap-4 lg:col-span-3">
-            <div className="flex min-h-8 items-center">
-              <GroupHeading
-                id="pricing-packs"
-                title={m.pricing_page_packs()}
-                desc={
-                  !both
-                    ? undefined
-                    : packExpiry === null
+          <PackGroup
+            aria-labelledby={both ? 'pricing-packs' : undefined}
+            className="grid gap-4 lg:col-span-3"
+          >
+            {both && (
+              <div className="flex min-h-8 items-center">
+                <GroupHeading
+                  id="pricing-packs"
+                  title={m.pricing_page_packs()}
+                  desc={
+                    packExpiry === null
                       ? m.pricing_page_packs_desc()
                       : m.pricing_page_packs_desc_expiry()
-                }
-              />
-            </div>
+                  }
+                />
+              </div>
+            )}
             <ul className={cn('grid gap-3', !both && 'sm:grid-cols-2 lg:grid-cols-3')}>
               {groups.creditPacks.map((plan) => (
-                <PackRow key={plan.key} plan={plan} />
+                <PackRow key={plan.key} plan={plan} heading={both ? 'h3' : 'h2'} />
               ))}
             </ul>
             {both && (
               <p className="text-caption text-muted-foreground">{m.pricing_page_pack_order()}</p>
             )}
-          </section>
+          </PackGroup>
         )}
       </div>
       {!paymentsAvailable && (
@@ -365,27 +367,34 @@ function SubscriptionCard({
   )
 }
 
-function PackRow({ plan }: { plan: PricingPlan }) {
+function PackRow({ plan, heading: Heading }: { plan: PricingPlan; heading: 'h2' | 'h3' }) {
   const hydrated = useHydrated()
   const locale = getLocale()
   const price = planPrice(plan, 'month')
+  const creditDetail = packCreditDetail(plan.name, plan.credits)
+  const videos = estimatePackVideos(plan.credits)
   return (
     <li className="flex items-center gap-3 rounded-xl bg-card p-4 shadow-surface-2">
       <div className="grid min-w-0 flex-1 gap-0.5">
-        <h3 className="font-display text-heading-lg uppercase">{plan.name}</h3>
+        <Heading className="font-display text-heading-lg uppercase">{plan.name}</Heading>
         <p className="text-caption text-muted-foreground">
-          {m.pricing_page_pack_credits({ count: credits(plan.credits) })} ·{' '}
+          {creditDetail && `${creditDetail} · `}
           {plan.creditExpiryDays === null
             ? m.pricing_page_pack_permanent()
             : m.pricing_page_pack_expiry({ count: plan.creditExpiryDays })}
         </p>
+        {videos !== null && (
+          <p className="text-caption text-muted-foreground">
+            {m.billing_page_pack_videos({ count: videos })}
+          </p>
+        )}
       </div>
       <span className="font-semibold text-title">
         {price
           ? formatPrice(price.amount, price.currency, locale)
           : m.pricing_page_price_unavailable()}
       </span>
-      <Button asChild size="sm" variant="outline">
+      <Button asChild className="min-h-11">
         <Link
           to="/app"
           search={{ pack: plan.key }}

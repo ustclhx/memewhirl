@@ -90,7 +90,6 @@
   "studio_published": "Published to the gallery. It will be indexed after review.",
   "studio_unpublished": "Unpublished. The public address no longer works.",
   "studio_deleted": "Video deleted.",
-  "studio_works_description": "Videos you've made.",
   "studio_go_create": "Create",
   "studio_start_create": "Start creating",
   "studio_works_readonly": "You have read-only access to this workspace. You can view and download the videos.",

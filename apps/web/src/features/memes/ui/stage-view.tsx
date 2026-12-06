@@ -7,7 +7,7 @@ import { getQueueCopy, type resolveFreeLaneRule } from '../queue-copy.ts'
 import type { ShareFeedback, ShareMode } from '../share.ts'
 import { formatClipDuration, type StageState } from '../stage.ts'
 import type { MemePublic } from '../types.ts'
-import { AiBadge, ExampleVideo, MemeTag } from './media.tsx'
+import { AiBadge, ExampleTile } from './media.tsx'
 
 export interface StageActions {
   readonly shareMode: ShareMode
@@ -33,7 +33,7 @@ export function StageFrame({ children }: { children: ReactNode }) {
   )
 }
 
-/** 舞台里的竖版画面：用户图片、示例或结果视频 */
+/** 舞台里的竖版画面：用户图片或结果视频 */
 function StageMedia({ children }: { children: ReactNode }) {
   return (
     <div className="relative aspect-9/16 w-56 shrink-0 overflow-hidden rounded-lg bg-muted md:w-72">
@@ -67,16 +67,8 @@ export function StageView({
   return (
     <StageFrame>
       {stage.kind === 'idle' && (
-        <figure className="grid justify-items-center gap-4">
-          <StageMedia>
-            <ExampleVideo
-              src={meme.example.video}
-              poster={meme.example.poster}
-              label={m.memes_example_label({ name: meme.name })}
-            />
-            <AiBadge className="absolute top-3 right-3" />
-            <MemeTag className="absolute bottom-3 left-3">{meme.name}</MemeTag>
-          </StageMedia>
+        <figure className="grid w-full justify-items-center gap-4">
+          <ExampleTile meme={meme} />
           <figcaption className={stageBody}>{m.memes_idle_example({ name: meme.name })}</figcaption>
         </figure>
       )}

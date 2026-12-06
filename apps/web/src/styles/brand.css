@@ -9,7 +9,7 @@
  * 也正因如此，:root 中覆盖的变量在深色模式下同样生效：覆盖浅色值时，须同时在 .dark 中给出深色值，
  * 且 .dark 规则写在 :root 之后。
  *
- * 只覆盖变量，不写组件样式；可用变量见 packages/ui/src/styles/globals.css。
+ * 品牌颜色用变量；共享控件的品牌状态在下方集中定制。可用变量见 packages/ui/src/styles/globals.css。
  * 改色后请检查对比度：正文 ≥ 4.5:1，焦点环与背景、与主按钮 ≥ 3:1。
  *
  * 示例：
@@ -128,6 +128,18 @@
  */
 [data-slot="button"]::before {
   --border: var(--control-border);
+}
+
+/* 共享 Button 的 default 和 primary 都用 before:bg-primary 绘制底色。 */
+button[data-slot="button"][class~="before:bg-primary"]:disabled:not([aria-busy="true"]) {
+  --primary: var(--muted);
+  --primary-foreground: var(--muted-foreground);
+  opacity: 1;
+  transition: none;
+
+  &::before {
+    transition: none;
+  }
 }
 
 .dark {

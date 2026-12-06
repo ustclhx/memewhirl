@@ -1,6 +1,6 @@
 import { Badge, Button, useAppForm } from '@memewhirl/ui'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { z } from 'zod'
 import { authClient, goToApp, signInCallbackURL } from '../../features/auth/auth-client.ts'
 import {
@@ -26,9 +26,6 @@ const COPY = {
   },
   get title() {
     return m.auth_sign_in()
-  },
-  get description() {
-    return m.auth_welcome_back_choose_how_you_want_to_sign()
   },
   get email() {
     return m.auth_email()
@@ -118,9 +115,10 @@ const LAST_METHOD_MODE: Partial<Record<LastLoginMethod, Mode>> = {
   'magic-link': 'magicLink',
 }
 
-function LastUsedBadge() {
+function LastUsedBadge({ id }: { id: string | undefined }) {
+  if (!id) return null
   return (
-    <Badge color="accent" size="compact">
+    <Badge id={id} aria-hidden="true" color="accent" size="compact">
       {COPY.lastUsed}
     </Badge>
   )
@@ -152,16 +150,17 @@ function LoginPage() {
   const modes = enabledModes(options)
   // 上次用邮箱类方式登录时默认展开该方式；OAuth 在按钮上标出
   const lastMode = options.lastMethod ? LAST_METHOD_MODE[options.lastMethod] : undefined
+  const lastUsedBadgeId = useId()
   const [mode, setMode] = useState<Mode | undefined>(
     lastMode && modes.includes(lastMode) ? lastMode : modes[0],
   )
+  const activeBadgeId = lastMode !== undefined && mode === lastMode ? lastUsedBadgeId : undefined
   const otherModes = modes.filter((m) => m !== mode)
   const hasAny = modes.length > 0 || options.oauth.length > 0
 
   return (
     <AuthLayout
       title={COPY.title}
-      description={COPY.description}
       footer={
         options.emailPassword ? (
           <p>
@@ -183,7 +182,7 @@ function LoginPage() {
             <OAuthButton
               key={provider}
               provider={provider}
-              lastUsed={options.lastMethod === provider}
+              badgeId={options.lastMethod === provider ? lastUsedBadgeId : undefined}
             />
           ))}
         </div>
@@ -192,24 +191,35 @@ function LoginPage() {
         <AuthDivider>{m.auth_divider_email()}</AuthDivider>
       ) : null}
 
-      {lastMode !== undefined && mode === lastMode ? (
-        <div className="flex justify-end">
-          <LastUsedBadge />
-        </div>
+      {mode === 'password' ? (
+        <PasswordSignIn siteKey={options.turnstileSiteKey} badgeId={activeBadgeId} />
       ) : null}
-      {mode === 'password' ? <PasswordSignIn siteKey={options.turnstileSiteKey} /> : null}
-      {mode === 'otp' ? <OtpSignIn siteKey={options.turnstileSiteKey} /> : null}
-      {mode === 'magicLink' ? <MagicLinkSignIn siteKey={options.turnstileSiteKey} /> : null}
+      {mode === 'otp' ? (
+        <OtpSignIn siteKey={options.turnstileSiteKey} badgeId={activeBadgeId} />
+      ) : null}
+      {mode === 'magicLink' ? (
+        <MagicLinkSignIn siteKey={options.turnstileSiteKey} badgeId={activeBadgeId} />
+      ) : null}
 
       {otherModes.length > 0 ? (
         <>
           <AuthDivider>{COPY.or}</AuthDivider>
           <div className="grid gap-2">
-            {otherModes.map((other) => (
-              <Button key={other} type="button" variant="outline" onClick={() => setMode(other)}>
-                {COPY.modes[other]}
-              </Button>
-            ))}
+            {otherModes.map((other) => {
+              const badgeId = other === lastMode ? lastUsedBadgeId : undefined
+              return (
+                <Button
+                  key={other}
+                  type="button"
+                  variant="outline"
+                  aria-describedby={badgeId}
+                  onClick={() => setMode(other)}
+                >
+                  {COPY.modes[other]}
+                  <LastUsedBadge id={badgeId} />
+                </Button>
+              )
+            })}
           </div>
         </>
       ) : null}
@@ -219,7 +229,9 @@ function LoginPage() {
 
 const emailSchema = () => z.email(COPY.invalidEmail)
 
-function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
+type EmailSignInProps = { siteKey: string | null; badgeId: string | undefined }
+
+function PasswordSignIn({ siteKey, badgeId }: EmailSignInProps) {
   const turnstile = useTurnstile(siteKey, 'sign-in')
   const { error, run } = useAuthRequest(turnstile)
   const form = useAppForm({
@@ -258,10 +270,8 @@ function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
             />
           )}
         </form.AppField>
-        {/* 忘记密码贴在密码框下方右侧，比放在页脚更容易被找到。触屏上点击区域只向下扩到 44 高：
-            上方紧挨密码框，不能向上扩（设计师 2026-12-02，add-ui-touch-targets 5.8）。只向一侧扩，
-            所以不用以控件为中心的 touchHitClass / touchHitYClass；定位只在触屏上加，鼠标设备不变 */}
-        <div className="-mt-2 flex justify-end">
+        {/* 密码框和提交按钮之间，给「忘记密码」向下扩展的 44px 点击区留足空间。 */}
+        <div className="-mt-2 flex justify-end pointer-coarse:mb-2">
           <Link
             to="/forgot-password"
             className="pointer-coarse:relative text-muted-foreground text-body underline-offset-4 hover:text-foreground hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-0 pointer-coarse:after:min-h-11"
@@ -270,28 +280,33 @@ function PasswordSignIn({ siteKey }: { siteKey: string | null }) {
           </Link>
         </div>
         {turnstile.widget}
-        <form.SubmitButton pendingLabel={COPY.signingIn} disabled={!turnstile.ready}>
+        <form.SubmitButton
+          pendingLabel={COPY.signingIn}
+          disabled={!turnstile.ready}
+          aria-describedby={badgeId}
+        >
           {COPY.signIn}
+          <LastUsedBadge id={badgeId} />
         </form.SubmitButton>
       </form.Form>
     </form.AppForm>
   )
 }
 
-function OtpSignIn({ siteKey }: { siteKey: string | null }) {
+function OtpSignIn({ siteKey, badgeId }: EmailSignInProps) {
   const [email, setEmail] = useState<string | null>(null)
   return email === null ? (
-    <OtpRequest siteKey={siteKey} onSent={setEmail} />
+    <OtpRequest siteKey={siteKey} badgeId={badgeId} onSent={setEmail} />
   ) : (
-    <OtpVerify siteKey={siteKey} email={email} onBack={() => setEmail(null)} />
+    <OtpVerify siteKey={siteKey} badgeId={badgeId} email={email} onBack={() => setEmail(null)} />
   )
 }
 
 function OtpRequest({
   siteKey,
+  badgeId,
   onSent,
-}: {
-  siteKey: string | null
+}: EmailSignInProps & {
   onSent: (email: string) => void
 }) {
   const turnstile = useTurnstile(siteKey, 'send-otp')
@@ -318,8 +333,13 @@ function OtpRequest({
           {(field) => <field.TextField label={COPY.email} type="email" autoComplete="email" />}
         </form.AppField>
         {turnstile.widget}
-        <form.SubmitButton pendingLabel={COPY.sendingCode} disabled={!turnstile.ready}>
+        <form.SubmitButton
+          pendingLabel={COPY.sendingCode}
+          disabled={!turnstile.ready}
+          aria-describedby={badgeId}
+        >
           {COPY.sendCode}
+          <LastUsedBadge id={badgeId} />
         </form.SubmitButton>
       </form.Form>
     </form.AppForm>
@@ -328,10 +348,10 @@ function OtpRequest({
 
 function OtpVerify({
   siteKey,
+  badgeId,
   email,
   onBack,
-}: {
-  siteKey: string | null
+}: EmailSignInProps & {
   email: string
   onBack: () => void
 }) {
@@ -363,8 +383,13 @@ function OtpVerify({
           )}
         </form.AppField>
         {turnstile.widget}
-        <form.SubmitButton pendingLabel={COPY.signingIn} disabled={!turnstile.ready}>
+        <form.SubmitButton
+          pendingLabel={COPY.signingIn}
+          disabled={!turnstile.ready}
+          aria-describedby={badgeId}
+        >
           {COPY.signIn}
+          <LastUsedBadge id={badgeId} />
         </form.SubmitButton>
         <Button type="button" variant="link" onClick={onBack}>
           {COPY.useAnotherEmail}
@@ -374,7 +399,7 @@ function OtpVerify({
   )
 }
 
-function MagicLinkSignIn({ siteKey }: { siteKey: string | null }) {
+function MagicLinkSignIn({ siteKey, badgeId }: EmailSignInProps) {
   const turnstile = useTurnstile(siteKey, 'magic-link')
   const { error, run } = useAuthRequest(turnstile)
   const [sentTo, setSentTo] = useState<string | null>(null)
@@ -402,8 +427,13 @@ function MagicLinkSignIn({ siteKey }: { siteKey: string | null }) {
           {(field) => <field.TextField label={COPY.email} type="email" autoComplete="email" />}
         </form.AppField>
         {turnstile.widget}
-        <form.SubmitButton pendingLabel={COPY.sendingLink} disabled={!turnstile.ready}>
+        <form.SubmitButton
+          pendingLabel={COPY.sendingLink}
+          disabled={!turnstile.ready}
+          aria-describedby={badgeId}
+        >
           {COPY.sendLink}
+          <LastUsedBadge id={badgeId} />
         </form.SubmitButton>
       </form.Form>
     </form.AppForm>
@@ -412,10 +442,10 @@ function MagicLinkSignIn({ siteKey }: { siteKey: string | null }) {
 
 function OAuthButton({
   provider,
-  lastUsed,
+  badgeId,
 }: {
   provider: AuthUiOptions['oauth'][number]
-  lastUsed: boolean
+  badgeId: string | undefined
 }) {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -437,10 +467,16 @@ function OAuthButton({
   }
   return (
     <>
-      <Button type="button" variant="outline" disabled={pending} onClick={onClick}>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={pending}
+        aria-describedby={badgeId}
+        onClick={onClick}
+      >
         {OAUTH_ICONS[provider]}
         {COPY.oauth[provider]}
-        {lastUsed ? <LastUsedBadge /> : null}
+        <LastUsedBadge id={badgeId} />
       </Button>
       <FormAlert message={error} />
     </>
