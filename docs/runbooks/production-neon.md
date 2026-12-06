@@ -210,9 +210,10 @@ GRANT pg_read_all_data TO readonly;
 | `memewhirl-web-production` | 独立随机 `BETTER_AUTH_SECRET`（至少 32 字符）；本项目生产 Turnstile 的 `TURNSTILE_SECRET_KEY`；谷歌登录生产应用的 `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 认证与登录 |
 | `memewhirl-web-production` | 梗提示词 `MEME_PROMPTS`；图片审核提示词 `MODERATION_PROMPT` 与策略 `MODERATION_CONFIG` | 提交梗时取提示词；上传完成时审核，缺任一审核项所有上传都被拦 |
 | web 与 jobs 各一份 | 文件桶的 `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`；媒体回调签名 `MEDIA_WEBHOOK_SECRET`（两端同值） | web 签上传与下载、校验回调；jobs 给模型输入签下载、给媒体任务传回调签名 |
+| `memewhirl-jobs-production` | `RESEND_API_KEY`（jobs 生产 vars `EMAIL_TRANSPORT=resend` 时必需，由 `configRequired` 按部署配置判断） | 注册验证与验证码邮件；缺失时注册赠送和验证码登录不可用，首发在迁移前失败 |
 | web 与 jobs 各一份 | `SENTRY_DSN` | 两端监控入口；正式阶段（`RELEASE_PHASE` 未设置或 `live`）缺失在迁移前失败，`testing` 只告警并写摘要 |
 
-可选：web 的 `INDEXNOW_KEY`、`BOOTSTRAP_ADMIN_EMAILS`；两端的 `RESEND_API_KEY`、`AI_GATEWAY_TOKEN` 或直连 Provider key、`FAL_KEY` 等在开通对应功能时追加。jobs 不读 `BETTER_AUTH_SECRET`，不要配置。`R2_ACCOUNT_ID`、`R2_FILES_BUCKET` 是两端 `wrangler.jsonc` 的 vars（账号留空由资源解析补齐，`check-wrangler-envs` 检查两端一致），不作为 secret。
+可选：web 的 `INDEXNOW_KEY`、`BOOTSTRAP_ADMIN_EMAILS`；web 的 `RESEND_API_KEY`（web 不走 Resend 时不需要）；两端的 `AI_GATEWAY_TOKEN` 或直连 Provider key、`FAL_KEY` 等在开通对应功能时追加。jobs 不读 `BETTER_AUTH_SECRET`，不要配置。`R2_ACCOUNT_ID`、`R2_FILES_BUCKET` 是两端 `wrangler.jsonc` 的 vars（账号留空由资源解析补齐，`check-wrangler-envs` 检查两端一致），不作为 secret。
 
 OAuth 回调使用 §1a 的生产域名。文件与备份 R2 token 分开；同一绑定名只声明为 secret 或 var 之一。支付 secrets 仅在确认 live 账户、webhook 与生产支付清单后配置，详见 [支付联通](p2-payment-integration.md)。邮件 DNS 与服务商 Verified 状态需独立核验。
 

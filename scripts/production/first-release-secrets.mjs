@@ -39,6 +39,14 @@ export const FIRST_RELEASE_REQUIRED = {
   jobs: ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'MEDIA_WEBHOOK_SECRET'],
 }
 
+/**
+ * 由该 Worker 生产配置决定的额外必需项：vars 里 EMAIL_TRANSPORT=resend 时必须有 RESEND_API_KEY，
+ * 否则注册验证和验证码邮件发不出（packages/config/src/email-env.ts）。
+ */
+export function configRequired(target) {
+  return target?.vars?.EMAIL_TRANSPORT === 'resend' ? ['RESEND_API_KEY'] : []
+}
+
 const SETTING = { web: 'PRODUCTION_WEB_SECRETS_JSON', jobs: 'PRODUCTION_JOBS_SECRETS_JSON' }
 
 /**
@@ -127,8 +135,10 @@ export function prepareFirstReleaseSecrets(
   const results = {}
   for (const worker of ['web', 'jobs']) {
     let reserved
+    let target
     try {
-      reserved = reservedSecretNames(readTarget(worker))
+      target = readTarget(worker)
+      reserved = reservedSecretNames(target)
     } catch {
       write(`::error::${worker}: cannot read the production deployment configuration`)
       return 1
@@ -139,7 +149,12 @@ export function prepareFirstReleaseSecrets(
       {
         reserved,
         // 正式阶段两端监控都必须随首发就位，缺了在迁移前失败；testing 只告警
-        required: [...FIRST_RELEASE_REQUIRED[worker], ...(sentryRequired ? ['SENTRY_DSN'] : [])],
+        // 正式阶段两端监控都必须随首发就位；生产配置走 Resend 发信时发信密钥也必须随首发就位
+        required: [
+          ...FIRST_RELEASE_REQUIRED[worker],
+          ...configRequired(target),
+          ...(sentryRequired ? ['SENTRY_DSN'] : []),
+        ],
       },
     )
   }
