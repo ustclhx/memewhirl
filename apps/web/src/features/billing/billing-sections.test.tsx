@@ -143,10 +143,8 @@ describe('账单页分区（add-ui-design-system 8.7）', () => {
     const renderPack = (name: string) =>
       renderToStaticMarkup(
         <PackOption
-          name={name}
-          credits={100}
+          plan={{ name, credits: 100, creditExpiryDays: 365 }}
           price="$4.99"
-          expiry="Valid for 365 days"
           disabled={false}
           onBuy={() => {}}
         />,

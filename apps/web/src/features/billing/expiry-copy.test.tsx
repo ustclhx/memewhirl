@@ -16,6 +16,8 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
+  // MemeWhirl 定价页按是否已水合决定购买按钮状态
+  useHydrated: () => true,
 }))
 afterEach(() => overwriteGetLocale(() => baseLocale))
 
