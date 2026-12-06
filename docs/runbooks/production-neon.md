@@ -5,7 +5,7 @@
 
 ## 1. 项目
 
-核对组织与区域，创建独立项目 `memewhirl-production`、Postgres 17、数据库 `memewhirl_production`；确认默认分支与非 pooled endpoint，不从 staging 复制资源 ID 或凭据。以下参数先由项目负责人选择，`--no-secrets` 避免输出密码：
+核对组织与区域，创建独立项目 `memewhirl-production`、Postgres 18（与预发一致；逻辑备份按服务器主版本选导出工具）、数据库 `memewhirl_production`；确认默认分支与非 pooled endpoint，不从 staging 复制资源 ID 或凭据。以下参数先由项目负责人选择，`--no-secrets` 避免输出密码：
 
 ```sh
 neonctl projects create --org-id "${NEON_ORG_ID:?选择本项目组织}" --name memewhirl-production \

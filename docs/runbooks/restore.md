@@ -35,12 +35,13 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 前提：age 私钥（开发机 `~/.config/memewhirl/production-backup.agekey` 或离线副本）、R2 读取凭据。
 
 1. 列出并下载目标备份（对象键 `neon/memewhirl_production/YYYY/MM/DD/memewhirl_production-<UTC>.dump.age`），核对对象元数据 `sha256` 与本地 `shasum -a 256` 一致。
-2. 恢复到临时目标：本地 Docker PG 17（`memewhirl-pg`）中新建临时库，或新建一个空的 Neon 临时分支 / 数据库。不要恢复到 `memewhirl_dev` 或生产 `main`。
+2. 恢复到临时目标：起一个与生产库同主版本（当前 Postgres 18；`pg_restore` 不能读比自己新的备份）的临时 Docker 容器，或新建一个空的 Neon 临时分支 / 数据库。不要恢复到 `memewhirl_dev` 或生产 `main`。
 
    ```sh
-   docker exec memewhirl-pg psql -U postgres -qAt -c "CREATE DATABASE restore_drill"
+   docker run -d --rm --name memewhirl-restore-drill -e POSTGRES_PASSWORD=postgres -p 5439:5432 postgres:18
+   docker exec memewhirl-restore-drill psql -U postgres -qAt -c "CREATE DATABASE restore_drill"
    age -d -i ~/.config/memewhirl/production-backup.agekey <下载的文件>.dump.age \
-     | docker exec -i memewhirl-pg pg_restore -U postgres -d restore_drill \
+     | docker exec -i memewhirl-restore-drill pg_restore -U postgres -d restore_drill \
          --no-owner --no-privileges --exit-on-error
    ```
 
@@ -48,11 +49,11 @@ RESTORE_DATABASE_URL=<只在环境变量中> node scripts/production/verify-rest
 3. 校验（逻辑恢复的新库没有原角色，不加 `--roles`）：
 
    ```sh
-   RESTORE_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/restore_drill \
+   RESTORE_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5439/restore_drill \
      PSQL=/opt/homebrew/opt/libpq/bin/psql node scripts/production/verify-restore.mjs
    ```
 
-4. 清理：`DROP DATABASE restore_drill`，删除下载的加密文件。
+4. 清理：`docker stop memewhirl-restore-drill`（容器随之删除），删除下载的加密文件。
 
 ## 4. 校验内容
 
