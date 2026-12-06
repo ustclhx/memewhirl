@@ -5,7 +5,7 @@ import { PageBreadcrumb, staticTrail } from '../../marketing/page-links.tsx'
 import { memes } from '../config.ts'
 import { memePath } from '../layout.ts'
 import type { MemePublic } from '../types.ts'
-import { MemeCards, pageContainer } from './home.tsx'
+import { GenerationClosedLine, MemeCards, pageContainer } from './home.tsx'
 import { ExampleTile } from './media.tsx'
 
 /** 梗落地页：两行 h1、导语、生成入口、示例视频、常见问题和其他梗（design D10） */
@@ -32,6 +32,7 @@ export function MemeLanding({ meme }: { meme: MemePublic }) {
               <p className="text-body text-muted-foreground">
                 {m.memes_card_credits({ count: meme.credits })}
               </p>
+              <GenerationClosedLine />
             </div>
             <div className="flex justify-center lg:justify-end">
               <ExampleTile meme={meme} featured />

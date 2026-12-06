@@ -29,7 +29,7 @@
       "env": ["CLOUDFLARE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        // 收录开关在构建时读 wrangler.jsonc（scripts/search-indexing.ts 借用其 JSONC 解析）
+        // 收录与真实生成开关在构建时读 wrangler.jsonc（scripts/wrangler-vars.ts 借用其 JSONC 解析）
         "$TURBO_ROOT$/scripts/production/check-wrangler-envs.*",
         // 启用插件的源码只经生成的注册文件（scripts/plugins）进入构建与类型检查
         "$TURBO_ROOT$/plugins/**",

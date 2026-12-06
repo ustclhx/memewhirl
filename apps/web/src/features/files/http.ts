@@ -13,6 +13,7 @@ import {
 } from '@memewhirl/storage'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
+import { assertMemeGenerationOpen } from '../memes/generation.server.ts'
 import {
   completeUploadInput,
   fileInput,
@@ -40,7 +41,8 @@ async function fileResponse(action: () => Promise<Response>): Promise<Response> 
     response.headers.set('cache-control', 'no-store')
     return response
   } catch (error) {
-    if (!(error instanceof AppError) || error.status >= 500)
+    // 真实生成关闭时的拒收是预期结果，不记为存储故障
+    if (!(error instanceof AppError) || (error.status >= 500 && error.code !== 'GENERATION_CLOSED'))
       log.error('storage.request.failed', { error })
     const { status, body } = toErrorResponse(error)
     return Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
@@ -53,6 +55,8 @@ const redirectDownload = (url: string) =>
 
 export function handleFileUpload(request: Request, deps: FileHttpDeps): Promise<Response> {
   return fileResponse(async () => {
+    // 上传只服务于梗生成；真实生成关闭时先于鉴权、建文件记录与签名拒收
+    assertMemeGenerationOpen()
     const storage = requireFileStorage(deps)
     const parsed = uploadInput.safeParse(await request.json().catch(() => undefined))
     if (!parsed.success) throw invalidRequest()
@@ -78,6 +82,8 @@ export function handleFileComplete(
   deps: FileHttpDeps,
 ): Promise<Response> {
   return fileResponse(async () => {
+    // 确认上传会调用图片审核（Workers AI 计费）；真实生成关闭时先于鉴权与审核拒收
+    assertMemeGenerationOpen()
     const storage = requireFileStorage(deps)
     const body = await request.json().catch(() => undefined)
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalidRequest()

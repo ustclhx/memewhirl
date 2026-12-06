@@ -8,6 +8,7 @@ import {
 import { createServerFn } from '@tanstack/react-start'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
+import { assertMemeGenerationOpen } from '../memes/generation.server.ts'
 import {
   completeUploadInput,
   fileInput,
@@ -22,6 +23,8 @@ export const declareFileUpload = createServerFn({ method: 'POST' })
   .middleware([withFileWorkspace])
   .inputValidator(uploadInput)
   .handler(({ context, data }) => {
+    // 与 HTTP 上传接口相同：上传只服务于梗生成，真实生成关闭时拒收
+    assertMemeGenerationOpen()
     requireFileWrite(context)
     return declareUpload(
       context.db,
@@ -38,6 +41,8 @@ export const completeFileUpload = createServerFn({ method: 'POST' })
   .middleware([withFileWorkspace])
   .inputValidator(completeUploadInput)
   .handler(({ context, data }) => {
+    // 确认上传会调用图片审核，真实生成关闭时拒收
+    assertMemeGenerationOpen()
     requireFileWrite(context)
     return completeUpload(
       context.db,

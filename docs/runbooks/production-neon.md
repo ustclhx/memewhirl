@@ -29,6 +29,17 @@ web 变量 `SEARCH_INDEXING` 决定整站是否允许搜索引擎收录（`apps/
 
 生产上线时保持 `off`，此时也不建 `INDEXNOW_KEY`（发布流程未配置该 secret 时跳过 IndexNow 推送），增长接入的 `gsc`、`bing` 读到线上 robots.txt 未开放会记为「不适用」、不提交站点地图（见[增长接入](growth-provision.md)）。正式开放收录须经项目负责人同意：把 `apps/web/wrangler.jsonc` 的 `env.production.vars.SEARCH_INDEXING` 改为 `on` 合并发布，核对 robots.txt 列出站点地图、首页响应不再带 `X-Robots-Tag`，再按增长接入手册提交站点地图和配置 IndexNow。
 
+## 1c. 真实生成开关
+
+web 变量 `MEME_GENERATION` 决定真实视频生成是否开放（`apps/web/src/features/memes/generation.ts`）。与收录开关一样，它在构建时从 `apps/web/wrangler.jsonc` 所选环境读取并写死（读取函数 `apps/web/scripts/wrangler-vars.ts` 两个开关共用），页面（含预渲染的首页与梗落地页）和服务器共用同一个值，改开关要改配置再发布。值为 `closed`（忽略首尾空白与大小写）时关闭，其余取值与未设置一律开放；staging 不设，照常开放（模拟生成）。
+
+关闭时：
+
+- 服务器拒收，返回错误码 `GENERATION_CLOSED`（HTTP 503），在预扣积分、免费次数、建任务、调用模型和图片审核之前，不产生费用。拒收的入口：生成提交（Server Function `submitMeme`）、上传声明与上传确认（`POST /api/files/uploads`、`POST /api/files/<id>/complete` 及对应的 Server Function `declareFileUpload`、`completeFileUpload`；确认会调用 Workers AI 图片审核）。媒体插件的通用提交入口（`POST /api/ai/tasks`、`/app/<空间>/media/new`、`/api/v1/tasks`）与 studio 入口本就对所有人返回 404，不受开关影响。
+- 页面写明「Video generation isn't live yet.」及注册赠送说明：生成页 `/create` 表单顶部提示，上传、使用权确认与生成按钮不可用；首页与两个梗落地页的生成入口照常链到生成页，入口下方显示同一句说明（首页这一行代替原来的注册赠送说明）。
+
+生产首发保持 `closed`。正式开放须经项目负责人同意：把 `env.production.vars.MEME_GENERATION` 改为 `open` 合并发布，核对首页、梗落地页与 `/create` 不再显示暂未开放的说明，再用真实账号上传一张图片并生成一次，确认任务完成、积分按价扣除。
+
 ## 2. 受限角色与凭据
 
 按 [staging-neon §1](staging-neon.md#1-建库受限角色与本地凭据) 以 **SQL** 创建 `migrator` / `app` / `readonly`（NOSUPERUSER、NOCREATEDB、NOCREATEROLE、NOREPLICATION、NOBYPASSRLS），`GRANT migrator TO neondb_owner` → `ALTER DATABASE memewhirl_production OWNER TO migrator` → `REVOKE migrator FROM neondb_owner`；再以 migrator 执行 `infra/local/initdb/02-db-grants.sql`。

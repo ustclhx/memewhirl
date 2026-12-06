@@ -6,7 +6,7 @@ import {
   RouterContextProvider,
 } from '@tanstack/react-router'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { signInDestination } from '../auth/auth-client.ts'
 import { isPrerenderedPath } from '../marketing/prerender.ts'
 import { ogImagePath, SITE_OG_IMAGE } from '../seo/metadata.ts'
@@ -23,7 +23,9 @@ import {
 } from './share.ts'
 import { generateAction, type MemeTaskView, selectedFormMeme, stageFromTask } from './stage.ts'
 import { MEME_TERMS_VERSION } from './terms.ts'
-import { CreateForm } from './ui/create-view.tsx'
+import { CreateForm, type CreateFormProps } from './ui/create-view.tsx'
+import { generationClosedNotice, HomeHero } from './ui/home.tsx'
+import { MemeLanding } from './ui/landing.tsx'
 import { type StageActions, StageView } from './ui/stage-view.tsx'
 import { uploadMemePicture } from './upload.ts'
 
@@ -451,5 +453,98 @@ describe('生成页上传', () => {
     await expect(uploadMemePicture('w', video, true, fetcher)).rejects.toMatchObject({
       code: 'UNSUPPORTED_TYPE',
     })
+  })
+})
+
+describe('真实生成暂未开放', () => {
+  const meme = memes[0]
+  if (!meme) throw new Error('missing meme')
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+  const render = (node: React.ReactNode) =>
+    renderToString(<RouterContextProvider router={router}>{node}</RouterContextProvider>)
+  const noop = () => {}
+  const form = (patch: Partial<CreateFormProps>) =>
+    render(
+      <CreateForm
+        memes={memes}
+        meme={meme}
+        onSelectMeme={noop}
+        upload={{ kind: 'empty' }}
+        onFile={noop}
+        signInHref={null}
+        rights={false}
+        onRights={noop}
+        action={{ kind: 'generate', disabled: false }}
+        submitting={false}
+        onGenerate={noop}
+        error={null}
+        {...patch}
+      />,
+    )
+  const closeGeneration = () => {
+    vi.stubGlobal('__MEME_GENERATION__', 'closed')
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+  }
+  const button = (html: string, label: RegExp) =>
+    html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${label.source}`, 's'))?.[0] ?? ''
+  const text = (html: string) => html.replaceAll('&#x27;', "'").replaceAll('<!-- -->', '')
+
+  it('开放时（未经构建即如此）没有说明，首页、梗页与生成页照旧', () => {
+    expect(generationClosedNotice()).toBeNull()
+    for (const html of [render(<HomeHero />), render(<MemeLanding meme={meme} />), form({})])
+      expect(html).not.toContain('data-testid="generation-closed"')
+    const html = form({})
+    expect(button(html, /Upload a picture/)).not.toMatch(/\sdisabled=""/)
+    expect(button(html, /Generate/)).not.toMatch(/\sdisabled=""/)
+  })
+
+  it('关闭时生成页顶部写明暂未开放，上传、使用权确认与生成按钮都不可用', () => {
+    const closed = generationClosedNotice(false)
+    expect(closed).toEqual({
+      title: "Video generation isn't live yet.",
+      next: expect.stringContaining('15 free credits'),
+    })
+    const html = form({ closed })
+    expect(text(html)).toContain("Video generation isn't live yet.")
+    expect(html).toContain('data-testid="generation-closed"')
+    expect(button(html, /Upload a picture/)).toMatch(/\sdisabled=""/)
+    expect(button(html, /Generate/)).toMatch(/\sdisabled=""/)
+    // 已有图片（例如回到旧任务）时，换图与使用权确认同样不可用；开放时可用
+    const upload = {
+      kind: 'ready',
+      name: 'cat.png',
+      fileId: '01a24168-dadc-74a3-baf6-bba204939fd1',
+      previewUrl: '/icon-512.png',
+    } as const
+    const checkbox = /<button[^>]*role="checkbox"[^>]*\sdisabled=""/
+    const ready = form({ closed, upload })
+    expect(button(ready, /Replace/)).toMatch(/\sdisabled=""/)
+    expect(ready).toMatch(checkbox)
+    const readyOpen = form({ upload })
+    expect(button(readyOpen, /Replace/)).not.toMatch(/\sdisabled=""/)
+    expect(readyOpen).not.toMatch(checkbox)
+    // 未登录访客：上传区不再引向登录，主按钮也不是登录入口
+    const signedOut = form({ closed, signInHref: '/create', action: { kind: 'sign-in' } })
+    expect(signedOut).not.toContain('href="/login')
+    expect(button(signedOut, /Generate/)).toMatch(/\sdisabled=""/)
+  })
+
+  it('关闭时首页和梗落地页的生成入口照常链到生成页，旁边写同一句说明', () => {
+    closeGeneration()
+    const notice = generationClosedNotice()
+    if (!notice?.next) throw new Error('missing notice')
+    const line = `${notice.title} ${notice.next}`
+    const home = text(render(<HomeHero />))
+    expect(home).toContain(line)
+    expect(home).toMatch(/href="\/create"/)
+    // 同一位置原本的注册赠送说明由这句代替（已含赠送）
+    expect(home).not.toContain(
+      'Eligible new accounts get 15 free credits after email verification.<',
+    )
+    const landing = text(render(<MemeLanding meme={meme} />))
+    expect(landing).toContain(line)
+    expect(landing).toContain(`href="/create?meme=${meme.id}"`)
   })
 })

@@ -2,7 +2,7 @@ import { MEME_TERMS_VERSION } from '@memewhirl/config'
 import type { Database } from '@memewhirl/db'
 import { AppError } from '@memewhirl/shared'
 import type { Storage } from '@memewhirl/storage'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   freshSession: vi.fn(),
@@ -32,7 +32,7 @@ vi.mock('@tanstack/react-start', () => ({
   }),
 }))
 
-import { declareFileUpload } from './files.functions.ts'
+import { completeFileUpload, declareFileUpload } from './files.functions.ts'
 import {
   handleFileComplete,
   handleFileDownload,
@@ -285,4 +285,38 @@ it('refuses unavailable Node file operations before reading auth or database or 
   expect(mocks.complete).not.toHaveBeenCalled()
   expect(mocks.download).not.toHaveBeenCalled()
   expect(mocks.sharedDownload).not.toHaveBeenCalled()
+})
+
+it('refuses uploads and image review while meme generation is closed, before auth, file records, signing or review', async () => {
+  vi.stubGlobal('__MEME_GENERATION__', 'closed')
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const closedDeps = {
+    files: { available: true as const, value: {} as Storage },
+    get db(): Database {
+      throw new Error('Database must not be accessed')
+    },
+    get auth(): never {
+      throw new Error('Auth must not be accessed')
+    },
+  }
+  const responses = await Promise.all([
+    handleFileUpload(post({ ...consent, workspaceId, mime: 'image/png', size: 1024 }), closedDeps),
+    handleFileComplete(post({ workspaceId }), fileId, closedDeps),
+  ])
+  for (const response of responses) {
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ error: { code: 'GENERATION_CLOSED' } })
+  }
+  const context = { user: { id: userId }, workspace: { id: workspaceId } }
+  for (const fn of [declareFileUpload, completeFileUpload]) {
+    const call = fn as unknown as (input: { context: unknown; data: unknown }) => unknown
+    expect(() =>
+      call({ context, data: { ...consent, workspaceId, fileId, mime: 'image/png', size: 1 } }),
+    ).toThrow(expect.objectContaining({ code: 'GENERATION_CLOSED', status: 503 }))
+  }
+  expect(mocks.freshSession).not.toHaveBeenCalled()
+  expect(mocks.declare).not.toHaveBeenCalled()
+  expect(mocks.complete).not.toHaveBeenCalled()
 })

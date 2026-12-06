@@ -3,6 +3,7 @@ import { memes } from '../config.ts'
 import type { GenerateAction, StageState } from '../stage.ts'
 import { CreateLayout, useQueuedRule } from './create-page.tsx'
 import { CreateForm, type UploadState } from './create-view.tsx'
+import { generationClosedNotice } from './home.tsx'
 import { StageView } from './stage-view.tsx'
 import { useResultShare } from './use-result-share.ts'
 
@@ -21,6 +22,7 @@ export const CREATE_PREVIEW_STATES = [
   'generating',
   'result',
   'failed',
+  'closed',
 ] as const
 export type CreatePreviewState = (typeof CREATE_PREVIEW_STATES)[number]
 
@@ -28,7 +30,9 @@ export function CreatePreview({ state }: { state: CreatePreviewState }) {
   const meme = memes[0]
   if (!meme) throw new Error('No memes configured')
   const [selected, setSelected] = useState(meme.id)
-  const [rights, setRights] = useState(state !== 'empty' && state !== 'signed-out')
+  const [rights, setRights] = useState(
+    state !== 'empty' && state !== 'signed-out' && state !== 'closed',
+  )
   const current = memes.find((item) => item.id === selected) ?? meme
   const ready: UploadState = {
     kind: 'ready',
@@ -37,7 +41,7 @@ export function CreatePreview({ state }: { state: CreatePreviewState }) {
     previewUrl: '/icon-512.png',
   }
   const upload: UploadState =
-    state === 'empty' || state === 'signed-out'
+    state === 'empty' || state === 'signed-out' || state === 'closed'
       ? { kind: 'empty' }
       : state === 'blocked'
         ? { kind: 'blocked', reason: 'public_figure' }
@@ -83,6 +87,7 @@ export function CreatePreview({ state }: { state: CreatePreviewState }) {
           submitting={false}
           onGenerate={() => {}}
           error={null}
+          closed={generationClosedNotice(state !== 'closed')}
         />
       }
       stage={
