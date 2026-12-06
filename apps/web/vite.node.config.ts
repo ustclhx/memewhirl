@@ -52,7 +52,8 @@ export default defineConfig({
     ssr: { build: { rolldownOptions: { output: { polyfillRequire: false } } } },
   },
   plugins: [
-    ogImages(),
+    // 本项目只部署 Cloudflare；自托管构建没有收录开关，按不收录生成静态资源响应头
+    ogImages({ indexing: false }),
     pricingSnapshotPlugin(),
     ...sitePlugins('server.node.ts', 'node'),
     nitro({

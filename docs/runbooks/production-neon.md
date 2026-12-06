@@ -25,9 +25,9 @@ neonctl projects create --org-id "${NEON_ORG_ID:?选择本项目组织}" --name 
 
 ## 1b. 收录开关
 
-web 变量 `SEARCH_INDEXING` 决定整站是否允许搜索引擎收录（`apps/web/src/features/seo/indexing.ts`）。只有生产构建且值为 `on` 时允许；其余情况（含 staging、未设置、`off`）robots.txt 为 `Disallow: /`、不列站点地图，每个响应带 `X-Robots-Tag: noindex, nofollow`。staging 永远不收录。
+web 变量 `SEARCH_INDEXING` 决定整站是否允许搜索引擎收录（`apps/web/src/features/seo/indexing.ts`）。它在构建时从 `apps/web/wrangler.jsonc` 所选环境读取并写死，页面、robots.txt 与静态资源响应头共用同一个值，改开关要改配置再发布。只有生产构建且值为 `on` 时允许；其余情况（含 staging、未设置、`off`）robots.txt 为 `Disallow: /`、不列站点地图（后台配置失效时也照样返回），所有页面带 robots noindex，每个响应（含 `/assets`、分享图、字体等构建静态文件及其 404）带 `X-Robots-Tag: noindex, nofollow`。staging 永远不收录。
 
-生产上线时保持 `off`，此时也不建 `INDEXNOW_KEY`（发布流程未配置该 secret 时跳过 IndexNow 推送），不在 Search Console 和 Bing 提交站点地图。正式开放收录须经项目负责人同意：把 `apps/web/wrangler.jsonc` 的 `env.production.vars.SEARCH_INDEXING` 改为 `on` 合并发布，核对 robots.txt 列出站点地图、首页响应不再带 `X-Robots-Tag`，再按增长接入手册提交站点地图和配置 IndexNow。
+生产上线时保持 `off`，此时也不建 `INDEXNOW_KEY`（发布流程未配置该 secret 时跳过 IndexNow 推送），增长接入的 `gsc`、`bing` 读到线上 robots.txt 未开放会记为「不适用」、不提交站点地图（见[增长接入](growth-provision.md)）。正式开放收录须经项目负责人同意：把 `apps/web/wrangler.jsonc` 的 `env.production.vars.SEARCH_INDEXING` 改为 `on` 合并发布，核对 robots.txt 列出站点地图、首页响应不再带 `X-Robots-Tag`，再按增长接入手册提交站点地图和配置 IndexNow。
 
 ## 2. 受限角色与凭据
 

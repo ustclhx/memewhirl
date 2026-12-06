@@ -40,7 +40,7 @@ import { assertSignupAdmission } from './features/growth/service.ts'
 import { gateLocaleRequest } from './features/i18n/gate.ts'
 import { localizeRequest } from './features/i18n/request.server.ts'
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
-import { searchIndexingAllowed } from './features/seo/indexing.ts'
+import { noindexRobotsResponse, searchIndexingAllowed } from './features/seo/indexing.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from './security-headers.ts'
@@ -94,12 +94,19 @@ export default {
       analyticsOrigin: plausibleSite(templateConfig.features.analytics, env)?.origin,
       clarity: Boolean(templateConfig.analytics.clarityProjectId.trim()),
       pvuv: pvuvSite(templateConfig.features.analytics, env) !== null,
-      noindex: !searchIndexingAllowed(env.SEARCH_INDEXING),
+      noindex: !searchIndexingAllowed(),
     }
     return withSecurityNonce(nonce, () =>
       withLogContext(context, async () => {
         try {
           const invalid = checkEnv(env)
+          // 整站不收录时 robots.txt 是固定内容，先于环境校验返回：后台配置失效也照样禁止全站抓取
+          const robots = noindexRobotsResponse(request)
+          if (robots) {
+            const headers = withSecurityHeaders(robots.headers, security)
+            headers.set('x-request-id', context.requestId)
+            return new Response(robots.body, { status: robots.status, headers })
+          }
           // 公开页面优先（public-site-availability）：项目闸门与命中的预渲染静态资源先于环境校验结果返回，
           // 静态 HTML 不使用运行时绑定；只有动态请求因校验失败返回 500。项目可用 staticFirst 关闭。
           const asset = await responseBeforeRuntime(request, { env, envValid: !invalid })
@@ -204,7 +211,6 @@ function createCloudflareWebRuntime(
     MEDIA_MOCK: env.MEDIA_MOCK,
     AI_FAULT_INJECTION: env.AI_FAULT_INJECTION,
     UI_PREVIEW: env.UI_PREVIEW,
-    SEARCH_INDEXING: env.SEARCH_INDEXING,
     ...(env.STRIPE_SECRET_KEY === undefined ? {} : { STRIPE_SECRET_KEY: env.STRIPE_SECRET_KEY }),
     ...(env.STRIPE_WEBHOOK_SECRET === undefined
       ? {}

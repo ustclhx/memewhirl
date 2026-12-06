@@ -11,7 +11,7 @@ export const Route = createFileRoute('/robots.txt')({
     handlers: {
       GET: () =>
         new Response(
-          searchIndexingAllowed(getWebRuntime().config.SEARCH_INDEXING)
+          searchIndexingAllowed()
             ? robots(getWebRuntime().config.APP_URL, pluginSitemaps)
             : NOINDEX_ROBOTS_TXT,
           {

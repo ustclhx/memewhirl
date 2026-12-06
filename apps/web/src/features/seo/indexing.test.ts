@@ -1,6 +1,15 @@
+import { buildDeployEnv, isProductionBuild } from '@memewhirl/config'
 import { describe, expect, it } from 'vitest'
+import { buildSearchIndexing } from '../../../scripts/search-indexing.ts'
+import { staticHeaders } from '../../../scripts/static-headers.ts'
 import { withSecurityHeaders } from '../../security-headers.ts'
-import { NOINDEX_ROBOTS_TXT, searchIndexingAllowed } from './indexing.ts'
+import {
+  NOINDEX_ROBOTS_TXT,
+  NOINDEX_VALUE,
+  noindexRobotsResponse,
+  searchIndexingAllowed,
+} from './indexing.ts'
+import { privateMeta } from './metadata.ts'
 
 describe('整站收录开关', () => {
   it('只有生产构建且明确为 on 时允许收录', () => {
@@ -13,14 +22,67 @@ describe('整站收录开关', () => {
       expect(searchIndexingAllowed('on', env), env).toBe(false)
   })
 
+  it('部署环境的判断与 @memewhirl/config 一致（未经构建时都视为非生产）', () => {
+    expect(isProductionBuild(buildDeployEnv())).toBe(false)
+    expect(searchIndexingAllowed()).toBe(false)
+  })
+
+  it('构建时从 wrangler.jsonc 读取所选环境的开关：生产 off，预发不设', () => {
+    expect(buildSearchIndexing('production')).toBe('off')
+    expect(buildSearchIndexing('staging')).toBe('')
+    expect(buildSearchIndexing(undefined)).toBe('')
+    const config = '{ "env": { "production": { "vars": { "SEARCH_INDEXING": "on" } } } }'
+    expect(buildSearchIndexing('production', config)).toBe('on')
+  })
+
   it('不收录时 robots.txt 禁止全站抓取且不给站点地图', () => {
     expect(NOINDEX_ROBOTS_TXT).toBe('User-agent: *\nDisallow: /\n')
     expect(NOINDEX_ROBOTS_TXT).not.toMatch(/Sitemap:/)
   })
 
+  it('不收录时 GET/HEAD /robots.txt 由入口直接返回固定内容（先于环境校验），其他请求交给路由', async () => {
+    const get = noindexRobotsResponse(new Request('https://memewhirl.com/robots.txt'))
+    expect(get?.status).toBe(200)
+    expect(await get?.text()).toBe(NOINDEX_ROBOTS_TXT)
+    const head = noindexRobotsResponse(
+      new Request('https://memewhirl.com/robots.txt', { method: 'HEAD' }),
+    )
+    expect(head?.status).toBe(200)
+    expect(
+      noindexRobotsResponse(new Request('https://memewhirl.com/robots.txt', { method: 'POST' })),
+    ).toBeNull()
+    expect(noindexRobotsResponse(new Request('https://memewhirl.com/sitemap.xml'))).toBeNull()
+  })
+
   it('不收录时每个响应带 X-Robots-Tag 并覆盖上游的值；允许收录时不加', () => {
     const blocked = withSecurityHeaders({ 'X-Robots-Tag': 'all' }, { https: true, noindex: true })
-    expect(blocked.get('X-Robots-Tag')).toBe('noindex, nofollow')
+    expect(blocked.get('X-Robots-Tag')).toBe(NOINDEX_VALUE)
     expect(withSecurityHeaders({}, { https: true, noindex: false }).has('X-Robots-Tag')).toBe(false)
+  })
+
+  it('页面 robots meta：不收录时公开页也写 noindex；收录时只有私密区域写', () => {
+    const robots = (path: string, indexing: boolean) => privateMeta(path, indexing)[0]?.content
+    expect(robots('/', false)).toBe(NOINDEX_VALUE)
+    expect(robots('/ai-dance-generator', false)).toBe(NOINDEX_VALUE)
+    expect(robots('/', true)).toBeUndefined()
+    expect(robots('/ai-dance-generator', true)).toBeUndefined()
+    expect(robots('/app', true)).toBe(NOINDEX_VALUE)
+    expect(robots('/admin', true)).toBe(NOINDEX_VALUE)
+  })
+
+  it('构建静态资源的 _headers：不收录时 /assets、分享图和字体都带 noindex, nofollow；收录时只保留分享图和字体原有的 noindex', () => {
+    const closed = staticHeaders(false)
+    expect(closed).toMatch(/^\/assets\/\*\n {2}X-Robots-Tag: noindex, nofollow$/m)
+    expect(closed.match(/X-Robots-Tag: noindex, nofollow/g)).toHaveLength(3)
+    const open = staticHeaders(true)
+    expect(open).not.toMatch(/\/assets\/\*/)
+    expect(open.match(/X-Robots-Tag: noindex\n/g)).toHaveLength(2)
+    // 原有缓存头保留
+    for (const headers of [closed, open]) {
+      expect(headers).toMatch(/\/og\/\*\n {2}Cache-Control: public, max-age=86400/)
+      expect(headers).toMatch(
+        /\/fonts\/share-card\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/,
+      )
+    }
   })
 })

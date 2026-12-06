@@ -45,7 +45,7 @@ export async function fetch(request: ServerRequest): Promise<Response> {
           PVUV_SITES: templateConfig.analytics.pvuvSites,
         })) !== null,
     storageOrigin: process.env.S3_ENDPOINT,
-    noindex: !searchIndexingAllowed(process.env.SEARCH_INDEXING),
+    noindex: !searchIndexingAllowed(),
   }
   const meta = (resources?.metadata ?? previewMetadata)(
     request,

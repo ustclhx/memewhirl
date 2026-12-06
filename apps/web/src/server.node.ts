@@ -81,7 +81,7 @@ export default {
       clarity: Boolean(templateConfig.analytics.clarityProjectId.trim()),
       pvuv: pvuvSite(templateConfig.features.analytics, process.env) !== null,
       storageOrigin: process.env.S3_ENDPOINT,
-      noindex: !searchIndexingAllowed(process.env.SEARCH_INDEXING),
+      noindex: !searchIndexingAllowed(),
     })
     headers.set('x-request-id', runtime.requestMeta.requestId)
     return new Response(response.body, {

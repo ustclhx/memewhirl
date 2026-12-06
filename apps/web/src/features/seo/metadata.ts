@@ -6,6 +6,7 @@ import { memes } from '../memes/config.ts'
 import { memePath } from '../memes/layout.ts'
 import { documentTitle } from './document-title.ts'
 import { homePageCopy } from './home-copy.ts'
+import { NOINDEX_VALUE, searchIndexingAllowed } from './indexing.ts'
 
 /**
  * 公开页面清单的一项（openspec seo-internal-linking design 决策 1）。地址类字段（`path`、`parent`、
@@ -176,8 +177,9 @@ export function staticPage(path: string, locale: string): SeoPage {
   }
 }
 
-export function privateMeta(path: string) {
-  return isAppAreaPath(path) ? [{ name: 'robots', content: 'noindex, nofollow' }] : []
+/** 私密区域和整站不收录（features/seo/indexing.ts）时输出 robots noindex；预渲染页在构建时写入同一结果 */
+export function privateMeta(path: string, indexing: boolean = searchIndexingAllowed()) {
+  return isAppAreaPath(path) || !indexing ? [{ name: 'robots', content: NOINDEX_VALUE }] : []
 }
 
 /** URL 由根 loader 读取运行时 APP_URL，下发客户端后也用于路由切换。 */

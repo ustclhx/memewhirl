@@ -165,7 +165,6 @@ export async function createNodeWebProcess(
     MEDIA_MOCK: env.MEDIA_MOCK,
     AI_FAULT_INJECTION: env.AI_FAULT_INJECTION,
     UI_PREVIEW: env.UI_PREVIEW,
-    SEARCH_INDEXING: env.SEARCH_INDEXING,
     ...(env.STRIPE_SECRET_KEY === undefined ? {} : { STRIPE_SECRET_KEY: env.STRIPE_SECRET_KEY }),
     ...(env.STRIPE_WEBHOOK_SECRET === undefined
       ? {}

@@ -4,6 +4,7 @@ import {
   getAccessToken,
   readGoogleCredentials,
 } from '../google-oauth.mjs'
+import { indexingClosedResult } from '../lib/indexing.mjs'
 import { STATUS, worstStatus } from '../lib/steps.mjs'
 import { addVerificationRecord, dnsUnavailable, inactiveZone } from './cloudflare-dns.mjs'
 
@@ -257,6 +258,8 @@ export const gscStep = {
           },
         ],
       }
+    const closed = await indexingClosedResult(ctx, hosts)
+    if (closed) return closed
     const credentials = await readGoogleCredentials(ctx)
     if (!credentials.ok)
       return { status: STATUS.blocked, summary: '缺少 Google 凭据', missing: credentials.missing }

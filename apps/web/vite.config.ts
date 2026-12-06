@@ -10,7 +10,9 @@ import { marketingPerformanceOptions } from './scripts/client-template-config.ts
 import { ogImages } from './scripts/og-images.ts'
 import { prerenderEnvFallback } from './scripts/prerender-env.ts'
 import { pricingSnapshotPlugin } from './scripts/pricing-snapshot.ts'
+import { buildSearchIndexing } from './scripts/search-indexing.ts'
 import { sitePlugins } from './scripts/vite-shared.ts'
+import { searchIndexingAllowed } from './src/features/seo/indexing.ts'
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const performanceOptionsFile = fileURLToPath(
@@ -59,6 +61,7 @@ export default defineConfig(({ command, isPreview }) => {
   // 本地 dev 时把根目录 .env.local 的五项测试支付配置同步到 .dev.vars 管理区块（#26）
   if (command === 'serve') syncLocalPaymentEnv(new URL('./', import.meta.url))
   const adminMcpLimit = templateConfig.plugins['admin-mcp']?.rateLimitPerMinute
+  const searchIndexing = buildSearchIndexing()
   return {
     build: {
       sourcemap: 'hidden',
@@ -74,9 +77,16 @@ export default defineConfig(({ command, isPreview }) => {
       __DEPLOY_ENV__: JSON.stringify(
         process.env.CLOUDFLARE_ENV ?? (command === 'serve' ? 'development' : 'unbuilt'),
       ),
+      // 整站收录开关（src/features/seo/indexing.ts）：取自 wrangler.jsonc 所选环境，页面与响应头共用
+      __SEARCH_INDEXING__: JSON.stringify(searchIndexing),
     },
     plugins: [
-      ogImages(),
+      ogImages({
+        indexing: searchIndexingAllowed(
+          searchIndexing,
+          process.env.CLOUDFLARE_ENV ?? (command === 'serve' ? 'development' : 'unbuilt'),
+        ),
+      }),
       // SSR 由 workerd 执行：Cloudflare 插件接管 Vite 的 ssr 环境
       cloudflare({
         viteEnvironment: { name: 'ssr' },

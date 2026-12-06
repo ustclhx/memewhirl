@@ -5,6 +5,7 @@ import {
   combineFetch,
   fakeCloudflareDns,
   fakeGoogle,
+  fakeRobots,
   runProvision,
   ZONE_ID,
 } from './cloudflare-dns.fakes.mjs'
@@ -37,6 +38,20 @@ const secrets = (google) => [CF_TOKEN, CLIENT_SECRET, REFRESH, google.accessToke
 const ops = (google) => google.calls.map((call) => call.op).filter((op) => !op.startsWith('token:'))
 
 describe('gsc 步骤（add-growth-autoprovision 4.3）', () => {
+  it('生产未开放收录（robots.txt 禁止全站）：不适用，不调用 Google 也不提交站点地图', async () => {
+    const fakeG = fakeGoogle({
+      sites: [{ siteUrl: 'sc-domain:example.org', permissionLevel: 'siteOwner' }],
+    })
+    const net = combineFetch(fakeG, fakeCloudflareDns(), fakeRobots('example.org', { open: false }))
+    const result = await runProvision(['--env', 'production', '--only', 'gsc', '--apply'], {
+      fetch: net.fetch,
+      keychain: KEYCHAIN,
+    })
+    assert.match(result.out, /gsc）：不适用，生产未开放收录/)
+    assert.equal(result.code, 0)
+    assert.deepEqual(fakeG.calls, [])
+  })
+
   it('资源已存在且主人是 owner、站点地图已提交：ok，不需要 DNS，也不调用 getToken', async () => {
     const env = setup({
       google: {
@@ -109,6 +124,8 @@ describe('gsc 步骤（add-growth-autoprovision 4.3）', () => {
       .filter((item, index, all) => item !== all[index - 1])
     assert.deepEqual(timeline, [
       'cf:GET /user/tokens/verify',
+      // 先确认生产已开放收录（两个访问域名的 robots.txt 都列出站点地图）
+      'google:GET /robots.txt',
       'oauth',
       'google:GET /webmasters/v3/sites',
       'cf:GET /zones',

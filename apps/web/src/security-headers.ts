@@ -1,6 +1,7 @@
 import { PVUV_API_ORIGIN, PVUV_SCRIPT_ORIGIN } from '@memewhirl/config'
 
 import { FIRST_TOUCH_DISABLED_ATTRIBUTE } from './features/analytics/first-touch-region.ts'
+import { NOINDEX_VALUE } from './features/seo/indexing.ts'
 
 export interface SecurityHeaderOptions {
   readonly disableFirstTouch?: boolean
@@ -79,7 +80,7 @@ export function withSecurityHeaders(headers: HeadersInit, options: SecurityHeade
   for (const [name, value] of Object.entries(defaults)) {
     if (!result.has(name)) result.set(name, value)
   }
-  if (options.noindex) result.set('X-Robots-Tag', 'noindex, nofollow')
+  if (options.noindex) result.set('X-Robots-Tag', NOINDEX_VALUE)
   // 带地区标记的文档需要重新验证；已有禁止存储的敏感页面继续遵循上游策略。
   if (options.disableFirstTouch && result.get('content-type')?.includes('text/html')) {
     if (!/\bno-store\b/i.test(result.get('cache-control') ?? ''))
