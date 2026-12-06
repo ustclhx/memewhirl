@@ -35,6 +35,6 @@
   "usage_page_type_debt_repay": "Debt repayment",
   "usage_page_col_detail": "Details",
   "usage_page_ref_ai_message": "AI chat",
-  "usage_page_ref_ai_task": "Images and video",
+  "usage_page_ref_ai_task": "Video generation",
   "usage_page_ref_agent_turn": "AI assistant"
 }

@@ -35,6 +35,6 @@
   "usage_page_type_debt_repay": "偿还欠款",
   "usage_page_col_detail": "说明",
   "usage_page_ref_ai_message": "AI 对话",
-  "usage_page_ref_ai_task": "图片与视频",
+  "usage_page_ref_ai_task": "视频生成",
   "usage_page_ref_agent_turn": "AI 助手"
 }

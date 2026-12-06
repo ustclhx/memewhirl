@@ -6,7 +6,7 @@
   "share_page_note": "Shared publicly by a {site} user. They can remove it at any time.",
   "share_page_note_expires": "Shared publicly by a {site} user. They can remove it at any time. Valid until {date}.",
   "share_page_not_found_title": "Link unavailable",
-  "share_page_not_found_body": "The link may be wrong, or the share was removed. Check the link or ask for a new one.",
+  "share_page_not_found_body": "The link may be wrong, or this video was removed. Check the link or ask for a new one.",
   "share_page_expired_title": "Link expired",
   "share_page_expired_body": "Ask the person who shared it for a new link.",
   "share_page_rate_limited_title": "Too many requests",
