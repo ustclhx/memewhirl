@@ -9,6 +9,8 @@ declare namespace Cloudflare {
     AI_FAULT_INJECTION?: string
     /** 组件预览页 /dev/ui 开关（vars，非密钥）：仅 `true` 时可访问；production 不设 */
     UI_PREVIEW?: string
+    /** 整站收录开关：仅生产构建且为 `on` 时允许（features/seo/indexing.ts） */
+    SEARCH_INDEXING?: string
     SENTRY_DSN?: string
     SENTRY_ENVIRONMENT?: 'development' | 'staging' | 'production' | 'smoke'
     /** 不带查询缓存（app-db）：健康检查与写操作 */

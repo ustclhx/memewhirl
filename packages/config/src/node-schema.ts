@@ -68,6 +68,7 @@ const nodeEnvBaseSchema = /* @__PURE__ */ (() =>
       .optional(),
     // 组件预览页 /dev/ui 开关（非密钥）；只有 `true` 时开放，生产不设
     UI_PREVIEW: z.string().optional(),
+    SEARCH_INDEXING: z.string().optional(),
     SENTRY_ENVIRONMENT: z.string().optional(),
     SENTRY_DSN: z
       .string()

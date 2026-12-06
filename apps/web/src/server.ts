@@ -40,6 +40,7 @@ import { assertSignupAdmission } from './features/growth/service.ts'
 import { gateLocaleRequest } from './features/i18n/gate.ts'
 import { localizeRequest } from './features/i18n/request.server.ts'
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
+import { searchIndexingAllowed } from './features/seo/indexing.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from './security-headers.ts'
@@ -93,6 +94,7 @@ export default {
       analyticsOrigin: plausibleSite(templateConfig.features.analytics, env)?.origin,
       clarity: Boolean(templateConfig.analytics.clarityProjectId.trim()),
       pvuv: pvuvSite(templateConfig.features.analytics, env) !== null,
+      noindex: !searchIndexingAllowed(env.SEARCH_INDEXING),
     }
     return withSecurityNonce(nonce, () =>
       withLogContext(context, async () => {
@@ -202,6 +204,7 @@ function createCloudflareWebRuntime(
     MEDIA_MOCK: env.MEDIA_MOCK,
     AI_FAULT_INJECTION: env.AI_FAULT_INJECTION,
     UI_PREVIEW: env.UI_PREVIEW,
+    SEARCH_INDEXING: env.SEARCH_INDEXING,
     ...(env.STRIPE_SECRET_KEY === undefined ? {} : { STRIPE_SECRET_KEY: env.STRIPE_SECRET_KEY }),
     ...(env.STRIPE_WEBHOOK_SECRET === undefined
       ? {}

@@ -9,6 +9,7 @@ import {
   disableFirstTouch,
   documentRequestHeaders,
 } from '../features/analytics/first-touch-region.ts'
+import { searchIndexingAllowed } from '../features/seo/indexing.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from '../security-headers.ts'
 import { templateConfig } from '../server/template-config.ts'
 import { captureNodeError, type NodeWebObserver } from './observer-context.ts'
@@ -44,6 +45,7 @@ export async function fetch(request: ServerRequest): Promise<Response> {
           PVUV_SITES: templateConfig.analytics.pvuvSites,
         })) !== null,
     storageOrigin: process.env.S3_ENDPOINT,
+    noindex: !searchIndexingAllowed(process.env.SEARCH_INDEXING),
   }
   const meta = (resources?.metadata ?? previewMetadata)(
     request,
