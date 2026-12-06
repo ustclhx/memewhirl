@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkRollback } from './check-rollback.mjs'
+import { checkRollback, workersDeployed } from './check-rollback.mjs'
 import { checkCi, checkSentry } from './release-policy.mjs'
 
 const sha = 'a'.repeat(40)
@@ -101,6 +101,7 @@ test('Sentry configuration is required in live, including when the phase is unse
 function rollback(options = {}) {
   return checkRollback(sha, {
     ...quiet,
+    productionDeployed: async () => true,
     currentVersion: async () => current,
     isAncestor: async (a, b) => a === sha && b === current,
     addedMigrations: async () => ['packages/db/migrations/0016_change.sql'],
@@ -193,14 +194,23 @@ test('rollback CLI uses real git history from an old checkout without release sc
   const preload = join(dir, 'health.mjs')
   writeFileSync(
     preload,
-    'globalThis.fetch = async () => new Response(JSON.stringify({ version: process.env.RUNNING_SHA }))',
+    // Cloudflare 的 Worker 查询返回「存在」，健康接口返回运行中的版本
+    "globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).startsWith('https://api.cloudflare.com/') ? { success: true, errors: [], result: {} } : { version: process.env.RUNNING_SHA }))",
   )
   const cli = fileURLToPath(new URL('./check-rollback.mjs', import.meta.url))
   const invoke = (current) =>
     spawnSync(process.execPath, ['--import', preload, cli, target], {
       cwd: dir,
       encoding: 'utf8',
-      env: { ...process.env, RUNNING_SHA: current, PRODUCTION_URL: 'https://production.example' },
+      env: {
+        ...process.env,
+        RUNNING_SHA: current,
+        PRODUCTION_URL: 'https://production.example',
+        // 预加载的 fetch 对 Worker 查询也返回 200：按已有生产处理，继续走健康版本与迁移检查
+        PRODUCTION_WORKERS: 'web-production,jobs-production',
+        CLOUDFLARE_ACCOUNT_ID: 'account',
+        CLOUDFLARE_API_TOKEN: 'token',
+      },
     })
   const allowed = invoke(safe)
   assert.equal(allowed.status, 0, allowed.stderr)
@@ -208,4 +218,149 @@ test('rollback CLI uses real git history from an old checkout without release sc
   const rejected = invoke(unsafe)
   assert.equal(rejected.status, 1, rejected.stderr)
   assert.match(rejected.stderr, /0002_unsafe.sql lacks -- rollback-safe/)
+})
+
+test('first release passes only when no production Worker exists', async () => {
+  let healthRead = false
+  const firstRelease = await rollback({
+    productionDeployed: async () => false,
+    currentVersion: async () => {
+      healthRead = true
+      return current
+    },
+  })
+  assert.equal(firstRelease, 0)
+  assert.equal(healthRead, false)
+})
+
+test('existing production with unavailable health is rejected', async () => {
+  assert.equal(
+    await rollback({
+      currentVersion: async () => {
+        throw new Error('health unavailable')
+      },
+    }),
+    1,
+  )
+  // 查不到部署状态时不能当作首发
+  assert.equal(
+    await rollback({
+      productionDeployed: async () => {
+        throw new Error('lookup failed')
+      },
+    }),
+    1,
+  )
+})
+
+test('existing production rejects rollback over incompatible migrations', async () => {
+  assert.equal(await rollback({ migrationSql: async () => 'ALTER TABLE x DROP COLUMN y;' }), 1)
+})
+
+test('worker lookup treats only Cloudflare not-found 10007 as absent, everything else as an error', async () => {
+  const json = (status, body) => new Response(JSON.stringify(body), { status })
+  const notFound = () =>
+    json(404, {
+      success: false,
+      errors: [{ code: 10007, message: 'workers.api.error.script_not_found' }],
+    })
+  const found = () =>
+    json(200, { success: true, errors: [], messages: [], result: { compatibility_date: 'x' } })
+  const reply = (responses) => {
+    const queue = [...responses]
+    return async () => queue.shift()()
+  }
+  const input = { accountId: 'acc', token: 'tok' }
+  const names = ['web-production', 'jobs-production']
+  assert.equal(
+    await workersDeployed(names, { ...input, fetchImpl: reply([notFound, notFound]) }),
+    false,
+  )
+  assert.equal(
+    await workersDeployed(names, { ...input, fetchImpl: reply([found, notFound]) }),
+    true,
+  )
+  for (const bad of [
+    () => new Response('<html>Not Found</html>', { status: 404 }),
+    () => json(404, { success: false, errors: [{ code: 7003, message: 'Could not route' }] }),
+    () => json(200, { success: false, errors: [{ code: 10000 }] }),
+    () => json(403, { success: false, errors: [{ code: 10000, message: 'Authentication error' }] }),
+    // 「不存在」和权限错误混在一起：不能当首发
+    () =>
+      json(404, {
+        success: false,
+        errors: [{ code: 10007 }, { code: 10000, message: 'Authentication error' }],
+      }),
+    () => json(404, { success: false, errors: [] }),
+  ]) {
+    await assert.rejects(workersDeployed(names, { ...input, fetchImpl: reply([notFound, bad]) }))
+  }
+  // 成功标志与错误列表、设置对象互相矛盾的答复不算「存在」，也不算「不存在」：一律停止
+  for (const contradictory of [
+    () => json(200, { success: true, errors: [{ code: 10000, message: 'Authentication error' }] }),
+    () => json(200, { success: true, errors: [] }),
+    () => json(200, { success: true, errors: [], result: null }),
+    () => json(200, { success: true, errors: [], result: [] }),
+    () => json(200, { success: true, result: {} }),
+    () => json(500, { success: true, errors: [], result: {} }),
+  ]) {
+    await assert.rejects(
+      workersDeployed(names, { ...input, fetchImpl: reply([notFound, contradictory]) }),
+    )
+  }
+  // 端到端：一个明确不存在、一个矛盾答复时，判定失败、不标首发、不读健康接口
+  {
+    let marked = false
+    let healthRead = false
+    const code = await rollback({
+      productionDeployed: () =>
+        workersDeployed(names, {
+          ...input,
+          fetchImpl: reply([
+            notFound,
+            () => json(200, { success: true, errors: [{ code: 10000 }] }),
+          ]),
+        }),
+      markFirstRelease: async () => {
+        marked = true
+      },
+      currentVersion: async () => {
+        healthRead = true
+        return current
+      },
+    })
+    assert.equal(code, 1)
+    assert.equal(marked, false)
+    assert.equal(healthRead, false)
+  }
+  // 名单必须正好两个不同的 Worker
+  await assert.rejects(
+    workersDeployed(['web-production'], { ...input, fetchImpl: reply([notFound]) }),
+  )
+  await assert.rejects(
+    workersDeployed(['web-production', 'web-production'], {
+      ...input,
+      fetchImpl: reply([notFound, notFound]),
+    }),
+  )
+  await assert.rejects(
+    workersDeployed(names, { accountId: '', token: 'tok', fetchImpl: reply([]) }),
+  )
+})
+
+test('first release marks the workflow so secrets are injected with the first deploy', async () => {
+  let marked = false
+  assert.equal(
+    await rollback({
+      productionDeployed: async () => false,
+      markFirstRelease: async () => {
+        marked = true
+      },
+    }),
+    0,
+  )
+  assert.equal(marked, true)
+  marked = false
+  await rollback({ markFirstRelease: async () => (marked = true) })
+  assert.equal(marked, false)
 })

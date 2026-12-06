@@ -113,7 +113,7 @@ Cloudflare token 按实际部署资源配置账号权限和目标 Zone 的 Worke
 
 **0032 之后只向前修复。** 此迁移移除了 `user_consent` 的旧主键 `(user_id, version)`，以 `(user_id, version, file_id) UNIQUE NULLS NOT DISTINCT` 保留逐图确认。0031 时代的应用写入依赖旧冲突键。执行 0032 后发生故障时，部署兼容新约束的修复版本；禁止回退到 0031 时代的应用版本，也不要给 0032 加 `rollback-safe` 声明。迁移至新 web 切换期间，旧应用的条款写入可能失败，等新版本健康后再验收上传。
 
-正常发布：对已验证的提交推送 `v*` tag（推 tag 本身不会部署），再在 main 上手动运行发布 workflow，填 tag 和确认语 `DEPLOY PRODUCTION`。之后先只读解析部署资源（缺资源即失败、不创建，见 `docs/07-infrastructure.md` §0），再依次构建 jobs/web、上传 source map、迁移、部署 jobs、部署 web、校验 `/api/health` 完整 SHA，最后执行只读 Playwright 冒烟。每次发布都会先读取生产 `/api/health` 的完整版本做回滚兼容检查，读不到就拒绝；因此生产从未部署时不能用这个流程首发，首次上生产的流程在单独的合并请求里处理，它合并前不做首发。两个构建产物保留在同一 job，构建失败不会触及数据库。live 阶段缺少 `SENTRY_DSN` 或 source map 上传配置会在迁移前失败；testing 只发 warning 并写摘要。GitHub production DSN 用于发布门禁，web/jobs 的运行时 `SENTRY_DSN` secrets 也必须分别配置，发布门禁不代替实际事件验收。
+正常发布：对已验证的提交推送 `v*` tag（推 tag 本身不会部署），再在 main 上手动运行发布 workflow，填 tag 和确认语 `DEPLOY PRODUCTION`。之后先只读解析部署资源（缺资源即失败、不创建，见 `docs/07-infrastructure.md` §0），再依次构建 jobs/web、上传 source map、迁移、部署 jobs、部署 web、校验 `/api/health` 完整 SHA，最后执行只读 Playwright 冒烟。资源解析和迁移之前先做首发与回滚分流：Cloudflare 对两个生产 Worker 都明确答复「不存在」（错误码 10007）时按首发放行，并随首次部署注入密钥（见 §9）；任一存在时读取生产 `/api/health` 的完整版本并按回滚兼容规则检查，读不到就拒绝；查询失败或答复不明确（包括成功标志与错误列表、设置对象互相矛盾）时直接拒绝；只有成功、无错误且带设置对象的答复才算 Worker 存在。两个构建产物保留在同一 job，构建失败不会触及数据库。live 阶段缺少 `SENTRY_DSN` 或 source map 上传配置会在迁移前失败；testing 只发 warning 并写摘要。GitHub production DSN 用于发布门禁，web/jobs 的运行时 `SENTRY_DSN` secrets 也必须分别配置：正式阶段首发时两份首发 JSON 都要含 `SENTRY_DSN`，已有 Worker 时检查两端远端密钥名，缺失都在迁移前失败；testing 只告警并写摘要。发布门禁不代替实际事件验收。
 
 手动操作从 **main 的当前工作流** 运行并指定目标 tag，避免旧 tag 自带的旧工作流缺少新检查。`production` environment 的 deployment branches 只允许 `main`；workflow 的 verify job 也只在 main 上运行。维护者应先确认目标 tag 与摘要中的解析 SHA 一致。
 
@@ -193,26 +193,40 @@ GRANT pg_read_all_data TO readonly;
 
 生产 vars 必须包含监控标签 `SENTRY_ENVIRONMENT=production` 和本项目的 HTTPS 地址 `APP_URL`，禁止设置 `PAYMENT_MODE` 和 `BILLING_MOCK`。Web 和 Jobs 的生产构建写入固定环境标识，运行时更改支付变量或监控标签均无法开启模拟收款。部署在迁移前核对 Web 构建产物记录的 `targetEnvironment` 和 Jobs 发布配置中的 `define.__DEPLOY_ENV__` 均指向 production，并检查两个 Worker 的密钥名称，禁止覆盖支付模式、模拟开关或生产监控标签。Jobs 的 `CRON_PROFILE` 按本项目调度需求选择。资源创建后把 ID 写入两个 `wrangler.jsonc` 的 `env.production`，以 `wrangler deploy --dry-run --env production` 与绑定名一致性检查验证。
 
-**C. 生产 Worker secrets**——名称同 `scripts/staging/check-secrets.mjs` 的 web / jobs 清单（支付类除外），值需用户提供或新生成（如 `BETTER_AUTH_SECRET` 新随机值，OAuth / Turnstile 需为本项目生产域名新建生产应用）。
+**C. 生产 Worker secrets**——名称以首发清单为准（`scripts/production/first-release-secrets.mjs` 的 `FIRST_RELEASE_REQUIRED`，正式阶段另加两端 `SENTRY_DSN`，见 §9），值需用户提供或新生成（如 `BETTER_AUTH_SECRET` 新随机值，OAuth / Turnstile 需为本项目生产域名新建生产应用）。
 
 ## 9. 生产 Worker secrets
 
-按功能开关与实际两端消费者建立清单，写入前核对目标 Worker/environment。值由用户提供或安全生成，真值经交互或 stdin 写入；仅用 `wrangler secret list --env production` 核对名称。
+按功能开关与两端运行时实际读取点建立清单，以首发清单 `scripts/production/first-release-secrets.mjs` 的 `FIRST_RELEASE_REQUIRED` 为准（预发检查 `scripts/staging/check-secrets.mjs` 与它同源）。写入前核对目标 Worker/environment。值由用户提供或安全生成，真值经交互或 stdin 写入；仅用 `wrangler secret list --env production` 核对名称。
 
-| Worker | secrets 与来源 |
-|---|---|
-| `memewhirl-web-production` | 独立随机 `BETTER_AUTH_SECRET`；所选 OAuth 的生产 client ID/secret；本项目 Turnstile secret；可选 `BOOTSTRAP_ADMIN_EMAILS` |
-| web / jobs 按消费者配置 | 文件桶的 `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`；AI Gateway token 或直连 Provider key；媒体 `FAL_KEY` / `MEDIA_WEBHOOK_SECRET`（两端共享值）；可选 `SENTRY_DSN` |
-| `memewhirl-jobs-production` | 已验证发件域的 `RESEND_API_KEY`、`EMAIL_TRANSPORT` / `EMAIL_FROM`；支付与媒体功能所需 secrets |
+| Worker | 必需 secrets | 运行时读取点 |
+|---|---|---|
+| `memewhirl-web-production` | 独立随机 `BETTER_AUTH_SECRET`（至少 32 字符）；本项目生产 Turnstile 的 `TURNSTILE_SECRET_KEY`；谷歌登录生产应用的 `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 认证与登录 |
+| `memewhirl-web-production` | 梗提示词 `MEME_PROMPTS`；图片审核提示词 `MODERATION_PROMPT` 与策略 `MODERATION_CONFIG` | 提交梗时取提示词；上传完成时审核，缺任一审核项所有上传都被拦 |
+| web 与 jobs 各一份 | 文件桶的 `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`；媒体回调签名 `MEDIA_WEBHOOK_SECRET`（两端同值） | web 签上传与下载、校验回调；jobs 给模型输入签下载、给媒体任务传回调签名 |
+| web 与 jobs 各一份 | `SENTRY_DSN` | 两端监控入口；正式阶段（`RELEASE_PHASE` 未设置或 `live`）缺失在迁移前失败，`testing` 只告警并写摘要 |
+
+可选：web 的 `INDEXNOW_KEY`、`BOOTSTRAP_ADMIN_EMAILS`；两端的 `RESEND_API_KEY`、`AI_GATEWAY_TOKEN` 或直连 Provider key、`FAL_KEY` 等在开通对应功能时追加。jobs 不读 `BETTER_AUTH_SECRET`，不要配置。`R2_ACCOUNT_ID`、`R2_FILES_BUCKET` 是两端 `wrangler.jsonc` 的 vars（账号留空由资源解析补齐，`check-wrangler-envs` 检查两端一致），不作为 secret。
 
 OAuth 回调使用 §1a 的生产域名。文件与备份 R2 token 分开；同一绑定名只声明为 secret 或 var 之一。支付 secrets 仅在确认 live 账户、webhook 与生产支付清单后配置，详见 [支付联通](p2-payment-integration.md)。邮件 DNS 与服务商 Verified 状态需独立核验。
+
+**首发**：两个生产 Worker 还不存在时**不要**用 `wrangler secret put` 预设密钥——它会先建出空 Worker，发布流程就会把它当作已有生产、去读一个不存在的健康版本而拒绝首发。改为把两份 JSON（键为 secret 名，值为真值）从权限 600 的文件经 stdin 写入 GitHub `production` environment，发布流程判定首发后用 `wrangler deploy --secrets-file` 随首次部署一起上传，部署后删除临时文件：
+
+```sh
+gh secret set PRODUCTION_WEB_SECRETS_JSON --env production < web-secrets.json
+gh secret set PRODUCTION_JOBS_SECRETS_JSON --env production < jobs-secrets.json
+```
+
+每份必须是非空 JSON 对象，键为合法环境变量名，值都是非空字符串，并至少包含上表的必需项（名单以 `FIRST_RELEASE_REQUIRED` 为准；正式阶段两份都要有 `SENTRY_DSN`）；支付、模型服务商等其他项可一并放入，或在开通对应功能时用 `wrangler secret put` 追加。键名不得与发布配置冲突：`PAYMENT_MODE`、`BILLING_MOCK`、`SENTRY_ENVIRONMENT`、`APP_VERSION`，以及该 Worker `wrangler.jsonc` 生产段已声明的任何 var 或绑定名（如 `APP_URL`、`R2_FILES_BUCKET`、`FILES`）。缺任一份、格式不对、缺必需项或键名冲突时发布在迁移前失败，报错只写配置项和键名、不带任何值。解析成功的每个值先按 GitHub runner 规则转义后注册日志掩码，多行值再逐行注册。构建后的支付配置检查从这两份已校验的文件取密钥名（此时 Worker 还不存在，不查远端），再次核对与最终配置的 vars、绑定不冲突。首发成功后用 `wrangler secret list --env production` 只核对名称，并删除这两个 GitHub secret（以后不再使用）。
+
+**首发后**增改密钥：
 
 ```sh
 pnpm --dir apps/web exec wrangler secret put <SECRET_NAME> --env production
 pnpm --dir apps/jobs exec wrangler secret put <SECRET_NAME> --env production
-pnpm --dir apps/web exec wrangler secret list --env production
-pnpm --dir apps/jobs exec wrangler secret list --env production
 ```
 
-首次发布前完成 secret 名称、构建与绑定检查；值的有效性通过健康、注册邮件、OAuth 登录与所启功能验证。
+**首发中断**（jobs 已建、web 还没部署或健康检查没过）：重跑会按已有生产处理并因读不到健康版本而拒绝，这是有意的。先核实两个 Worker 都是这次首发建的、没有用户数据依赖，经项目负责人同意后在 Cloudflare 删除这次建出的生产 Worker，再重跑同一 tag；不要绕过回滚检查。
+
+值的有效性通过健康、注册邮件、OAuth 登录与所启功能验证。
 

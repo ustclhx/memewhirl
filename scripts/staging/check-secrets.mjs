@@ -6,6 +6,7 @@ import { isBillingMockEnabled } from '../../packages/config/src/billing-mock.ts'
 import { isMain } from '../lib/is-main.mjs'
 
 import { parseJsonc, workerBuildTarget } from '../production/check-wrangler-envs.mjs'
+import { FIRST_RELEASE_REQUIRED } from '../production/first-release-secrets.mjs'
 
 const execFileAsync = promisify(execFile)
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
@@ -18,25 +19,23 @@ const paymentSecrets = [
 ]
 const optionalSecrets = ['RESEND_API_KEY', 'AI_GATEWAY_TOKEN', 'SENTRY_DSN']
 const webOnlyOptionalSecrets = ['INDEXNOW_KEY']
-// 缺少时仅文件签名入口返回 503，不阻断认证、营销页和不需要 S3 的清理 Cron。
-const storageSecrets = ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']
+// 谷歌登录凭据：预发以 AUTH_OAUTH_PENDING 标为待开通时运行时不要求（packages/auth/src/env.ts），这里同样放行
+const googleSecrets = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']
 
+/**
+ * 预发与生产首发同一份运行时清单（scripts/production/first-release-secrets.mjs 的 FIRST_RELEASE_REQUIRED，
+ * 按两端实际读取点整理），再加支付密钥；未开通的功能按真实开关放行：谷歌登录看 AUTH_OAUTH_PENDING，
+ * 支付看是否实际启用测试模式模拟收款（BILLING_MOCK）。
+ */
 export const secretRequirements = {
   web: {
-    required: [
-      'BETTER_AUTH_SECRET',
-      'TURNSTILE_SECRET_KEY',
-      'MODERATION_PROMPT',
-      'MODERATION_CONFIG',
-      'GOOGLE_CLIENT_ID',
-      'GOOGLE_CLIENT_SECRET',
-      'GITHUB_CLIENT_ID',
-      'GITHUB_CLIENT_SECRET',
-      ...paymentSecrets,
-    ],
-    optional: [...optionalSecrets, ...storageSecrets, ...webOnlyOptionalSecrets],
+    required: [...FIRST_RELEASE_REQUIRED.web, ...paymentSecrets],
+    optional: [...optionalSecrets, ...webOnlyOptionalSecrets],
   },
-  jobs: { required: paymentSecrets, optional: optionalSecrets },
+  jobs: {
+    required: [...FIRST_RELEASE_REQUIRED.jobs, ...paymentSecrets],
+    optional: optionalSecrets,
+  },
 }
 
 function readStagingTarget(worker) {
@@ -94,9 +93,18 @@ export async function checkSecrets({
       target.vars ?? {},
       workerBuildTarget(worker, 'staging', target),
     )
+    const oauthPending = new Set(
+      (target.vars?.AUTH_OAUTH_PENDING ?? '')
+        .split(',')
+        .map((provider) => provider.trim())
+        .filter(Boolean),
+    )
+    const notEnabled = (name) =>
+      (simulated && paymentSecrets.includes(name)) ||
+      (oauthPending.has('google') && googleSecrets.includes(name))
     for (const category of ['required', 'optional']) {
       for (const name of requirements[category]) {
-        if (names.has(name) || (simulated && paymentSecrets.includes(name))) continue
+        if (names.has(name) || notEnabled(name)) continue
         write(`${worker} ${category}: ${name}`)
         if (category === 'required') exitCode = 1
       }

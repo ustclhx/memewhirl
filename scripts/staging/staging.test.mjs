@@ -4,15 +4,26 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { FIRST_RELEASE_REQUIRED } from '../production/first-release-secrets.mjs'
 import { submitIndexNow } from '../production/submit-indexnow.mjs'
 import { checkSecrets, secretRequirements } from './check-secrets.mjs'
 import { checkSiteIsolation, expectedFromWrangler } from './check-site-isolation.mjs'
 import { waitHealthy } from './wait-healthy.mjs'
 
-test('staging reports missing web moderation and payment secrets by name only', async () => {
+const isPayment = (name) => /^(STRIPE|PAYPAL)_/.test(name)
+
+test('staging reports missing runtime secrets of both Workers by name only', async () => {
   const lines = []
   const missing = {
-    web: ['MODERATION_PROMPT', 'MODERATION_CONFIG', 'PAYPAL_CLIENT_SECRET', 'PAYPAL_WEBHOOK_ID'],
+    web: [
+      'MODERATION_PROMPT',
+      'MODERATION_CONFIG',
+      'R2_ACCESS_KEY_ID',
+      'R2_SECRET_ACCESS_KEY',
+      'MEDIA_WEBHOOK_SECRET',
+      'PAYPAL_CLIENT_SECRET',
+      'PAYPAL_WEBHOOK_ID',
+    ],
     jobs: secretRequirements.jobs.required,
   }
   const code = await checkSecrets({
@@ -27,8 +38,14 @@ test('staging reports missing web moderation and payment secrets by name only', 
   assert.deepEqual(lines, [
     'web required: MODERATION_PROMPT',
     'web required: MODERATION_CONFIG',
+    'web required: R2_ACCESS_KEY_ID',
+    'web required: R2_SECRET_ACCESS_KEY',
+    'web required: MEDIA_WEBHOOK_SECRET',
     'web required: PAYPAL_CLIENT_SECRET',
     'web required: PAYPAL_WEBHOOK_ID',
+    'jobs required: R2_ACCESS_KEY_ID',
+    'jobs required: R2_SECRET_ACCESS_KEY',
+    'jobs required: MEDIA_WEBHOOK_SECRET',
     'jobs required: STRIPE_SECRET_KEY',
     'jobs required: STRIPE_WEBHOOK_SECRET',
     'jobs required: PAYPAL_CLIENT_ID',
@@ -37,10 +54,38 @@ test('staging reports missing web moderation and payment secrets by name only', 
   ])
 })
 
+test('staging and first-release checklists share the runtime secrets each Worker actually reads', () => {
+  for (const worker of ['web', 'jobs'])
+    assert.deepEqual(
+      secretRequirements[worker].required.filter((name) => !isPayment(name)),
+      FIRST_RELEASE_REQUIRED[worker],
+    )
+  assert.equal(secretRequirements.jobs.required.includes('BETTER_AUTH_SECRET'), false)
+})
+
+test('预发谷歌登录标为待开通时不要求谷歌凭据，未标记时仍要求', async () => {
+  for (const [pending, expectGoogle] of [
+    ['google', false],
+    [' google , github ', false],
+    ['github', true],
+    [undefined, true],
+  ]) {
+    const lines = []
+    const code = await checkSecrets({
+      readTarget: (worker) => ({ vars: worker === 'web' ? { AUTH_OAUTH_PENDING: pending } : {} }),
+      list: async (worker) =>
+        secretRequirements[worker].required
+          .filter((name) => !name.startsWith('GOOGLE_'))
+          .map((name) => ({ name })),
+      write: (line) => lines.push(line),
+    })
+    assert.equal(code, expectGoogle ? 1 : 0, String(pending))
+    assert.equal(lines.includes('web required: GOOGLE_CLIENT_ID'), expectGoogle)
+    assert.equal(lines.includes('web required: GOOGLE_CLIENT_SECRET'), expectGoogle)
+  }
+})
+
 test('只有实际启用测试模式模拟收款的预发 Worker 才可省略支付密钥', async () => {
-  const authNames = secretRequirements.web.required.filter(
-    (name) => !secretRequirements.jobs.required.includes(name),
-  )
   for (const [mode, jobsBuild, expectWeb, expectJobs] of [
     ['test', 'staging', true, true],
     ['test', 'production', true, false],
@@ -54,7 +99,10 @@ test('只有实际启用测试模式模拟收款的预发 Worker 才可省略支
         vars: { BILLING_MOCK: 'enabled', SENTRY_ENVIRONMENT: 'production', PAYMENT_MODE: mode },
         define: { __DEPLOY_ENV__: JSON.stringify(jobsBuild) },
       }),
-      list: async (worker) => (worker === 'web' ? authNames : []).map((name) => ({ name })),
+      list: async (worker) =>
+        secretRequirements[worker].required
+          .filter((name) => !isPayment(name))
+          .map((name) => ({ name })),
       write: (line) => lines.push(line),
     })
     assert.equal(code, expectWeb && expectJobs ? 0 : 1)
@@ -74,8 +122,6 @@ test('optional secrets do not block an otherwise configured staging environment'
     'web optional: RESEND_API_KEY',
     'web optional: AI_GATEWAY_TOKEN',
     'web optional: SENTRY_DSN',
-    'web optional: R2_ACCESS_KEY_ID',
-    'web optional: R2_SECRET_ACCESS_KEY',
     'web optional: INDEXNOW_KEY',
     'jobs optional: RESEND_API_KEY',
     'jobs optional: AI_GATEWAY_TOKEN',
