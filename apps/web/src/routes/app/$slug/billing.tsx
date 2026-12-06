@@ -18,6 +18,7 @@ import {
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { trackEvent } from '../../../features/analytics/track.ts'
 import {
+  availablePurchaseProviders,
   BillingCard,
   BillingError,
   BillingPageTitle,
@@ -31,6 +32,7 @@ import {
   formatCredits,
   PackOption,
   paymentStatusLabel,
+  paymentsUnavailableNotice,
   providerName,
   refundStatusLabel,
   SubscriptionStatusBadge,
@@ -143,11 +145,7 @@ function BillingPage() {
   const purchasePrices = pack
     ? activePrices.filter((price) => price.planId === requestedPack?.id)
     : activePrices
-  const availableProviders = page.catalog.providers.filter(
-    (channel) =>
-      channel.available &&
-      purchasePrices.some((price) => price.available && price.provider === channel.id),
-  )
+  const availableProviders = availablePurchaseProviders(page.catalog.providers, purchasePrices)
   const provider = availableProviders.some((channel) => channel.id === selectedProvider)
     ? selectedProvider
     : (availableProviders[0]?.id ?? defaultProvider(page.catalog.providers, purchasePrices))
@@ -321,7 +319,7 @@ function BillingPage() {
           </Select>
         </div>
       )}
-      {showPurchase && availableProviders.length === 0 && (
+      {paymentsUnavailableNotice(owner, availableProviders) && (
         <p className="text-caption text-muted-foreground">
           {m.billing_page_payments_unavailable()}
         </p>

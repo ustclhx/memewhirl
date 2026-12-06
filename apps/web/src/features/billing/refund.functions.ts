@@ -4,6 +4,7 @@ import {
   notifyRefundRequest,
   submitRefundRequest,
 } from '@memewhirl/billing'
+import type { Database } from '@memewhirl/db'
 import { requireCapability } from '@memewhirl/platform'
 import { AppError } from '@memewhirl/shared'
 import { createServerFn } from '@tanstack/react-start'
@@ -16,7 +17,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { enqueueRefundOperations } from '../notifications/operations.ts'
 
 const workspace = z.object({ slug: z.string().min(1).max(64) })
-function options(db: Parameters<typeof listRefundablePayments>[0]['db']) {
+function options(db: Database) {
   let runtime: ReturnType<typeof createPaymentRuntime>
   try {
     runtime = createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
@@ -27,9 +28,13 @@ function options(db: Parameters<typeof listRefundablePayments>[0]['db']) {
     if (error instanceof AppError && error.status === 503) setResponseStatus(503)
     throw error
   }
+  return { ...listOptions(db), providers: runtime.providers }
+}
+/** 列出可退款付款只读本地记录，不需要支付渠道；收款关闭时账单页照常显示 */
+function listOptions(db: Database) {
   return {
     db,
-    providers: runtime.providers,
+    providers: {},
     config: templateConfig.billing,
     notify: (notification: Parameters<typeof notifyRefundRequest>[1]) =>
       notifyRefundRequest(
@@ -48,7 +53,7 @@ export const getCustomerRefunds = createServerFn({ method: 'GET' })
   .inputValidator(workspace)
   .handler(async ({ context }) => {
     if (context.member.role !== 'owner') return null
-    const payments = await listRefundablePayments(options(context.db), {
+    const payments = await listRefundablePayments(listOptions(context.db), {
       userId: context.user.id,
       workspaceId: context.workspace.id,
     })

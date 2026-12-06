@@ -72,6 +72,13 @@ vi.mock('@memewhirl/billing', async (original) => ({
   createCheckout: mocks.checkout,
   submitRefundRequest: mocks.refund,
   createBillingDeletionStep: mocks.deletion,
+  signupBonusAmount: async () => 0,
+  listRefundablePayments: async () => [],
+}))
+vi.mock('./customer-data.ts', async (original) => ({
+  ...(await original<typeof import('./customer-data.ts')>()),
+  customerBilling: async () => ({ summary: 'fixture' }),
+  customerCatalog: async (_db: unknown, providers: unknown) => ({ providers }),
 }))
 vi.mock('../../server/template-config.ts', () => ({
   templateConfig: {
@@ -88,9 +95,9 @@ import { isCreditPackOffer } from '@memewhirl/billing'
 import { handlePaymentWebhook } from '../../routes/api/billing/webhooks/$provider.ts'
 import { getMarketingPricing } from '../marketing/pricing.functions.ts'
 import { getAdminBilling, replayAdminWebhook } from './admin.functions.ts'
-import { checkoutCustomer } from './customer.functions.ts'
+import { checkoutCustomer, getCustomerBilling, getPublicPricing } from './customer.functions.ts'
 import { createBillingDeletionSteps as billingDeletionSteps } from './deletion.server.ts'
-import { requestCustomerRefund } from './refund.functions.ts'
+import { getCustomerRefunds, requestCustomerRefund } from './refund.functions.ts'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -133,6 +140,77 @@ it('invalid payment configuration leaves marketing prices visible and all provid
     { id: 'paypal', available: false },
   ])
   expect(result.prices[0]?.available).toBe(false)
+})
+
+it('production with payments closed still renders the customer billing page with purchases off', async () => {
+  // 生产收款关闭时不设 PAYMENT_MODE：账单页读数据不报 503，渠道全部不可用
+  mocks.env.SENTRY_ENVIRONMENT = 'production'
+  const context = {
+    db: mocks.db,
+    workspace: { id: 'workspace' },
+    member: { role: 'owner' },
+    user: { id: 'user', email: 'owner@example.test' },
+    workspaceReadOnly: false,
+  }
+  const billing = await (
+    getCustomerBilling as unknown as (input: unknown) => Promise<{
+      catalog: { providers: unknown }
+    }>
+  )({ context, data: { slug: 'team' } })
+  expect(billing.catalog.providers).toEqual([
+    { id: 'stripe', available: false },
+    { id: 'paypal', available: false },
+  ])
+  const refunds = await (
+    getCustomerRefunds as unknown as (input: unknown) => Promise<{ payments: unknown[] }>
+  )({ context, data: { slug: 'team' } })
+  expect(refunds.payments).toEqual([])
+  expect(mocks.status).not.toHaveBeenCalled()
+})
+
+const STRIPE_ENV = {
+  PAYMENT_MODE: 'test',
+  STRIPE_SECRET_KEY: 'sk_test_fixture',
+  STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+}
+const PAYPAL_ENV = {
+  PAYPAL_CLIENT_ID: 'paypal-client-fixture',
+  PAYPAL_CLIENT_SECRET: 'paypal-secret-fixture',
+  PAYPAL_WEBHOOK_ID: 'paypal-webhook-fixture',
+}
+it.each([
+  ['未配置', { SENTRY_ENVIRONMENT: 'production' }, { stripe: false, paypal: false }],
+  ['只配 Stripe', STRIPE_ENV, { stripe: true, paypal: false }],
+  ['两家都配齐', { ...STRIPE_ENV, ...PAYPAL_ENV }, { stripe: true, paypal: true }],
+])('收款配置矩阵（%s）：账单页、公开价格与营销定价的渠道状态一致', async (_case, env, expected) => {
+  Object.assign(mocks.env, env)
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const context = {
+    db: mocks.db,
+    workspace: { id: 'workspace' },
+    member: { role: 'owner' },
+    user: { id: 'user', email: 'owner@example.test' },
+    workspaceReadOnly: false,
+  }
+  const want = [
+    { id: 'stripe', available: expected.stripe },
+    { id: 'paypal', available: expected.paypal },
+  ]
+  const billing = await (
+    getCustomerBilling as unknown as (input: unknown) => Promise<{
+      catalog: { providers: unknown }
+    }>
+  )({ context, data: { slug: 'team' } })
+  expect(billing.catalog.providers).toEqual(want)
+  const publicPricing = await (
+    getPublicPricing as unknown as () => Promise<{ providers: unknown }>
+  )()
+  expect(publicPricing.providers).toEqual(want)
+  const marketing = await (
+    getMarketingPricing as unknown as () => Promise<{ providers: unknown }>
+  )()
+  expect(marketing.providers).toEqual(want)
+  expect(mocks.status).not.toHaveBeenCalled()
 })
 
 it('ordinary auth creates deletion steps without payment configuration, then deletion rejects before writes', async () => {

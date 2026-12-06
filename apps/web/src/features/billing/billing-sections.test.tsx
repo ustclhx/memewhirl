@@ -4,6 +4,7 @@ import { m } from '../../paraglide/messages.js'
 import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
 import { AppShellBarContext } from '../app-shell/bar.tsx'
 import {
+  availablePurchaseProviders,
   type BalanceSubscription,
   type BillingCreditSummary,
   BillingPageTitle,
@@ -14,6 +15,7 @@ import {
   entitlementPlanName,
   formatBillingDate,
   PackOption,
+  paymentsUnavailableNotice,
   subscriptionCreditsNote,
 } from './billing-sections.tsx'
 import { estimatePackVideos } from './pack-copy.ts'
@@ -248,5 +250,35 @@ describe('账单页分区（add-ui-design-system 8.7）', () => {
     expect(entitlementPlanName({ key: 'plus' }, catalog)).toBe('Plus 会员')
     expect(entitlementPlanName({ key: 'free' }, catalog)).toBe(m.billing_page_free_plan())
     expect(entitlementPlanName({ key: 'legacy' }, catalog)).toBe('legacy')
+  })
+})
+
+describe('暂不能付款提示', () => {
+  const closed = [
+    { id: 'stripe', available: false },
+    { id: 'paypal', available: false },
+  ]
+  const open = [
+    { id: 'stripe', available: true },
+    { id: 'paypal', available: false },
+  ]
+  const price = { provider: 'stripe', available: true }
+
+  it.each([
+    ['收款关闭、没有上架价格', closed, []],
+    ['收款关闭、有上架价格', closed, [price]],
+    ['渠道可用、没有上架价格', open, []],
+    ['渠道可用、价格不可售', open, [{ ...price, available: false }]],
+  ])('%s：所有者看到提示，非所有者看不到', (_case, providers, prices) => {
+    const channels = availablePurchaseProviders(providers, prices)
+    expect(channels).toEqual([])
+    expect(paymentsUnavailableNotice(true, channels)).toBe(true)
+    expect(paymentsUnavailableNotice(false, channels)).toBe(false)
+  })
+
+  it('渠道可用且有可售价格时不提示', () => {
+    const channels = availablePurchaseProviders(open, [price])
+    expect(channels.map((channel) => channel.id)).toEqual(['stripe'])
+    expect(paymentsUnavailableNotice(true, channels)).toBe(false)
   })
 })
