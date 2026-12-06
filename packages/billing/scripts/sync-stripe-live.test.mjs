@@ -1,0 +1,629 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import {
+  AMBIGUOUS_DATABASE,
+  catalogTuples,
+  describeLiveSync,
+  describeStatementDescriptors,
+  failureLines,
+  liveSyncConfig,
+  runLiveSync,
+  UNCONFIRMED,
+} from './sync-stripe-live.ts'
+
+const base = {
+  STRIPE_SECRET_KEY: 'rk_live_offline',
+  CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: 'postgres://app@db.example/myapp',
+  BILLING_SYNC_DATABASE_CONFIRM: 'myapp',
+}
+
+test('默认演练；写入才要求 live 密钥；目标库名必须确认', () => {
+  assert.equal(liveSyncConfig(base).apply, false)
+  assert.equal(liveSyncConfig({ ...base, BILLING_SYNC_CONFIRM: 'stripe-live' }).apply, true)
+  // 演练不调用 Stripe，不需要也不校验密钥
+  assert.deepEqual(liveSyncConfig({ ...base, STRIPE_SECRET_KEY: undefined }), {
+    apply: false,
+    connectionString: base.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE,
+    database: 'myapp',
+    statementPrefix: null,
+  })
+  assert.equal(
+    liveSyncConfig({ ...base, BILLING_SYNC_STATEMENT_PREFIX: ' LUCINUM ' }).statementPrefix,
+    'LUCINUM',
+  )
+  for (const key of [undefined, 'sk_test_offline', 'pk_live_offline'])
+    assert.throws(
+      () =>
+        liveSyncConfig({ ...base, STRIPE_SECRET_KEY: key, BILLING_SYNC_CONFIRM: 'stripe-live' }),
+      /Stripe live credentials are required/,
+    )
+  assert.throws(
+    () => liveSyncConfig({ ...base, BILLING_SYNC_DATABASE_CONFIRM: 'other' }),
+    /must match the target database name/,
+  )
+  assert.throws(
+    () =>
+      liveSyncConfig({
+        ...base,
+        CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: undefined,
+      }),
+    /Explicit billing database URL is required/,
+  )
+  assert.throws(
+    () =>
+      liveSyncConfig({
+        ...base,
+        CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: 'mysql://db.example/myapp',
+      }),
+    /Expected a PostgreSQL billing database URL/,
+  )
+})
+
+test('库名有歧义的连接串一律拒绝：路径与 database 参数冲突、重复或别名参数、百分号编码', () => {
+  const url = (value) => ({
+    ...base,
+    BILLING_SYNC_CONFIRM: 'stripe-live',
+    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: value,
+  })
+  for (const value of [
+    'postgres://app@db.example/myapp?database=memewhirl_wt_other',
+    'postgres://app@db.example/?database=myapp&database=other',
+    'postgres://app@db.example/myapp?dbname=myapp',
+    'postgres://app@db.example/my%61pp',
+  ])
+    assert.throws(() => liveSyncConfig(url(value)), /Ambiguous billing database name/, value)
+  // 只写一个 database 参数、路径为空时可以
+  assert.equal(liveSyncConfig(url('postgres://app@db.example/?database=myapp')).database, 'myapp')
+})
+
+/** 当前目录的每一项各一条、均已映射的价格记录 */
+function completeCatalogRows() {
+  return [...catalogTuples()].map((tuple, index) => {
+    const [key, currency, amount, interval] = tuple.split('|')
+    return {
+      key,
+      currency,
+      amount: Number(amount),
+      interval: interval || null,
+      type: interval ? 'subscription' : 'credit_pack',
+      mapping: `price_live_${index}`,
+    }
+  })
+}
+
+test('目录完整的库：演练不报缺失或重复（反证基线）', () => {
+  assert.deepEqual(describeLiveSync(completeCatalogRows()).problems, [])
+})
+
+/** 假数据库：current_database() 返回 connected；记录查询与写入 */
+function fakeDb(connected, rows = []) {
+  const calls = { selects: 0, writes: 0, ended: false }
+  const client = Object.assign(async () => [{ current: connected }], {
+    end: async () => {
+      calls.ended = true
+    },
+  })
+  const chain = {
+    from: () => chain,
+    innerJoin: () => chain,
+    where: () => chain,
+    orderBy: async () => rows,
+  }
+  return {
+    calls,
+    db: {
+      $client: client,
+      select: () => {
+        calls.selects++
+        return chain
+      },
+      update: () => {
+        calls.writes++
+        throw new Error('no writes expected')
+      },
+      insert: () => {
+        calls.writes++
+        throw new Error('no writes expected')
+      },
+    },
+  }
+}
+
+test('实际连接的库与确认名不一致：在列清单、构造 Stripe 客户端和任何写入前退出', async () => {
+  const config = liveSyncConfig({ ...base, BILLING_SYNC_CONFIRM: 'stripe-live' })
+  // 库里目录完整：失败只能来自库名核实，而不是缺项
+  const fake = fakeDb('memewhirl_wt_other', completeCatalogRows())
+  let stripeClients = 0
+  const lines = []
+  await assert.rejects(
+    runLiveSync(config, null, {
+      connect: () => fake.db,
+      provider: () => {
+        stripeClients++
+        throw new Error('no Stripe expected')
+      },
+      log: (line) => lines.push(line),
+    }),
+    /Connected database does not match/,
+  )
+  assert.equal(stripeClients, 0)
+  assert.equal(fake.calls.selects, 0)
+  assert.equal(fake.calls.writes, 0)
+  assert.deepEqual(lines, [])
+  assert.equal(fake.calls.ended, true)
+})
+
+const row = (key, amount, interval, mapping) => ({
+  key,
+  currency: 'USD',
+  amount,
+  interval,
+  mapping,
+})
+const catalog = new Set(['pro|USD|1900|month', 'credits|USD|1000|'])
+
+test('演练清单：已映射列出 Price ID，目录内未映射计入新增，目录外（含整档移除或无价套餐）的旧占位标为历史', () => {
+  const report = describeLiveSync(
+    [
+      row('pro', 1900, 'month', 'unsynced:stripe:a'),
+      row('pro', 999, 'month', 'unsynced:stripe:old'),
+      row('free', 999, 'month', 'unsynced:stripe:free-old'),
+      row('credits', 1000, null, 'price_live_1'),
+    ],
+    catalog,
+  )
+  assert.deepEqual(report.problems, [])
+  assert.deepEqual(report.lines, [
+    'pro USD 1900 /month unsynced',
+    'pro USD 999 /month unsynced:stripe:old (not in catalog, historical, ignored)',
+    'free USD 999 /month unsynced:stripe:free-old (not in catalog, historical, ignored)',
+    'credits USD 1000 price_live_1',
+    'Would create 1 live Stripe prices:',
+    '  + pro USD 1900 /month',
+  ])
+})
+
+test('目录项缺失或重复：演练标明，写入在首次 Stripe 请求前退出', async () => {
+  // 积分包当前行金额被改成 1001：目录里的 1000 没有记录
+  const missing = describeLiveSync(
+    [
+      row('pro', 1900, 'month', 'unsynced:stripe:a'),
+      row('credits', 1001, null, 'unsynced:stripe:b'),
+    ],
+    catalog,
+  )
+  assert.deepEqual(missing.problems, [
+    'Missing catalog price credits USD 1000: run billing:seed first',
+  ])
+  assert.ok(
+    missing.lines.includes('! Missing catalog price credits USD 1000: run billing:seed first'),
+  )
+  const duplicate = describeLiveSync(
+    [
+      row('pro', 1900, 'month', 'unsynced:stripe:a'),
+      row('pro', 1900, 'month', 'unsynced:stripe:b'),
+      row('credits', 1000, null, 'price_live_1'),
+    ],
+    catalog,
+  )
+  assert.deepEqual(duplicate.problems, [
+    'Duplicate catalog price pro USD 1900 /month: 2 rows, keep exactly one',
+  ])
+  // 写入入口复用同一检查（真实目录：库里一条价格都没有 → 全部缺失）
+  const config = liveSyncConfig({ ...base, BILLING_SYNC_CONFIRM: 'stripe-live' })
+  const fake = fakeDb('myapp', [])
+  let stripeClients = 0
+  await assert.rejects(
+    runLiveSync(config, null, {
+      connect: () => fake.db,
+      provider: () => {
+        stripeClients++
+        throw new Error('no Stripe expected')
+      },
+      log: () => {},
+    }),
+    /missing or duplicated/,
+  )
+  assert.equal(stripeClients, 0)
+  assert.equal(fake.calls.writes, 0)
+})
+
+test('目录元组与模板价目一致（衍生项目改价目后演练随之变化）', () => {
+  const tuples = catalogTuples()
+  assert.ok(tuples.size > 0)
+  for (const tuple of tuples) assert.match(tuple, /^[a-z0-9_-]+\|USD\|\d+\|(month|year)?$/)
+})
+
+// 命令行实跑：把带虚构口令的连接串分别塞进库名、查询参数，以及让驱动连接失败，标准输出与错误输出都不含口令和主机
+const SCRIPT = fileURLToPath(new URL('./sync-stripe-live.ts', import.meta.url))
+const FAKE_SECRET = 'Fict1onalPass'
+const FAKE_HOST = 'secret-db.internal.example'
+const nested = `postgres://leak:${FAKE_SECRET}@${FAKE_HOST}:5432/prod`
+const PROBE_SCRIPT = fileURLToPath(new URL('./test/sync-stripe-live-probe.ts', import.meta.url))
+function runCli(env, script = SCRIPT) {
+  const result = spawnSync(process.execPath, ['--experimental-strip-types', script], {
+    env: { PATH: process.env.PATH, ...env },
+    encoding: 'utf8',
+    timeout: 60_000,
+  })
+  return { status: result.status, out: `${result.stdout}\n${result.stderr}`, stderr: result.stderr }
+}
+const assertNoLeak = (out, ...extra) => {
+  for (const text of [FAKE_SECRET, FAKE_HOST, 'leak:', ...extra])
+    assert.ok(!out.includes(text), `输出不应含 ${text}：${out}`)
+}
+
+test('命令行：库名里塞进带口令的连接串，只给固定提示，不回显输入', () => {
+  const url = `postgres://app@127.0.0.1:1/${encodeURIComponent(nested)}`
+  const { status, out, stderr } = runCli({
+    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: url,
+    BILLING_SYNC_DATABASE_CONFIRM: nested,
+  })
+  assert.equal(status, 1)
+  assert.equal(stderr.trim(), AMBIGUOUS_DATABASE)
+  assertNoLeak(out)
+})
+
+test('命令行：database 查询参数里误填带口令的连接串，只给固定提示，不回显输入', () => {
+  const url = `postgres://app@127.0.0.1:1/myapp?database=${nested}`
+  const { status, out, stderr } = runCli({
+    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: url,
+    BILLING_SYNC_DATABASE_CONFIRM: 'myapp',
+  })
+  assert.equal(status, 1)
+  assert.equal(stderr.trim(), AMBIGUOUS_DATABASE)
+  assertNoLeak(out)
+})
+
+test('命令行：连接串带口令、驱动连接失败，只打印固定文本', () => {
+  const { status, out, stderr } = runCli({
+    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: `postgres://leak:${FAKE_SECRET}@127.0.0.1:1/myapp`,
+    BILLING_SYNC_DATABASE_CONFIRM: 'myapp',
+  })
+  assert.equal(status, 1)
+  assert.equal(stderr.trim(), 'Live Stripe sync failed')
+  assertNoLeak(out, '127.0.0.1')
+})
+
+test('命令行收尾：目录候选冲突打印目录项、对象编号和手动选定的操作；其他错误只给固定文本', async () => {
+  const { CatalogMappingConflictError } = await import('../src/provider.ts')
+  const conflict = new CatalogMappingConflictError({
+    provider: 'stripe',
+    planPriceId: '0190a0a0-0000-7000-8000-000000000001',
+    container: 'memewhirl_plan_abc',
+    candidates: ['price_a', 'price_b', `${nested}`],
+  })
+  conflict.catalogItem = 'pro month 2000'
+  const lines = failureLines(conflict).join('\n')
+  assert.match(lines, /Catalog item pro month 2000/)
+  assert.match(lines, /price_a, price_b, \(unrecognized id\)/)
+  assert.match(lines, /memewhirl_plan_abc/)
+  assert.match(lines, /set plan_price\.provider_price_id to the chosen Price ID/)
+  assertNoLeak(lines)
+  assert.deepEqual(failureLines(new Error(`driver ${nested}`)), ['Live Stripe sync failed'])
+})
+
+test('价格编号只按确定格式原样打印，其他内容（误填的连接串、带引号的文本）打印固定标记', async () => {
+  const { shownMapping } = await import('./sync-stripe-live.ts')
+  assert.equal(shownMapping('price_1Pq2Rs3T'), 'price_1Pq2Rs3T')
+  assert.equal(
+    shownMapping('unsynced:stripe:01937a9e-1b2c-7d3e-8f40-5a6b7c8d9e0f'),
+    'unsynced:stripe:01937a9e-1b2c-7d3e-8f40-5a6b7c8d9e0f',
+  )
+  for (const bad of ["postgres://u:a'b@h/db", "price_x' or 1", 'price_', 'unsynced:stripe:a b', ''])
+    assert.equal(shownMapping(bad), '[unrecognized price id]')
+})
+
+test('目录里格式不对的占位编号（如 unsynced:stripe:bad id）同样只打固定标记，不按占位显示', () => {
+  const rows = completeCatalogRows()
+  rows[0] = { ...rows[0], mapping: "unsynced:stripe:bad id'x" }
+  const lines = describeLiveSync(rows).lines.join('\n')
+  assert.ok(lines.includes('[unrecognized price id]'), lines)
+  assert.ok(!lines.includes("bad id'x"), lines)
+})
+
+test('正式入口的启动函数装上了输出遮挡：测试包装入口在遮挡后打印虚构连接串，输出已遮挡（main() 少了 redactConsoleOutput() 就会露出）', () => {
+  const quoted = `postgresql://leak:ab'${FAKE_SECRET}@${FAKE_HOST}/prod`
+  const { out } = runCli({ REDACTION_PROBE: quoted }, PROBE_SCRIPT)
+  assert.ok(out.includes('redaction probe: [REDACTED]'), out)
+  assertNoLeak(out, "ab'")
+})
+
+test('正式入口不认探针：设了探针变量也不打印探针值', () => {
+  const { out } = runCli({
+    REDACTION_PROBE: 'probe-marker',
+    BILLING_SYNC_REDACTION_PROBE: 'probe-marker',
+  })
+  assert.ok(!out.includes('probe-marker'), out)
+  assert.ok(!out.includes('redaction probe'), out)
+})
+
+// —— 卡账单站名描述（billing.statementSuffix）——
+const subRow = (key, mapping, amount = 1900) => ({
+  key,
+  currency: 'USD',
+  amount,
+  interval: 'month',
+  type: 'subscription',
+  mapping,
+})
+const subCatalog = new Set(['pro|USD|1900|month', 'team|USD|4900|month', 'credits|USD|1000|'])
+const subRows = [
+  subRow('pro', 'price_live_pro'),
+  subRow('team', 'unsynced:stripe:team', 4900),
+  { ...row('credits', 1000, null, 'unsynced:stripe:c'), type: 'credit_pack' },
+]
+
+test('演练描述：给了前缀时待新建的订阅商品列出最终描述，已有商品保持原样，积分包不列', () => {
+  const report = describeStatementDescriptors(
+    subRows,
+    { suffix: 'GANJIDAY', prefix: 'LUCINUM' },
+    subCatalog,
+  )
+  assert.deepEqual(report.problems, [])
+  assert.deepEqual(report.newProducts, ['team'])
+  assert.deepEqual(report.lines, [
+    'Statement descriptors for subscription products (suffix "GANJIDAY"):',
+    '  pro: existing product, kept as is',
+    `  team: ${UNCONFIRMED}; if created: "LUCINUM GANJIDAY"`,
+  ])
+})
+
+test('演练描述：没给前缀时标明写入时按账户前缀计算；未设后缀时说明不设描述', () => {
+  const noPrefix = describeStatementDescriptors(
+    subRows,
+    { suffix: 'GANJIDAY', prefix: null },
+    subCatalog,
+  )
+  assert.ok(
+    noPrefix.lines.includes(
+      `  team: ${UNCONFIRMED}; if created it gets a descriptor from the account prefix (no BILLING_SYNC_STATEMENT_PREFIX given)`,
+    ),
+  )
+  assert.deepEqual(noPrefix.problems, [])
+  const off = describeStatementDescriptors(subRows, { suffix: null, prefix: 'LUCINUM' }, subCatalog)
+  assert.deepEqual(off.lines, [
+    'Statement descriptor: billing.statementSuffix is not set; new products get none.',
+  ])
+  assert.deepEqual(off.newProducts, [])
+})
+
+test('演练描述：最终描述不合格（超过 22 个字符）标为问题', () => {
+  const report = describeStatementDescriptors(
+    subRows,
+    { suffix: 'GANJIDAY', prefix: 'VERY LONG MERCHANT' },
+    subCatalog,
+  )
+  assert.ok(report.lines.includes(`  team: ${UNCONFIRMED}; descriptor if created is invalid`))
+  assert.equal(report.problems.length, 1)
+  assert.match(report.problems[0] ?? '', /must be 5-22 characters/)
+})
+
+// MemeWhirl 目录只有积分包（CREDIT_PACKS）：设了后缀也没有要新建的订阅商品。模板这里对订阅目录的写入前缀核对用例
+// 在本项目走不到；前缀核对与描述计算由上面的 describeStatementDescriptors 用例（注入订阅目录）和 operations 用例覆盖。
+/** 目录内积分包全部还是占位 */
+function pendingCreditPackRows() {
+  return completeCatalogRows().map((r) => ({ ...r, mapping: `unsynced:stripe:${r.amount}` }))
+}
+
+test('积分包目录：设了后缀时演练不列商品描述，不读 Stripe 账户、不建客户端、不写库', async () => {
+  const config = liveSyncConfig({ ...base, BILLING_SYNC_STATEMENT_PREFIX: 'LUCINUM' })
+  const fake = fakeDb('myapp', pendingCreditPackRows())
+  const lines = []
+  let stripeCalls = 0
+  await runLiveSync(config, 'GANJIDAY', {
+    connect: () => fake.db,
+    provider: () => {
+      stripeCalls++
+      throw new Error('no Stripe expected')
+    },
+    accountPrefix: async () => {
+      stripeCalls++
+      return 'LUCINUM'
+    },
+    log: (line) => lines.push(line),
+  })
+  assert.equal(stripeCalls, 0)
+  assert.equal(fake.calls.writes, 0)
+  assert.ok(lines.includes('Statement descriptors for subscription products (suffix "GANJIDAY"):'))
+  assert.ok(lines.every((line) => !line.includes('if created')))
+})
+
+test('积分包目录写入：不读账户前缀，适配器拿不到站名后缀和前缀', async () => {
+  const config = liveSyncConfig({
+    ...base,
+    BILLING_SYNC_CONFIRM: 'stripe-live',
+    BILLING_SYNC_STATEMENT_PREFIX: 'LUCINUM',
+  })
+  const fake = fakeDb('myapp', pendingCreditPackRows())
+  let options
+  let reads = 0
+  await assert.rejects(
+    runLiveSync(config, 'GANJIDAY', {
+      connect: () => fake.db,
+      provider: (received) => {
+        options = received
+        throw new Error('stop after constructing the provider')
+      },
+      accountPrefix: async () => {
+        reads++
+        return 'OTHERCO'
+      },
+      log: () => {},
+    }),
+    /stop after constructing the provider/,
+  )
+  assert.equal(reads, 0)
+  assert.equal(options?.expectedMode, 'live')
+  assert.equal(options?.statementSuffix, null)
+  assert.equal(options?.statementPrefix, null)
+})
+
+test('演练：Stripe 上已有商品、本地价格仍全是占位——标为本地无法确认、写入时以远端为准，不把描述当成定局', () => {
+  // 上次写入在 Stripe 建好商品后中断：本地看起来与全新套餐一样，演练只能如实说明
+  const report = describeStatementDescriptors(
+    [subRow('pro', 'unsynced:stripe:pro')],
+    { suffix: 'GANJIDAY', prefix: 'LUCINUM' },
+    subCatalog,
+  )
+  assert.equal(report.lines.length, 2)
+  assert.match(report.lines[1] ?? '', /cannot confirm locally whether the Stripe product exists/)
+  assert.match(report.lines[1] ?? '', /an existing product is kept as is/)
+  assert.doesNotMatch(report.lines[1] ?? '', /new product ->/)
+})
+
+// —— 真实目录同步（离线 Stripe）：积分包全部还是占位 ——
+const { CREDIT_PACKS } = await import('../src/catalog.ts')
+const { createStripeProvider } = await import('../src/stripe/adapter.ts')
+
+/** 按目录顺序应答 syncCatalog 的查询：积分包价格全部还是占位 */
+function mixedCatalog() {
+  const plans = CREDIT_PACKS.filter((entry) => entry.prices.length).map((entry, index) => ({
+    id: `019a0000-0000-7000-8000-0000000001${String(index).padStart(2, '0')}`,
+    key: entry.key,
+    name: entry.name,
+    type: entry.type,
+    active: true,
+    prices: entry.prices.map((price, i) => ({
+      id: `019a0000-0000-7000-8000-0000000002${index}${i}`,
+      interval: price.interval,
+      amount: price.amount,
+      currency: 'USD',
+      active: false,
+      providerPriceId: `unsynced:stripe:${entry.key}-${i}`,
+    })),
+  }))
+  const listing = plans.flatMap((p) =>
+    p.prices.map((price) => ({
+      key: p.key,
+      currency: 'USD',
+      amount: price.amount,
+      interval: price.interval,
+      type: p.type,
+      mapping: price.providerPriceId,
+    })),
+  )
+  // syncCatalog 的查询顺序：每个有价格的套餐先查套餐，再逐条查价格
+  const queue = plans.flatMap((p) => [
+    [p],
+    ...p.prices.map((price) => [{ ...price, planId: p.id }]),
+  ])
+  const writes = []
+  const where = () => {
+    const result = queue.shift() ?? []
+    return Object.assign(Promise.resolve(result), { orderBy: async () => listing })
+  }
+  const db = {
+    $client: Object.assign(async () => [{ current: 'myapp' }], { end: async () => {} }),
+    select: (fields) =>
+      fields
+        ? {
+            from: () => ({
+              innerJoin: () => ({ where: () => ({ orderBy: async () => listing }) }),
+            }),
+          }
+        : { from: () => ({ where }) },
+    update: () => ({
+      set: (values) => ({
+        where: () => ({
+          returning: async () => {
+            writes.push(values)
+            return [values]
+          },
+        }),
+      }),
+    }),
+  }
+  return { db, plans, writes }
+}
+
+/** 离线 Stripe：手工价格挂在别的商品下；确定性商品编号一开始都不存在；记录读账户次数与新建商品的描述 */
+function offlineStripe(plans, accountPrefixes) {
+  const created = new Map()
+  const calls = { account: 0, writes: 0, descriptors: [] }
+  const byManual = new Map(
+    plans.flatMap((p) =>
+      p.prices
+        .filter((price) => price.providerPriceId.startsWith('price_manual_'))
+        .map((price) => [price.providerPriceId, { plan: p, price }]),
+    ),
+  )
+  const fetchFn = async (input, init) => {
+    const url = new URL(String(input))
+    const method = init?.method ?? 'GET'
+    const body = new URLSearchParams(String(init?.body ?? ''))
+    if (url.pathname === '/v1/account') {
+      calls.account++
+      const prefix = accountPrefixes[Math.min(calls.account - 1, accountPrefixes.length - 1)]
+      return Response.json({
+        id: 'acct_x',
+        settings: { card_payments: { statement_descriptor_prefix: prefix } },
+      })
+    }
+    const manual = /^\/v1\/prices\/(price_manual_\w+)$/.exec(url.pathname)
+    if (method === 'GET' && manual) {
+      const { plan, price } = byManual.get(manual[1])
+      return Response.json({
+        id: manual[1],
+        object: 'price',
+        active: true,
+        product: `prod_manual_${plan.key}`,
+        unit_amount: price.amount,
+        currency: 'usd',
+        recurring: { interval: price.interval, interval_count: 1 },
+        metadata: { planId: plan.id, planPriceId: price.id },
+      })
+    }
+    if (method === 'GET' && url.pathname === '/v1/prices')
+      return Response.json({ object: 'list', data: [], has_more: false })
+    const product = /^\/v1\/products\/(\w+)$/.exec(url.pathname)
+    if (method === 'GET' && product)
+      return created.has(product[1])
+        ? Response.json(created.get(product[1]))
+        : Response.json(
+            { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'x' } },
+            { status: 404 },
+          )
+    if (method === 'POST' && url.pathname === '/v1/products') {
+      calls.writes++
+      const id = body.get('id')
+      created.set(id, { id, object: 'product' })
+      if (body.has('statement_descriptor')) calls.descriptors.push(body.get('statement_descriptor'))
+      return Response.json(created.get(id))
+    }
+    if (method === 'POST' && url.pathname === '/v1/prices') {
+      calls.writes++
+      return Response.json({ id: `price_new_${calls.writes}`, object: 'price', active: true })
+    }
+    throw new Error(`Unexpected offline request: ${method} ${url.pathname}`)
+  }
+  return { fetchFn, calls }
+}
+
+const mixedDeps = (db, fetchFn, logs = []) => ({
+  connect: () => db,
+  provider: (options) => createStripeProvider({ ...options, fetch: fetchFn }),
+  accountPrefix: async (secretKey) => {
+    const { createStripeClient } = await import('../src/stripe/client.ts')
+    const { readStripeStatementPrefix } = await import('../src/stripe/operations.ts')
+    return readStripeStatementPrefix(createStripeClient(secretKey, fetchFn))
+  },
+  log: (line) => logs.push(line),
+})
+
+test('积分包写入（离线 Stripe）：设了后缀也不读账户前缀，新建的积分包商品不带描述', async () => {
+  const { db, plans, writes } = mixedCatalog()
+  // 账户前缀与演练给的不同：积分包不核对前缀，照常写入
+  const stripe = offlineStripe(plans, ['ACTUAL'])
+  const config = liveSyncConfig({
+    ...base,
+    BILLING_SYNC_CONFIRM: 'stripe-live',
+    BILLING_SYNC_STATEMENT_PREFIX: 'LONG MERCH',
+  })
+  await runLiveSync(config, 'ARCANUMBER', mixedDeps(db, stripe.fetchFn))
+  assert.equal(stripe.calls.account, 0)
+  assert.deepEqual(stripe.calls.descriptors, [])
+  assert.equal(writes.length, CREDIT_PACKS.length)
+})

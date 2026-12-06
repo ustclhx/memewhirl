@@ -2,7 +2,7 @@ import { type Database, type Plan, type PlanPrice, plan, planPrice } from '@meme
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { newId } from '@memewhirl/shared'
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import type { PaymentProvider } from './provider.ts'
+import { CatalogMappingConflictError, type PaymentProvider } from './provider.ts'
 
 type CatalogPlan = Omit<typeof plan.$inferInsert, 'id'> & {
   prices: { interval: PlanPrice['interval']; amount: number }[]
@@ -132,6 +132,8 @@ export async function seedCatalog(
 export async function syncCatalog(
   db: Database,
   providers: readonly PaymentProvider[],
+  // 远端价格已归档、本地却准备出售时的提示；默认打到标准错误
+  warn: (message: string) => void = (message) => console.warn(message),
 ): Promise<number> {
   let synced = 0
   for (const provider of providers) {
@@ -150,23 +152,37 @@ export async function syncCatalog(
           ? undefined
           : price.providerPriceId
         // 渠道端同时受商品和报价状态约束，本地同步只保存渠道映射。
-        const remote = await provider.syncPlan({
-          plan: localPlan as Plan,
-          price: { ...price, active: localPlan.active && price.active },
-          ...(existingId ? { providerPriceId: existingId } : {}),
-          idempotencyKey: `catalog:${provider.id}:${price.id}`,
-        })
+        const remote = await provider
+          .syncPlan({
+            plan: localPlan as Plan,
+            price: { ...price, active: localPlan.active && price.active },
+            ...(existingId ? { providerPriceId: existingId } : {}),
+            idempotencyKey: `catalog:${provider.id}:${price.id}`,
+          })
+          .catch((error: unknown) => {
+            // 候选冲突补上目录项，方便执行人对照
+            if (error instanceof CatalogMappingConflictError)
+              error.catalogItem = `${pack.key} ${intended.interval ?? 'one-time'} ${intended.amount}`
+            throw error
+          })
         if (!remote.providerPriceId || remote.providerPriceId.startsWith('unsynced:'))
           throw new Error('Provider returned an invalid catalog mapping')
         if (existingId && remote.providerPriceId !== existingId)
           throw new Error('Provider changed an immutable catalog mapping')
-        if (price.providerPriceId === remote.providerPriceId) {
+        // 同步从不启用本地价格（上下架由运营决定）；本地准备出售、远端却已归档时只停用本地价格并提示，
+        // 保留原 Price ID，不会把 Stripe 上已归档的价格当成可售
+        const archived = localPlan.active && price.active && remote.active === false
+        if (archived)
+          warn(
+            `${provider.id} price ${remote.providerPriceId} for ${pack.key} is archived on the provider; local price is deactivated. Reactivate it in the provider dashboard (or replace the catalog price) before selling.`,
+          )
+        if (price.providerPriceId === remote.providerPriceId && !archived) {
           synced++
           continue
         }
         const updated = await db
           .update(planPrice)
-          .set({ providerPriceId: remote.providerPriceId })
+          .set({ providerPriceId: remote.providerPriceId, ...(archived ? { active: false } : {}) })
           .where(
             and(eq(planPrice.id, price.id), eq(planPrice.providerPriceId, price.providerPriceId)),
           )

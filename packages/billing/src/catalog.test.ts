@@ -3,7 +3,11 @@ import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { seedCatalog, syncCatalog } from './catalog.ts'
-import type { PaymentProvider, PlanSyncInput } from './provider.ts'
+import {
+  CatalogMappingConflictError,
+  type PaymentProvider,
+  type PlanSyncInput,
+} from './provider.ts'
 
 vi.mock('drizzle-orm', async (original) => ({
   ...(await original<typeof import('drizzle-orm')>()),
@@ -239,6 +243,51 @@ describe('offline catalog', () => {
     expect(
       state.prices.filter((p) => !String(p.providerPriceId).startsWith('unsynced:')),
     ).toHaveLength(3)
+    expect(state.prices.every((p) => !p.active)).toBe(true)
+  })
+
+  it('Stripe 已归档的价格：保留原 Price ID；本地已上架的停用并提示，本地未上架的不提示', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    await syncCatalog(state.db, [provider('stripe')], () => {})
+    const [listed, unlisted] = state.prices.filter((p) => p.provider === 'stripe')
+    if (!listed || !unlisted) throw new Error('missing stripe pack prices')
+    const mapped = [listed.providerPriceId, unlisted.providerPriceId]
+    // 运营只上架了第一条；远端两条都已归档
+    listed.active = true
+    const archived = {
+      id: 'stripe',
+      syncPlan: vi.fn(async (input: PlanSyncInput) => ({
+        providerPriceId: input.providerPriceId ?? `stripe:${input.price.id}`,
+        active: input.price.id !== listed.id && input.price.id !== unlisted.id,
+      })),
+    } as unknown as PaymentProvider
+    const warnings: string[] = []
+    await syncCatalog(state.db, [archived], (message) => warnings.push(message))
+    expect([listed.providerPriceId, unlisted.providerPriceId]).toEqual(mapped)
+    expect([listed.active, unlisted.active]).toEqual([false, false])
+    expect(warnings).toEqual([expect.stringContaining(`${mapped[0]}`)])
+    expect(warnings[0]).toContain('archived')
+  })
+
+  it('候选冲突：补上目录项后原样抛出，这一项不回写、保持停用', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    const stripe = provider('stripe')
+    vi.mocked(stripe.syncPlan).mockRejectedValueOnce(
+      new CatalogMappingConflictError({
+        provider: 'stripe',
+        planPriceId: 'local-price',
+        container: 'memewhirl_plan_x',
+        candidates: ['price_a', 'price_b'],
+      }),
+    )
+    const error = await syncCatalog(state.db, [stripe]).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(CatalogMappingConflictError)
+    expect((error as CatalogMappingConflictError).catalogItem).toMatch(
+      /^\w+ (month|year|one-time) \d+$/,
+    )
+    expect((error as CatalogMappingConflictError).instructions()[0]).toContain('price_a, price_b')
     expect(state.prices.every((p) => !p.active)).toBe(true)
   })
 
