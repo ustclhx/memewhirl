@@ -94,7 +94,7 @@
   "memes_block_intimate": "This picture may be an intimate image.",
   "memes_block_adult": "This picture may contain sexual content or nudity.",
   "memes_block_minor": "Someone in this picture may be under 18.",
-  "memes_block_unsure": "We couldn't tell if this picture is allowed, so we blocked it to be safe.",
+  "memes_block_unsure": "We couldn't tell if this picture is okay. Clear, well-lit pictures where faces are easy to see work best.",
   "memes_block_unavailable": "We couldn't check this picture right now. No credits were used. Try again in a moment.",
   "memes_block_next": "No credits were used. Try another picture, or",
   "memes_block_appeal": "appeal this decision",

@@ -1,4 +1,10 @@
 import { readFileSync } from 'node:fs'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { signInDestination } from '../auth/auth-client.ts'
@@ -17,6 +23,7 @@ import {
 } from './share.ts'
 import { generateAction, type MemeTaskView, selectedFormMeme, stageFromTask } from './stage.ts'
 import { MEME_TERMS_VERSION } from './terms.ts'
+import { CreateForm } from './ui/create-view.tsx'
 import { type StageActions, StageView } from './ui/stage-view.tsx'
 import { uploadMemePicture } from './upload.ts'
 
@@ -365,6 +372,35 @@ describe('生成页上传', () => {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   const fileId = '01a24168-dadc-74a3-baf6-bba204939fd1'
+
+  it('审核无法判断时显示选图建议和申诉入口', () => {
+    const meme = memes[0]
+    if (!meme) throw new Error('missing meme')
+    const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+    const noop = () => {}
+    const html = renderToString(
+      <RouterContextProvider router={router}>
+        <CreateForm
+          memes={memes}
+          meme={meme}
+          onSelectMeme={noop}
+          upload={{ kind: 'blocked', reason: 'unsure' }}
+          onFile={noop}
+          signInHref={null}
+          rights={false}
+          onRights={noop}
+          action={{ kind: 'generate', disabled: true }}
+          submitting={false}
+          onGenerate={noop}
+          error={null}
+        />
+      </RouterContextProvider>,
+    )
+    expect(html.replaceAll('&#x27;', "'")).toContain(
+      "We couldn't tell if this picture is okay. Clear, well-lit pictures where faces are easy to see work best.",
+    )
+    expect(html).toMatch(/href="\/report"[^>]*>appeal this decision<\/a>/)
+  })
 
   it('服务器记录所选照片的确认后才传输图片，审核通过后返回文件 id', async () => {
     const fetcher = vi.fn(async (url: string | URL | Request) =>
