@@ -15,7 +15,6 @@ export function WorkspaceOverview({ page }: { page: WorkspacePage }) {
         <h2 className="font-semibold text-display">
           {m.app_shell_welcome({ name: page.user.name || page.user.email })}
         </h2>
-        <p className="text-muted-foreground">{m.app_shell_welcome_desc()}</p>
         {/* 角色只在多人空间有意义；第一版没有团队，个人空间不显示 */}
         {page.multiTenant ? (
           <p className="text-caption text-muted-foreground">{m.app_role({ role: page.role })}</p>

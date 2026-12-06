@@ -17,7 +17,7 @@ test('public pricing describes unavailable payments without a checkout success',
   // 本地离线 suite 不配置支付密钥：有套餐时给出不可用说明，没有套餐时显示空状态
   await expect(
     page
-      .getByText('Payments are currently unavailable', { exact: false })
+      .getByText('Payments are unavailable right now. Please try again later.')
       .or(page.getByRole('heading', { name: 'Credit packs are coming soon' })),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: /checkout|pay now/i })).toHaveCount(0)
@@ -75,8 +75,7 @@ test('PayPal return offers capture only for an uncanceled order', async ({ page 
       await page.goto(`${workspacePath}/billing-return?${query}`)
       // 「确认付款」在水合后才可用
       await hydrated(page)
-      // 侧边栏布局下本页没有导航项，标题经 AppShellBar 进入顶部条 h1
-      await expectPageTitle(page, 'Checkout return')
+      await expectPageTitle(page, 'Checkout')
       if (canConfirm) await expect(confirmPayment).toBeEnabled()
       else await expect(confirmPayment).toHaveCount(0)
     })

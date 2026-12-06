@@ -16,6 +16,7 @@ import { useAppShellBarAvailable } from '../app-shell/bar.tsx'
 import type { DailyCreditsCheck } from '../credits/daily.server.ts'
 import { BillingCard } from './billing-skeleton.tsx'
 import { formatBillingDate } from './format.ts'
+import { estimatePackVideos, packCreditDetail } from './pack-copy.ts'
 
 export { BillingCard, formatBillingDate }
 
@@ -395,11 +396,6 @@ export function CreditBalance({
           </BillingCard>
         )}
       </div>
-      {summary.other > 0 && (
-        <p className="text-caption text-muted-foreground">
-          {m.billing_page_other_credits({ count: formatCredits(summary.other) })}
-        </p>
-      )}
       {footer}
     </BillingSection>
   )
@@ -439,21 +435,25 @@ export function PackOption({
   disabled: boolean
   onBuy(): void
 }) {
+  const creditDetail = packCreditDetail(name, credits)
+  const videos = estimatePackVideos(credits)
   return (
     <li className="grid gap-2 rounded-lg px-4 py-3 ring-1 ring-border">
       <span className="flex items-center justify-between gap-2">
         <span className="font-semibold text-subtitle">{name}</span>
-        <span className="text-caption text-muted-foreground tabular-nums">
-          {m.billing_page_pack_amount({ count: formatCredits(credits) })}
-        </span>
+        {creditDetail && (
+          <span className="text-caption text-muted-foreground tabular-nums">{creditDetail}</span>
+        )}
       </span>
-      <span className="text-caption text-muted-foreground">
-        {price} · {expiry}
-      </span>
+      <div className="grid gap-0.5 text-caption text-muted-foreground">
+        <p>
+          {price} · {expiry}
+        </p>
+        {videos !== null && <p>{m.billing_page_pack_videos({ count: videos })}</p>}
+      </div>
       <Button
         type="button"
-        size="sm"
-        variant="outline"
+        className="min-h-11"
         disabled={disabled}
         aria-label={m.billing_page_buy_label({ name })}
         onClick={onBuy}

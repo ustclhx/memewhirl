@@ -89,12 +89,6 @@ function BillingFailed() {
 function BillingPage() {
   const page = Route.useLoaderData()
   const { pack } = Route.useSearch()
-  const requestedPack = page.catalog.plans.find(
-    (plan) => plan.type === 'credit_pack' && plan.key === pack,
-  )
-  const requestedPrices = page.catalog.prices.filter(
-    (price) => price.planId === requestedPack?.id && price.active,
-  )
   const signupConfigured = page.signupConfigured
   const freeConfigured = signupConfigured || dailyConfigured
   const { dailyCredits } = workspaceRoute.useLoaderData()
@@ -103,9 +97,7 @@ function BillingPage() {
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [provider, setProvider] = useState(() =>
-    defaultProvider(page.catalog.providers, pack ? requestedPrices : page.catalog.prices),
-  )
+  const [selectedProvider, setProvider] = useState('')
   const providerId = useId()
   const planId = useId()
   const confirmId = useId()
@@ -142,23 +134,31 @@ function BillingPage() {
         new Date(sub.currentPeriodEnd).getTime() > now &&
         ['active', 'trialing', 'canceled', 'expired', 'past_due'].includes(sub.status),
     ).length > 1
-  const currentProvider = page.catalog.providers.find((p) => p.id === provider)
-  const providerLabel = (p: (typeof page.catalog.providers)[number]) =>
-    p.available
-      ? providerName(p.id)
-      : m.billing_page_provider_unavailable({ provider: providerName(p.id) })
   const providerAvailable = (id: string) =>
     page.catalog.providers.some((p) => p.id === id && p.available)
   // 购买入口只用生效价格；是否显示按全部渠道判断，避免所选渠道无价格时入口整体消失
   const activePrices = page.catalog.prices.filter((price) => price.active && planOf(price.planId))
+  const packPlans = page.catalog.plans.filter((plan) => plan.type === 'credit_pack')
+  const requestedPack = packPlans.find((plan) => plan.key === pack)
+  const purchasePrices = pack
+    ? activePrices.filter((price) => price.planId === requestedPack?.id)
+    : activePrices
+  const availableProviders = page.catalog.providers.filter(
+    (channel) =>
+      channel.available &&
+      purchasePrices.some((price) => price.available && price.provider === channel.id),
+  )
+  const provider = availableProviders.some((channel) => channel.id === selectedProvider)
+    ? selectedProvider
+    : (availableProviders[0]?.id ?? defaultProvider(page.catalog.providers, purchasePrices))
   const typeOf = (price: { planId: string }) => planOf(price.planId)?.type
   const providerPrices = activePrices.filter((price) => price.provider === provider)
   const planPrices = providerPrices.filter((price) => typeOf(price) === 'subscription')
   const hasPlanPrices = activePrices.some((price) => typeOf(price) === 'subscription')
-  const packPlans = page.catalog.plans.filter((plan) => plan.type === 'credit_pack')
   const providerPacks = (pack ? packPlans.filter((plan) => plan.key === pack) : packPlans).flatMap(
     (plan) => {
-      const price = providerPrices.find((p) => p.planId === plan.id)
+      const offers = providerPrices.filter((price) => price.planId === plan.id)
+      const price = offers.find((offer) => offer.available) ?? offers[0]
       return price ? [{ plan, price }] : []
     },
   )
@@ -292,11 +292,11 @@ function BillingPage() {
         <p className="text-muted-foreground">{m.billing_page_desc()}</p>
       </BillingPageTitle>
 
-      {showPurchase && (
+      {showPurchase && availableProviders.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Label htmlFor={providerId}>{m.billing_page_payment_method()}</Label>
           <Select
-            value={currentProvider ? provider : ''}
+            value={provider}
             disabled={disabled}
             onValueChange={(value) => {
               setProvider(value)
@@ -309,22 +309,22 @@ function BillingPage() {
               id={providerId}
               className="w-full sm:w-56"
               placeholder={m.billing_page_payment_method()}
-              valueLabel={currentProvider ? providerLabel(currentProvider) : undefined}
+              valueLabel={providerName(provider)}
             />
             <SelectContent>
-              {page.catalog.providers.map((p, index) => (
-                <SelectItem key={p.id} index={index} value={p.id} disabled={!p.available}>
-                  {providerLabel(p)}
+              {availableProviders.map((channel, index) => (
+                <SelectItem key={channel.id} index={index} value={channel.id}>
+                  {providerName(channel.id)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          {!page.catalog.providers.some((p) => p.available) && (
-            <p className="text-caption text-muted-foreground">
-              {m.billing_page_payments_unavailable()}
-            </p>
-          )}
         </div>
+      )}
+      {showPurchase && availableProviders.length === 0 && (
+        <p className="text-caption text-muted-foreground">
+          {m.billing_page_payments_unavailable()}
+        </p>
       )}
 
       {message && (

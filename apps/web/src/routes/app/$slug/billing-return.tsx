@@ -6,7 +6,7 @@ import {
   useNavigate,
 } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { AppShellBar, TopbarPageTitle } from '../../../features/app-shell/bar.tsx'
+import { TopbarPageTitle } from '../../../features/app-shell/bar.tsx'
 import {
   confirmCustomerCheckout,
   getMockCheckout,
@@ -46,11 +46,7 @@ export const Route = createFileRoute('/app/$slug/billing-return')({
     }
     return { input: data, order: await getMockCheckout({ data }) }
   },
-  head: ({ loaderData }) => ({
-    meta: [
-      { title: documentTitle(loaderData ? m.billing_mock_title() : m.billing_return_title()) },
-    ],
-  }),
+  head: () => ({ meta: [{ title: documentTitle(m.billing_return_title()) }] }),
   component: BillingReturnPage,
   // 侧边栏布局下本页没有导航项：顶部条标题由路由声明，服务端首屏即输出（设计规范 §6）
   staticData: { shellPageTitle: () => m.billing_return_title() },
@@ -88,8 +84,7 @@ function MockCheckout({ input, order }: MockCheckoutData) {
   }
   return (
     <div className="grid gap-4">
-      <AppShellBar title={m.billing_mock_title()} />
-      <TopbarPageTitle>{m.billing_mock_title()}</TopbarPageTitle>
+      <TopbarPageTitle>{m.billing_return_title()}</TopbarPageTitle>
       <p>
         {new Intl.NumberFormat('en-US', { style: 'currency', currency: order.currency }).format(
           order.amount / 100,

@@ -19,7 +19,12 @@ export interface MemePublic {
     readonly faq: readonly { readonly q: string; readonly a: string }[]
   }
   /** public/ 下的路径；示例视频必须无音轨 */
-  readonly example: { readonly video: string; readonly poster: string }
+  readonly example: {
+    readonly video: string
+    readonly poster: string
+    readonly width: number
+    readonly height: number
+  }
   /** 构建期分享图字段：标签、两行标题（每行不超过 9 个字母）、一句话、配图 */
   readonly og: {
     readonly tag: string

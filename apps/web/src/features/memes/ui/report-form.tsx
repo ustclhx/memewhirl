@@ -133,6 +133,7 @@ export function ReportForm() {
         <RadioGroup
           aria-labelledby={`${ids}-type`}
           aria-describedby={errors.category ? `${ids}-type-error` : undefined}
+          className="w-full"
           value={draft.category}
           onValueChange={(value) => set('category', value as ReportCategory)}
         >

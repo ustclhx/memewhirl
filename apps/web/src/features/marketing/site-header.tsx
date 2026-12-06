@@ -11,8 +11,8 @@ import { memes } from '../memes/config.ts'
 import { site } from './site.ts'
 
 // 触屏上链接自身上下内边距撑到 44（20 + 12 × 2），文字与左右间距不变；鼠标设备不变（add-ui-touch-targets 5.8）
-const navLink =
-  'font-semibold text-body transition-colors hover:text-muted-foreground pointer-coarse:py-3'
+// 主题背景立即换色，导航文字也同步切换以保持对比度。
+const navLink = 'font-semibold text-body hover:text-muted-foreground pointer-coarse:py-3'
 // 菜单里的链接整行可点、行高 44
 const menuLink = 'flex h-11 items-center rounded-lg px-3 font-semibold text-body hover:bg-hover'
 
@@ -81,7 +81,7 @@ function AccountButton({
     <Button
       asChild
       variant="outline"
-      className={cn('h-11 rounded-full px-6 font-semibold', className)}
+      className={cn('h-11 rounded-full px-6 font-semibold transition-none', className)}
     >
       {account ? (
         <Link to="/app/$slug/studio/works" params={{ slug: account.workspaceSlug }}>

@@ -13,8 +13,10 @@ import {
   defaultProvider,
   entitlementPlanName,
   formatBillingDate,
+  PackOption,
   subscriptionCreditsNote,
 } from './billing-sections.tsx'
+import { estimatePackVideos } from './pack-copy.ts'
 
 beforeEach(() => overwriteGetLocale(() => baseLocale))
 afterEach(() => overwriteGetLocale(() => baseLocale))
@@ -130,6 +132,29 @@ describe('账单页分区（add-ui-design-system 8.7）', () => {
     expect(defaultProvider(providers, [])).toBe('stripe')
   })
 
+  it('视频数按最低正积分价估算，向下取整，缺少有效价格时省略', () => {
+    expect(estimatePackVideos(50, [{ credits: 9 }, { credits: 0 }, { credits: 6 }])).toBe(8)
+    expect(estimatePackVideos(50, [{ credits: 0 }, { credits: -1 }])).toBeNull()
+  })
+
+  it('使用数量命名的积分包只显示一次积分数，自定义名称仍显示积分数', () => {
+    const renderPack = (name: string) =>
+      renderToStaticMarkup(
+        <PackOption
+          name={name}
+          credits={100}
+          price="$4.99"
+          expiry="Valid for 365 days"
+          disabled={false}
+          onBuy={() => {}}
+        />,
+      )
+    const numbered = renderPack('100 credits')
+    expect(numbered.match(/>100 credits</g)).toHaveLength(1)
+    expect(numbered).toContain(m.billing_page_pack_videos({ count: 12 }))
+    expect(renderPack('Starter')).toContain('>100 credits<')
+  })
+
   it('订阅积分卡：月付显示重置日，取消中显示结束日，年付按月发放不显示续费日', () => {
     // 期望文案取自 m.*：衍生项目默认语言可能为 zh，不能写死英文
     const date = formatBillingDate(monthly.periodEnd)
@@ -160,6 +185,12 @@ describe('账单页分区（add-ui-design-system 8.7）', () => {
     expect(packsOnly).toContain(m.billing_page_pack_credits())
     expect(packsOnly).not.toContain(m.billing_page_sub_credits())
     expect(packsOnly).not.toContain(m.billing_page_free_credits())
+  })
+
+  it('额外发放的积分计入可用余额，用量明细另行展示', () => {
+    const html = balance({ summary: { ...summary, other: 24, available: 1284 } })
+    expect(html).toContain('>1,284<')
+    expect(html).not.toContain('Other credits')
   })
 
   it('多个付费周期重叠、本期剩余超过套餐额度时不显示分母与进度', () => {

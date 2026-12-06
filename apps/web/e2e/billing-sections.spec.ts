@@ -51,6 +51,11 @@ test('误上架后，账单、购买深链和公开定价仍只提供三档首�
     const packs = page.getByRole('region', { name: 'Buy credit packs' })
     await expect(packs.getByRole('button', { name: /^Buy / })).toHaveCount(3)
     await expect(packs.getByRole('button', { name: 'Buy Sections Pack' })).toHaveCount(0)
+    await expect(page.getByRole('combobox', { name: 'Payment method' })).toHaveCount(0)
+    await expect(page.getByText('Payments are currently unavailable.')).toBeVisible()
+    await expect(packs.getByRole('button', { name: 'Buy 100 credits' })).toBeDisabled()
+    for (const count of [12, 37, 93])
+      await expect(packs.getByText(`Up to ${count} videos`)).toBeVisible()
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.reload()

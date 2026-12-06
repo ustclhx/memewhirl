@@ -1,6 +1,7 @@
 import { cn } from '@memewhirl/ui'
 import { useEffect, useRef } from 'react'
 import { m } from '../../../paraglide/messages.js'
+import type { MemePublic } from '../types.ts'
 
 /** 视频与缩略图上的「AI GENERATED」标注（规格第 2 节 --scrim 底、白字；第 5 节示例视频必须带） */
 export function AiBadge({ className }: { className?: string }) {
@@ -30,19 +31,44 @@ export function MemeTag({ children, className }: { children: string; className?:
   )
 }
 
+/** 示例封面与视频使用同一原始比例，舞台、首页和落地页共用。 */
+export function ExampleTile({
+  meme,
+  featured = false,
+  className,
+}: {
+  meme: MemePublic
+  featured?: boolean
+  className?: string
+}) {
+  const { video, poster, width, height } = meme.example
+  return (
+    <div
+      className={cn(
+        'relative overflow-hidden rounded-xl border border-border bg-card',
+        featured && 'outline-3 outline-lime outline-offset-4',
+        width > height ? 'w-full max-w-xl' : 'w-56 max-w-full md:w-72',
+        className,
+      )}
+      style={{ aspectRatio: `${width} / ${height}` }}
+    >
+      <ExampleVideo
+        key={video}
+        src={video}
+        poster={poster}
+        label={m.memes_example_label({ name: meme.name })}
+      />
+      <AiBadge className="absolute top-3 right-3" />
+      <MemeTag className="absolute bottom-3 left-3">{meme.name}</MemeTag>
+    </div>
+  )
+}
+
 /**
  * 示例视频：静音循环、行内播放，首帧前显示封面。尊重「减少动态效果」：系统开启时只显示封面不自动播放。
  * 不写 autoPlay 属性，水合后按系统设置决定是否播放，避免减少动态效果的访客先看到一段动画。
  */
-export function ExampleVideo({
-  src,
-  poster,
-  label,
-}: {
-  src: string
-  poster: string
-  label: string
-}) {
+function ExampleVideo({ src, poster, label }: { src: string; poster: string; label: string }) {
   const ref = useRef<HTMLVideoElement>(null)
   useEffect(() => {
     const video = ref.current
@@ -66,7 +92,7 @@ export function ExampleVideo({
       playsInline
       preload="metadata"
       aria-label={label}
-      className="size-full object-contain"
+      className="absolute inset-0 size-full object-cover"
     />
   )
 }

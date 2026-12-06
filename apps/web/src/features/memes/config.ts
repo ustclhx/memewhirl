@@ -33,7 +33,12 @@ export const memes: readonly MemePublic[] = [
         },
       ],
     },
-    example: { video: '/memes/dance/example.mp4', poster: '/memes/dance/poster.jpg' },
+    example: {
+      video: '/memes/dance/example.mp4',
+      poster: '/memes/dance/poster.jpg',
+      width: 512,
+      height: 910,
+    },
     og: {
       tag: 'AI DANCE',
       title: ['MAKE IT', 'DANCE'],
@@ -64,7 +69,12 @@ export const memes: readonly MemePublic[] = [
         },
       ],
     },
-    example: { video: '/memes/hug/example.mp4', poster: '/memes/hug/poster.jpg' },
+    example: {
+      video: '/memes/hug/example.mp4',
+      poster: '/memes/hug/poster.jpg',
+      width: 832,
+      height: 464,
+    },
     og: {
       tag: 'AI HUG',
       title: ['MAKE THEM', 'HUG'],

@@ -266,8 +266,8 @@ test.describe('sidebar 布局', () => {
     if (templateConfig.billing.enabled)
       pages.push({
         path: `/app/${slug}/billing-return?provider=stripe`,
-        en: 'Checkout return',
-        zh: '结账返回',
+        en: 'Checkout',
+        zh: '结账',
       })
     if (templateConfig.plugins.media) {
       // 任务详情的首屏只需要一条属于本空间的任务行
@@ -372,8 +372,8 @@ test.describe('topbar 布局', () => {
       )
     if (templateConfig.billing.enabled)
       pages.push(
-        { path: `${base}/billing-return?provider=stripe`, h1: 'Checkout return' },
-        { path: `${base}/billing-return?provider=stripe&canceled=true`, h1: 'Checkout return' },
+        { path: `${base}/billing-return?provider=stripe`, h1: 'Checkout' },
+        { path: `${base}/billing-return?provider=stripe&canceled=true`, h1: 'Checkout' },
       )
     const sql = fixtureDb()
     try {

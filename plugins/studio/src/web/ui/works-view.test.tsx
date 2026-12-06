@@ -204,13 +204,13 @@ describe('我的作品', () => {
     expect(screen.queryByTestId('studio-works-quota')).toBeNull()
   })
 
-  it('梗作品保留预览、下载与删除操作', async () => {
-    const { fileId, url, downloadUrl } = item(1)
+  it('梗作品没有封面时显示视频首帧，并保留下载和删除操作', async () => {
+    const { fileId, downloadUrl } = item(1)
     const meme: StudioWorkItem = {
       memeId: 'dance',
       status: 'succeeded',
       fileId,
-      url,
+      url: '',
       downloadUrl,
       mime: 'video/mp4',
       kind: 'video',
@@ -223,7 +223,8 @@ describe('我的作品', () => {
       <StudioWorksView page={page({ works: [meme] })} filters={{}} onFiltersChange={() => {}} />,
     )
     const card = screen.getByRole('article', { name: m.media_meme_dance() })
-    expect(card.querySelector('video')?.getAttribute('src')).toBe(url)
+    const video = card.querySelector('video')
+    expect(video?.getAttribute('src')).toBe(`${downloadUrl}#t=0.001`)
     expect(within(card).queryByRole('button', { name: m.studio_publish() })).toBeNull()
     const trigger = within(card).getByRole('button', {
       name: m.studio_work_actions({ title: m.media_meme_dance() }),
@@ -263,8 +264,6 @@ describe('我的作品', () => {
     expect(headings).toHaveLength(1)
     expect(headings[0]?.textContent).toBe(m.studio_my_works())
     expect(headings[0]?.className).toBe('font-display text-heading-lg uppercase')
-    // 说明行在 768 以下整行隐藏，不占网格间距（标题到筛选为 24）
-    expect(screen.getByText(m.studio_works_description()).className).toContain('max-md:hidden')
     view.unmount()
     render(
       <AppShellBarContext.Provider value={{ title: null, actions: null, progress: null }}>

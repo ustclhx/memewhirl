@@ -13,40 +13,25 @@
   min-height: calc(100svh - 8.5rem);
 }
 
-/* 根布局有浮动主题切换时（body[data-floating-controls]，md 及以上右下 bottom-4、高约 42px），
-   右下的其他悬浮按钮（SubjectChat 触发器）上移 3rem 叠在它上方，与 Ask AI 的 md:bottom-18 一致（#373）。
-   手机端浮动控件已移入页脚设置行，不需要偏移 */
+/* 桌面上没有站点页脚时，右下的 SubjectChat 触发器上移，给浮动主题切换留出空间。 */
 @media (width >= 48rem) {
-  body[data-floating-controls] {
+  body[data-floating-controls]:not(:has([data-site-footer])) {
     --floating-controls-offset: 3rem;
+    --floating-stack-height: 3.75rem;
   }
 }
 
-/* 右下浮动组（主题切换、Ask AI）从视口底部算起的总高度（multilingual-seo 4.2，设计稿 multilingual-seo/Main、Mobile）：
-   语言提示条等后来的右下浮层叠在其上方 12px（LanguagePrompt 的 bottom 取该变量）。按实际出现的控件取值，不在组件里写死：
-   - md 及以上：只有浮动主题切换时 3.75rem（bottom-4 + 高约 42px，再留 2px，与 Ask AI 的 md:bottom-18 同一档位）；
-     有 Ask AI 时 7.5rem（md:bottom-18 + 高 48px）；都没有时 0.25rem（提示条贴底 16px）；
-   - 手机：主题与语言在页脚设置行，只有 Ask AI 浮动，4rem（bottom-4 + 高 48px）；没有时 0（提示条贴底 12px + safe-area） */
+/* 语言提示条叠在右下浮动控件上方。Ask AI 从距底 16px 处开始，高 48px。 */
 @media (width >= 48rem) {
   body {
     --floating-stack-height: 0.25rem;
   }
-  body[data-floating-controls] {
-    --floating-stack-height: 3.75rem;
-  }
-  body:has([data-ai-entry]) {
-    --floating-stack-height: 7.5rem;
-  }
 }
-@media (width < 48rem) {
-  body:has([data-ai-entry]) {
-    --floating-stack-height: 4rem;
-  }
+body:has([data-ai-entry]) {
+  --floating-stack-height: 4rem;
 }
 
-/* 给右下浮动组让位的底部留白：浮动组高度再加 16px（md 及以上有 Ask AI 时 7.5rem + 1rem = 136px）。
-   这是随浮动组变化的尺寸，不是区块间距，不按 §3.4 的数值档写（SiteFooter 始终使用）。
-   变量带默认值 0px：手机上没有 Ask AI 时不定义该变量，不带 md: 前缀使用时 calc 仍有效（只留 16px） */
+/* 页脚留出右下浮动控件的高度再加 16px。 */
 @utility pb-floating-stack {
   padding-bottom: calc(var(--floating-stack-height, 0px) + 1rem);
 }

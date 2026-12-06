@@ -1,5 +1,4 @@
 {
-  "pricing_page_eyebrow": "定价",
   "pricing_page_title": "套餐与积分包",
   "pricing_page_subtitle": "订阅积分与积分包共用一个余额。",
   "pricing_page_facts_label": "积分规则",
@@ -32,7 +31,6 @@
   "pricing_page_buy": "购买",
   "pricing_page_buy_label": "购买 {name}",
   "pricing_page_credits_monthly": "每月 {count} 订阅积分",
-  "pricing_page_pack_credits": "{count} 积分",
   "pricing_page_pack_expiry": "积分 {count} 天内有效",
   "pricing_page_pack_permanent": "长期有效",
   "pricing_page_pack_order": "与订阅同时持有时，扣费按到期时间先后进行：先用订阅积分，积分包留到最后。",

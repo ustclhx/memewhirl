@@ -168,9 +168,8 @@ export function StudioWorksView({
 
   return (
     <div className="grid gap-6">
-      {/* 顶部布局没有顶部条标题：页面 h1 用导航文案，放在说明文字与筛选之上；侧边栏布局下不渲染（设计规范 §3.2、§6） */}
+      {/* 顶部布局的页面 h1 用导航文案，放在筛选之上；侧边栏布局由顶部条显示标题（设计规范 §3.2、§6） */}
       <TopbarPageTitle>{m.studio_my_works()}</TopbarPageTitle>
-      <p className="text-muted-foreground max-md:hidden">{m.studio_works_description()}</p>
       {page.canWrite ? null : (
         <p role="note" className="rounded-lg bg-secondary px-3 py-2 text-muted-foreground">
           {m.studio_works_readonly()}
@@ -406,17 +405,19 @@ export function WorkMedia({
   url,
   label,
   className,
+  showFirstFrame = false,
 }: {
   kind: StudioKind
   url: string
   label: string
   className?: string
+  showFirstFrame?: boolean
 }) {
   if (kind === 'video')
     return (
-      // 视频卡片只取首帧（preload="metadata"），桌面悬停时静音播放，离开后回到开头。
+      // 媒体片段让 iOS Safari 在暂停时也取得开头的画面，且不需要预取整个视频。
       <video
-        src={url}
+        src={showFirstFrame ? `${url}#t=0.001` : url}
         preload="metadata"
         muted
         playsInline
@@ -473,14 +474,27 @@ function WorkCard({
         ? { label: m.studio_publish(), action: onPublish }
         : { label: m.studio_unpublish(), action: onUnpublish }
   const download = `${item.downloadUrl}&download=1`
+  const isVideo = item.kind === 'video'
+  const preview = item.url || (isVideo ? item.downloadUrl : '')
   return (
     <article
       className="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
       aria-label={title}
     >
-      <div className="relative h-37.5 bg-secondary sm:h-45">
-        {item.url ? (
-          <WorkMedia kind={item.kind} url={item.url} label={title} />
+      <div
+        className={cn(
+          'relative overflow-hidden bg-secondary',
+          isVideo ? 'aspect-3/4' : 'h-37.5 sm:h-45',
+        )}
+      >
+        {preview ? (
+          <WorkMedia
+            kind={item.kind}
+            url={preview}
+            label={title}
+            {...(isVideo && { className: 'object-top' })}
+            showFirstFrame={isVideo}
+          />
         ) : (
           <ImageIcon aria-hidden="true" className="m-auto text-muted-foreground" />
         )}
@@ -498,7 +512,7 @@ function WorkCard({
             </Badge>
           )}
         </div>
-        {item.kind === 'video' && item.duration !== null ? (
+        {isVideo && item.duration !== null ? (
           <Badge size="compact" className="absolute right-2 bottom-2">
             {formatDuration(item.duration)}
           </Badge>
@@ -516,8 +530,21 @@ function WorkCard({
             busy={busy}
             onDelete={canWrite ? onDelete : null}
           />
+          {canWrite ? (
+            <WorkMenu
+              className="hidden md:block"
+              label={m.studio_more_actions({ title })}
+              primary={null}
+              download={download}
+              busy={busy}
+              onDelete={onDelete}
+            />
+          ) : (
+            <Button asChild size="compact" variant="ghost" className="max-md:hidden">
+              <a href={download}>{m.studio_download()}</a>
+            </Button>
+          )}
         </div>
-        {/* 日期单独一行不折行，按钮行只放主操作与「更多」：窄卡片上「更多」不再被卡片裁掉（设计师 2026-12-02） */}
         {'createdAt' in item ? (
           <time
             dateTime={item.createdAt}
@@ -527,37 +554,18 @@ function WorkCard({
             {formatWorkTime(item.createdAt)}
           </time>
         ) : null}
-        {/* 间距 8：「更多」小图标按钮在触屏上扩大的点击区域不盖住左侧按钮 */}
-        <div className="flex items-center gap-2 max-md:hidden">
-          {canWrite ? (
-            <>
-              {primary ? (
-                <Button
-                  type="button"
-                  size="compact"
-                  variant="outline"
-                  loading={busy}
-                  onClick={primary.action}
-                >
-                  {primary.label}
-                </Button>
-              ) : null}
-              {/* 「更多」固定在右侧：已下架的作品没有主操作时也不移到左边 */}
-              <WorkMenu
-                className="ml-auto"
-                label={m.studio_more_actions({ title })}
-                primary={null}
-                download={download}
-                busy={busy}
-                onDelete={onDelete}
-              />
-            </>
-          ) : (
-            <Button asChild size="compact" variant="ghost">
-              <a href={download}>{m.studio_download()}</a>
-            </Button>
-          )}
-        </div>
+        {canWrite && primary ? (
+          <Button
+            type="button"
+            size="compact"
+            variant="outline"
+            className="justify-self-start max-md:hidden"
+            loading={busy}
+            onClick={primary.action}
+          >
+            {primary.label}
+          </Button>
+        ) : null}
       </div>
     </article>
   )

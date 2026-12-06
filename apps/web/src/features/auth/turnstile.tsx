@@ -17,6 +17,7 @@ export const TURNSTILE_SCRIPT_URL =
 interface TurnstileRenderOptions {
   sitekey: string
   action: TurnstileAction
+  appearance: 'interaction-only'
   callback: (token: string) => void
   'expired-callback': () => void
   'error-callback': () => void
@@ -87,6 +88,7 @@ export function useTurnstile(siteKey: string | null, action: TurnstileAction): T
         widgetIdRef.current = api.render(containerRef.current, {
           sitekey: siteKey,
           action,
+          appearance: 'interaction-only',
           callback: (value) => {
             setFailed(false)
             setToken(value)
@@ -128,7 +130,7 @@ export function useTurnstile(siteKey: string | null, action: TurnstileAction): T
     headers,
     reset,
     widget: enabled ? (
-      <div className="grid min-h-[65px] gap-1">
+      <div className="grid gap-1">
         <div ref={containerRef} data-testid="turnstile" />
         {failed ? (
           <p className="text-destructive text-body">

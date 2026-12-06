@@ -1,10 +1,9 @@
-import { createDb, plan, planPrice } from '@memewhirl/db'
+import { isCreditPackOffer, seedCatalog } from '@memewhirl/billing'
+import { createDb, type Database, member, plan, planPrice, purchase, user } from '@memewhirl/db'
 import { readLocalEnv } from '@memewhirl/db/worktree-env'
-import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
-import { eq } from 'drizzle-orm'
+import { and, count, eq } from 'drizzle-orm'
 
-export const SMOKE_PRICE_ID = '019a0000-0000-7000-8000-000000000002'
-export const SMOKE_PLAN_ID = '019a0000-0000-7000-8000-000000000001'
+export const smokePackKey = 'credits_100'
 
 /** 冒烟只写本机 worktree 库或 CI 的一次性 memewhirl_ci_e2e 库 */
 function smokeDatabaseUrl() {
@@ -26,62 +25,68 @@ function smokeDatabaseUrl() {
   return connectionString
 }
 
-/**
- * 停用冒烟套餐与价格，不删除：冒烟购买产生的订单引用该价格。
- * 冒烟结束（smoke-teardown.ts）与截图前（touch-targets-setup.ts）调用，避免本地定价页多出该积分包。
- */
-export async function deactivateSmokeCatalog(connectionString: string) {
-  const db = createDb({ connectionString })
-  try {
-    await db.update(planPrice).set({ active: false }).where(eq(planPrice.id, SMOKE_PRICE_ID))
-    await db.update(plan).set({ active: false }).where(eq(plan.id, SMOKE_PLAN_ID))
-  } finally {
-    await db.$client.end()
-  }
+async function smokeOffer(db: Database) {
+  const offers = await db
+    .select({ product: plan, price: planPrice })
+    .from(plan)
+    .innerJoin(planPrice, eq(planPrice.planId, plan.id))
+    .where(and(eq(plan.key, smokePackKey), eq(planPrice.provider, 'stripe')))
+  const launchOffers = offers.filter(({ product, price }) => isCreditPackOffer(product, price))
+  const [offer] = launchOffers
+  if (!offer || launchOffers.length !== 1)
+    throw new Error('Smoke requires exactly one Stripe quote for the 100-credit pack')
+  return offer
 }
 
 export async function setSmokePriceActive(active: boolean) {
   const db = createDb({ connectionString: smokeDatabaseUrl() })
   try {
-    await db.update(planPrice).set({ active }).where(eq(planPrice.id, SMOKE_PRICE_ID))
+    const { price } = await smokeOffer(db)
+    await db.update(planPrice).set({ active }).where(eq(planPrice.id, price.id))
   } finally {
     await db.$client.end()
   }
 }
 
-export async function teardownSmokeCatalog() {
-  await deactivateSmokeCatalog(smokeDatabaseUrl())
+/** 该邮箱账号所在空间的全部订单数（含待付款），用于确认同一次购买意图只建一个订单。 */
+export async function countSmokePurchases(email: string) {
+  const db = createDb({ connectionString: smokeDatabaseUrl() })
+  try {
+    const [row] = await db
+      .select({ n: count() })
+      .from(purchase)
+      .innerJoin(member, eq(member.organizationId, purchase.workspaceId))
+      .innerJoin(user, eq(user.id, member.userId))
+      .where(eq(user.email, email))
+    return row?.n ?? 0
+  } finally {
+    await db.$client.end()
+  }
 }
 
 export default async function setup() {
-  const db = createDb({ connectionString: smokeDatabaseUrl() })
+  const connectionString = smokeDatabaseUrl()
+  const db = createDb({ connectionString })
   try {
-    // 上一轮冒烟结束时已停用，这里重新启用
-    await db
-      .insert(plan)
-      .values({
-        id: SMOKE_PLAN_ID,
-        key: 'ci-smoke-credit-pack',
-        name: 'CI smoke credits',
-        type: 'credit_pack',
-        credits: 100,
-        features: DEFAULT_FREE_FEATURES,
-        active: true,
-      })
-      .onConflictDoUpdate({ target: plan.id, set: { active: true } })
-    // 与模拟环境首次 seed 的价格一致：启用后即可在站内结账。
-    const mapping = { providerPriceId: `unsynced:stripe:${SMOKE_PRICE_ID}`, active: true }
-    await db
-      .insert(planPrice)
-      .values({
-        id: SMOKE_PRICE_ID,
-        planId: SMOKE_PLAN_ID,
-        provider: 'stripe',
-        ...mapping,
-        amount: 1000,
-        currency: 'usd',
-      })
-      .onConflictDoUpdate({ target: planPrice.id, set: mapping })
+    await seedCatalog(db)
+    const { product, price } = await smokeOffer(db)
+    // 先于公开定价用例上架，避免定价缓存读到未启用的报价。
+    await db.transaction(async (tx) => {
+      await tx.update(plan).set({ active: true }).where(eq(plan.id, product.id))
+      await tx.update(planPrice).set({ active: true }).where(eq(planPrice.id, price.id))
+    })
+    return async () => {
+      const cleanup = createDb({ connectionString })
+      try {
+        // 保留订单引用的报价，并恢复测试前的上下架状态。
+        await cleanup.transaction(async (tx) => {
+          await tx.update(plan).set({ active: product.active }).where(eq(plan.id, product.id))
+          await tx.update(planPrice).set({ active: price.active }).where(eq(planPrice.id, price.id))
+        })
+      } finally {
+        await cleanup.$client.end()
+      }
+    }
   } finally {
     await db.$client.end()
   }

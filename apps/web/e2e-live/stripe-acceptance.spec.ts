@@ -109,8 +109,6 @@ test('Stripe 积分包入账与用户退款申请仅进入 pending', async ({ pa
     await saveBillingEvidence('credit-pack-paid', paid)
 
     await page.goto(`/app/${owner.slug}/billing`)
-    // 退款输入在 SSR 已可操作；先等父页面的 ready 控件启用，避免水合覆盖输入。
-    await expect(page.getByRole('combobox', { name: 'Payment method', exact: true })).toBeEnabled()
     const form = page.getByRole('form', { name: 'Request a refund' })
     await chooseOption(form.getByRole('combobox', { name: 'Payment', exact: true }), {
       value: String(paid.payments[0]?.id),

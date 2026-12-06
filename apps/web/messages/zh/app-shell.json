@@ -23,7 +23,6 @@
   "app_shell_sign_out": "退出登录",
   "app_shell_sign_out_failed": "退出登录失败，请重试。",
   "app_shell_welcome": "欢迎回来，{name}",
-  "app_shell_welcome_desc": "继续上次的工作，或从一个新任务开始。",
   "app_shell_preview_label": "工作台：内容面板、64px 图标栏、底部升级与账户入口",
   "app_shell_workspace_members": "成员：{count}"
 }

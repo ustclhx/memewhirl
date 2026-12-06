@@ -5,9 +5,8 @@ import { expect, type Page, test } from '@playwright/test'
 // 刷新后保留；首帧即为所选主题，没有先浅后深的闪烁。
 
 const html = (page: Page) => page.locator('html')
-// 主题切换有浮动（md 及以上）与页脚设置行（手机端）两处，只取当前可见的一组（0.5.1）
-const option = (page: Page, value: string) =>
-  page.locator(`[data-theme-option="${value}"]`).filter({ visible: true })
+// 首页两种视口都使用页脚里的主题切换。
+const option = (page: Page, value: string) => page.locator(`footer [data-theme-option="${value}"]`)
 
 /** 截图中心像素的亮度（0–255）：在页面内用 canvas 解码截图 */
 async function screenshotLuminance(page: Page) {

@@ -123,19 +123,25 @@ describe('定价页订阅与积分包并列（add-ui-design-system 8.7）', () =
 
   it('三个购买入口分别带上所选积分包', () => {
     const html = render(packs)
-    for (const count of [100, 300, 750]) {
+    for (const [count, videos] of [
+      [100, 12],
+      [300, 37],
+      [750, 93],
+    ] as const) {
       expect(html).toMatch(
         new RegExp(`<a href="/app\\?pack=credits_${count}"[^>]*aria-label="Buy ${count} credits"`),
       )
+      expect(html).toContain(m.billing_page_pack_videos({ count: videos }))
+      expect(html.match(new RegExp(`>${count} credits<`, 'g'))).toHaveLength(1)
     }
   })
 
-  it('只有积分包时不显示周期切换与订阅组', () => {
+  it('只有积分包时以首屏为标题，不再重复显示积分包分节标题', () => {
     const html = render(packs)
     expect(html).not.toContain(m.pricing_page_subtitle_packs())
     expect(html).toContain('$12.99<')
     expect(html).toContain('$29.99<')
-    expect(html).toContain(m.pricing_page_packs())
+    expect(html).not.toContain(m.pricing_page_packs())
     expect(html).not.toContain(m.pricing_page_subscriptions())
     expect(html).not.toContain(m.pricing_page_cycle())
     expect(html).not.toContain('<fieldset')
@@ -155,6 +161,7 @@ describe('定价页订阅与积分包并列（add-ui-design-system 8.7）', () =
     expect(hero(plans)).toContain(m.pricing_page_title())
     expect(hero(subscriptions)).toContain(m.pricing_page_title_subscriptions())
     expect(hero(packs)).toContain(m.pricing_page_title_packs())
+    expect(hero(packs)).not.toContain('>Pricing<')
   })
 
   it('没有任何套餐时显示空状态；支付不可用时给出说明', () => {
