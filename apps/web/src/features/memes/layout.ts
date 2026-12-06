@@ -10,7 +10,9 @@ export interface MemeGridLayout {
 }
 
 export function memeGridLayout(count: number): MemeGridLayout {
-  if (count <= 1) return { columns: 1, gridClass: 'grid-cols-1', imageClass: 'aspect-video' }
+  // 只有一张（如落地页「More memes」）时桌面也按两列排，卡片宽同首页两列的一张、靠左，不拉满整行
+  if (count <= 1)
+    return { columns: 1, gridClass: 'grid-cols-1 md:grid-cols-2', imageClass: 'aspect-video' }
   if (count === 2)
     return { columns: 2, gridClass: 'grid-cols-1 md:grid-cols-2', imageClass: 'aspect-video' }
   return { columns: 3, gridClass: 'grid-cols-1 md:grid-cols-3', imageClass: 'aspect-4/3' }

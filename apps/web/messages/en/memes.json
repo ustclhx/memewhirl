@@ -2,6 +2,7 @@
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "memes_nav_label": "AI {name}",
   "memes_menu_open": "Open menu",
+  "memes_menu_close": "Close menu",
   "memes_menu_title": "Menu",
   "memes_credits_pill": [
     {

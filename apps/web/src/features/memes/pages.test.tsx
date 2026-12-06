@@ -36,7 +36,7 @@ describe('Pick a meme 版式按卡片数决定', () => {
     expect(memeGridLayout(3)).toMatchObject({ columns: 3, imageClass: 'aspect-4/3' })
     expect(memeGridLayout(3).gridClass).toBe('grid-cols-1 md:grid-cols-3')
     expect(memeGridLayout(4).columns).toBe(3)
-    expect(memeGridLayout(1).gridClass).toBe('grid-cols-1')
+    expect(memeGridLayout(1).gridClass).toBe('grid-cols-1 md:grid-cols-2')
   })
 
   it('生成页梗选项按个数等分', () => {

@@ -30,7 +30,8 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     await expect(examples).toHaveCount(Math.min(memes.length, 2))
     await expect(page.locator('#steps li')).toHaveCount(templateConfig.marketing.steps.length)
     await expect(page.locator(`footer a[href="${prefix}/legal/refund"]`)).toBeVisible()
-    for (const width of [390, 1440]) {
+    // 375、360 是常见窄屏；1024、1100 是首屏两列的最窄桌面宽度，小示例卡仍须 240（设计师第 2 轮）
+    for (const width of [360, 375, 390, 1024, 1100, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       for (const example of await examples.all()) {
         await expect
@@ -58,7 +59,13 @@ for (const lang of [defaultLocale, ...otherLocales]) {
         ).toBeLessThan(1)
       }
       const bounds = await choices.locator('ul').boundingBox()
-      expect(bounds?.x).toBe(width === 390 ? 16 : 80)
+      if (width === 390 || width === 1440) expect(bounds?.x).toBe(width === 390 ? 16 : 80)
+      if (width >= 1024) {
+        const tiles = await examples.evaluateAll((videos) =>
+          videos.map((video) => (video.parentElement as HTMLElement).getBoundingClientRect().width),
+        )
+        expect(Math.min(...tiles), `hero tiles at ${width}px`).toBeGreaterThanOrEqual(239.5)
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     }
   })

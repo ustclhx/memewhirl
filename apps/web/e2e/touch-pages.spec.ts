@@ -472,7 +472,7 @@ const cases: PageCase[] = [
       signUp: page.getByRole('link', { name: 'Sign up' }),
     }),
   },
-  // 公开页页头导航、面包屑和三档积分包的购买入口。
+  // 公开页页头导航和三档积分包的购买入口（面包屑只在桌面显示，不量触控尺寸）。
   {
     name: 'pricing-packs',
     devices: ['mobile', 'desktop'],
@@ -484,7 +484,6 @@ const cases: PageCase[] = [
     },
     measure: (page) => ({
       headerNav: page.getByRole('banner').getByRole('navigation').getByRole('link'),
-      breadcrumb: page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link'),
       packLinks: page.getByRole('link', { name: /^Buy (100|300|750) credits$/ }),
     }),
   },

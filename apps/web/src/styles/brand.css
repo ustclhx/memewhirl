@@ -77,6 +77,9 @@
   --text-poster--line-height: 0.95;
   --text-poster-xl: 8.5rem;
   --text-poster-xl--line-height: 0.95;
+  /* 首页首屏小示例卡上的 AI GENERATED 标签（设计师第 2 轮：字号 9） */
+  --text-badge-sm: 0.5625rem;
+  --text-badge-sm--line-height: 1.2;
   /* 舞台上的排队大数字（规格第 3 节「排队大数字 160」，桌面与手机相同） */
   --text-poster-2xl: 10rem;
   --text-poster-2xl--line-height: 1;

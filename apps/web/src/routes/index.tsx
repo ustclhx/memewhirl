@@ -31,7 +31,7 @@ function HomePage() {
       <HowItWorks />
       {templateConfig.features.waitlist ? <GrowthForm feature="waitlist" /> : null}
       {templateConfig.features.newsletter ? <GrowthForm feature="newsletter" /> : null}
-      <p data-testid="version" className="sr-only">
+      <p data-testid="version" aria-hidden="true" className="sr-only">
         v{__APP_VERSION__}
       </p>
     </MarketingShell>

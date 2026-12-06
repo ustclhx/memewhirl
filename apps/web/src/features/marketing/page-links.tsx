@@ -1,5 +1,6 @@
 import {
   Breadcrumb,
+  cn,
   LinkCardGrid,
   LinkList,
   Pagination,
@@ -46,7 +47,8 @@ export function PageBreadcrumb({
       items={trail}
       current={current}
       renderLink={routerLink}
-      className={className}
+      // 手机上所有页面都不显示面包屑（设计师第 2 轮），桌面保留完整路径
+      className={cn('hidden md:block', className)}
     />
   )
 }

@@ -15,11 +15,7 @@ export function MemeLanding({ meme }: { meme: MemePublic }) {
     <>
       <section className="pt-6">
         <div className={`${pageContainer} grid gap-8`}>
-          <PageBreadcrumb
-            trail={staticTrail(memePath(meme.slug))}
-            current={meme.landing.title}
-            className="hidden md:block"
-          />
+          <PageBreadcrumb trail={staticTrail(memePath(meme.slug))} current={meme.landing.title} />
           <div className="grid items-center gap-12 lg:grid-cols-2">
             <div className="grid content-start justify-items-start gap-6">
               <h1 className="font-display text-poster uppercase xl:text-poster-xl">

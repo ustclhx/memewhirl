@@ -14,12 +14,14 @@ export const pageContainer = 'mx-auto box-content max-w-7xl px-4 md:px-8 lg:px-1
 // 注册赠送只在积分开启且配置了数额时提示；数额读模板配置，与发放一致
 const signupBonus = templateConfig.credits.enabled ? templateConfig.billing.signupBonusCredits : 0
 
+// 首页各节之间统一 96（上一节下边距 48 + 下一节上边距 48，设计师第 2 轮）
 export function HomeHero() {
   const [main, second] = memes
   return (
-    <section className="py-12 md:py-16">
-      <div className={`${pageContainer} grid items-center gap-12 lg:grid-cols-2`}>
-        <div className="grid content-start justify-items-start gap-6">
+    <section className="py-12 md:pt-16">
+      {/* 桌面用弹性排布：示例区按卡片实际宽度（288 + 16 + 240）占位，文字区让出余下宽度，较窄桌面也不压小卡 */}
+      <div className={`${pageContainer} grid items-center gap-12 lg:flex lg:justify-between`}>
+        <div className="grid min-w-0 content-start justify-items-start gap-6 lg:flex-1">
           <h1 className="font-display text-poster uppercase xl:text-poster-xl">
             {m.memes_hero_title_1()}
             <br />
@@ -47,9 +49,16 @@ export function HomeHero() {
           )}
         </div>
         {main && (
-          <div className="flex items-end justify-center gap-4 lg:justify-end">
-            {second && <ExampleTile meme={second} className="w-36 -rotate-4 md:w-48" />}
-            <ExampleTile meme={main} featured className="w-48 md:w-72" />
+          <div className="flex items-end justify-center gap-4 lg:shrink-0 lg:justify-end">
+            {/* 手机上小卡约主卡宽度一半多、上移到主卡下半部分，两张加间隙不超出窄屏；桌面宽 240 */}
+            {second && (
+              <ExampleTile
+                meme={second}
+                compact
+                className="mb-16 w-28 shrink-0 -rotate-4 md:mb-0 md:w-60"
+              />
+            )}
+            <ExampleTile meme={main} featured className="w-48 shrink-0 md:w-72" />
           </div>
         )}
       </div>
@@ -96,7 +105,7 @@ export function MemeCards({ items = memes }: { items?: readonly MemePublic[] }) 
 
 export function PickMeme({ items = memes }: { items?: readonly MemePublic[] }) {
   return (
-    <section aria-labelledby="pick-title" className="py-16 md:py-24">
+    <section aria-labelledby="pick-title" className="py-12">
       <div className={`${pageContainer} grid gap-12`}>
         <h2 id="pick-title" className="font-display text-poster-md uppercase md:text-poster-lg">
           {m.memes_pick_title()}
@@ -112,7 +121,7 @@ export function HowItWorks() {
   const steps = templateConfig.marketing.steps
   if (steps.length === 0) return null
   return (
-    <section id="steps" aria-labelledby="steps-title" className="scroll-mt-4 py-16 md:py-24">
+    <section id="steps" aria-labelledby="steps-title" className="scroll-mt-4 py-12 md:pb-24">
       <div className={`${pageContainer} grid gap-12`}>
         <h2 id="steps-title" className="font-display text-poster-md uppercase md:text-poster-lg">
           {m.memes_steps_title()}
