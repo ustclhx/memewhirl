@@ -60,6 +60,20 @@ for (const lang of [defaultLocale, ...otherLocales]) {
       }
       const bounds = await choices.locator('ul').boundingBox()
       if (width === 390 || width === 1440) expect(bounds?.x).toBe(width === 390 ? 16 : 80)
+      // 手机上首屏小卡只留 AI 标注、不显示梗名标签；桌面两个都在
+      const [hero] = await examples.evaluateAll((videos) =>
+        videos
+          .map((video) => video.parentElement as HTMLElement)
+          .filter((frame) => !frame.className.includes('outline'))
+          .map((frame) =>
+            [...frame.querySelectorAll('span')]
+              .filter((span) => span.getClientRects().length > 0)
+              .map((span) => span.textContent?.trim()),
+          ),
+      )
+      expect(hero, `small hero tile labels at ${width}px`).toEqual(
+        width < 768 ? ['AI GENERATED'] : ['AI GENERATED', memes[1]?.name],
+      )
       if (width >= 1024) {
         const tiles = await examples.evaluateAll((videos) =>
           videos.map((video) => (video.parentElement as HTMLElement).getBoundingClientRect().width),

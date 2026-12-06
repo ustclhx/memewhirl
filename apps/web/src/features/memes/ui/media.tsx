@@ -41,7 +41,7 @@ export function ExampleTile({
 }: {
   meme: MemePublic
   featured?: boolean
-  /** 首页首屏叠放的小卡：标注小一号、贴边 6 */
+  /** 首页首屏叠放的小卡：标注小一号、贴边 6；手机上不显示梗名标签 */
   compact?: boolean
   className?: string
 }) {
@@ -66,7 +66,10 @@ export function ExampleTile({
         small={compact}
         className={compact ? 'absolute top-1.5 right-1.5' : 'absolute top-3 right-3'}
       />
-      <MemeTag className="absolute bottom-3 left-3">{meme.name}</MemeTag>
+      {/* 首页手机首屏的小卡只留 AI 标注，梗名在下方 Pick a meme 里有；桌面两个都留 */}
+      <MemeTag className={cn('absolute bottom-3 left-3', compact && 'max-md:hidden')}>
+        {meme.name}
+      </MemeTag>
     </div>
   )
 }
