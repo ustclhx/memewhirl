@@ -15,17 +15,22 @@ const payment = {
   paidAt: new Date('2026-12-01T00:00:00Z'),
   remainingRefundable: 499,
 }
-const page = (canSubmit: boolean) => ({
+const page = (canSubmit: boolean, payments = [payment]) => ({
   contactEmail: 'buyer@example.com',
   windowDays: 14,
   canSubmit,
-  payments: [payment],
+  payments,
 })
 // 静态渲染会把撇号转义成 &#x27;
 const text = (value: string) => value.replaceAll("'", '&#x27;')
-const render = (canSubmit: boolean) =>
+const render = (canSubmit: boolean, payments = [payment]) =>
   renderToStaticMarkup(
-    <RefundSection slug="u-test" page={page(canSubmit)} readOnly={false} pendingPayments={[]} />,
+    <RefundSection
+      slug="u-test"
+      page={page(canSubmit, payments)}
+      readOnly={false}
+      pendingPayments={[]}
+    />,
   )
 
 // 收款关闭（支付未配置或配置无效）时服务端退款提交一律 503：入口先关掉并说明原因，退款规则照常显示
@@ -37,6 +42,22 @@ describe('退款申请入口按收款是否可用开放', () => {
     expect(html).not.toContain('<form')
     expect(html).not.toContain(m.refund_section_submit())
     expect(html).not.toContain(m.refund_section_none())
+  })
+
+  it('收款关闭且还没有可退款付款：同样显示暂不可在线申请和客服邮箱，不说「没有可退款付款」', () => {
+    const html = render(false, [])
+    expect(html).toContain(text(m.refund_section_window({ days: 14 })))
+    expect(html).toContain(m.refund_section_unavailable({ email: templateConfig.app.supportEmail }))
+    expect(html).not.toContain('<form')
+    expect(html).not.toContain(m.refund_section_none())
+  })
+
+  it('收款可用但没有可退款付款：说明没有可申请的付款，不显示暂停提示', () => {
+    const html = render(true, [])
+    expect(html).toContain(m.refund_section_none())
+    expect(html).not.toContain(
+      m.refund_section_unavailable({ email: templateConfig.app.supportEmail }),
+    )
   })
 
   it('收款可用：照常显示申请表单', () => {
