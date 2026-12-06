@@ -1,5 +1,5 @@
 import { Button, cn } from '@memewhirl/ui'
-import { Menu } from '@memewhirl/ui/icons'
+import { Menu, X } from '@memewhirl/ui/icons'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
@@ -98,6 +98,7 @@ function AccountButton({
 export function SiteHeader() {
   const account = useHeaderAccount()
   const menu = useRef<HTMLDetailsElement>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = () => {
     if (menu.current) menu.current.open = false
   }
@@ -127,13 +128,28 @@ export function SiteHeader() {
           <CreditsPill account={account} />
           <AccountButton account={account} className="hidden md:inline-flex" />
           {/* 手机菜单：原生 details，不为营销页加载弹层与动效脚本 */}
-          <details ref={menu} className="group md:hidden">
+          <details
+            ref={menu}
+            className="group md:hidden"
+            onToggle={(event) => setMenuOpen(event.currentTarget.open)}
+          >
             <summary
-              aria-label={m.memes_menu_open()}
+              aria-label={menuOpen ? m.memes_menu_close() : m.memes_menu_open()}
               className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full border border-control-border marker:hidden [&::-webkit-details-marker]:hidden"
             >
-              <Menu aria-hidden="true" className="size-5" />
+              {menuOpen ? (
+                <X aria-hidden="true" className="size-5" />
+              ) : (
+                <Menu aria-hidden="true" className="size-5" />
+              )}
             </summary>
+            {/* 遮住页头以下的页面，点遮罩收起菜单；菜单面板在它之后渲染，叠在上面 */}
+            <div
+              aria-hidden="true"
+              data-testid="menu-scrim"
+              className="absolute inset-x-0 top-full z-(--z-popover) h-dvh bg-scrim"
+              onClick={closeMenu}
+            />
             <div className="absolute inset-x-0 top-full z-(--z-popover) border-b bg-background px-4 py-4 shadow-surface-2">
               <nav aria-label={m.memes_menu_title()} className="grid gap-1">
                 {items.map((item) => (

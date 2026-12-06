@@ -4,11 +4,12 @@ import { m } from '../../../paraglide/messages.js'
 import type { MemePublic } from '../types.ts'
 
 /** 视频与缩略图上的「AI GENERATED」标注（规格第 2 节 --scrim 底、白字；第 5 节示例视频必须带） */
-export function AiBadge({ className }: { className?: string }) {
+export function AiBadge({ className, small = false }: { className?: string; small?: boolean }) {
   return (
     <span
       className={cn(
-        'pointer-events-none rounded-xs bg-scrim px-2 py-0.5 font-bold text-micro text-stage-foreground tracking-wider',
+        'pointer-events-none rounded-xs bg-scrim font-bold text-stage-foreground tracking-wider',
+        small ? 'px-1 py-0.5 text-badge-sm' : 'px-2 py-0.5 text-micro',
         className,
       )}
     >
@@ -35,10 +36,13 @@ export function MemeTag({ children, className }: { children: string; className?:
 export function ExampleTile({
   meme,
   featured = false,
+  compact = false,
   className,
 }: {
   meme: MemePublic
   featured?: boolean
+  /** 首页首屏叠放的小卡：标注小一号、贴边 6 */
+  compact?: boolean
   className?: string
 }) {
   const { video, poster, width, height } = meme.example
@@ -58,7 +62,10 @@ export function ExampleTile({
         poster={poster}
         label={m.memes_example_label({ name: meme.name })}
       />
-      <AiBadge className="absolute top-3 right-3" />
+      <AiBadge
+        small={compact}
+        className={compact ? 'absolute top-1.5 right-1.5' : 'absolute top-3 right-3'}
+      />
       <MemeTag className="absolute bottom-3 left-3">{meme.name}</MemeTag>
     </div>
   )
