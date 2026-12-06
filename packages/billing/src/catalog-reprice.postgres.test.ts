@@ -294,7 +294,7 @@ describe('调价时停用旧价（隔离库）', () => {
     })
   })
 
-  it('PayPal：本地提交后按本地停用状态同步旧计划，计划自动停用；提交失败不动远端；停用失败只提示、重跑补上', async () => {
+  it('PayPal 一次性积分包：本地提交失败时旧价照卖；成功后本地切到新价，平台上没有计划可停用，不写远端', async () => {
     await expect(
       db.transaction(async (tx) => {
         const fx = tx as unknown as Database
@@ -318,21 +318,18 @@ describe('调价时停用旧价（隔离库）', () => {
         await expect(syncCatalog(failingSwitch(fx), [paypal], () => {})).rejects.toThrow(
           'local switch failed',
         )
-        expect(paypal.remoteActive.get(current.providerPriceId)).toBe(true)
-        paypal.failNext.push(new Error('paypal 503'))
-        const warn = vi.fn()
-        await expect(syncCatalog(fx, [paypal], warn)).rejects.toBeInstanceOf(
-          CatalogArchiveIncompleteError,
-        )
-        expect(warn).toHaveBeenCalledWith(
-          expect.stringContaining('existing subscriptions keep renewing'),
-        )
+        const [kept] = await fx.select().from(planPrice).where(eq(planPrice.id, current.id))
+        expect(kept?.active).toBe(true)
+        paypal.syncPlan.mockClear()
+        await syncCatalog(fx, [paypal], () => {})
         const [old] = await fx.select().from(planPrice).where(eq(planPrice.id, current.id))
         expect(old).toMatchObject({ active: false, providerPriceId: current.providerPriceId })
-        expect(paypal.remoteActive.get(current.providerPriceId)).toBe(true)
-        await syncCatalog(fx, [paypal], () => {})
-        expect(paypal.remoteActive.get(current.providerPriceId)).toBe(false)
-        expect(paypal.writes).toEqual([current.providerPriceId])
+        expect(paypal.writes).toEqual([])
+        expect(
+          paypal.syncPlan.mock.calls.some(
+            ([input]) => input.providerPriceId === current.providerPriceId,
+          ),
+        ).toBe(false)
         throw rollback
       }),
     ).rejects.toBe(rollback)

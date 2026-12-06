@@ -93,7 +93,6 @@ describe('catalog on isolated PostgreSQL', () => {
           .where(inArray(planPrice.planId, catalogIds))
           .orderBy(planPrice.id)
         expect(prices).toHaveLength(6)
-        const initialStates = prices.map((p) => [p.id, p.active])
         const first = prices[0]
         if (!first) throw new Error('Missing seeded price')
         const [historical] = await tx
@@ -126,16 +125,20 @@ describe('catalog on isolated PostgreSQL', () => {
         expect(currentPrices.filter((p) => p.providerPriceId.startsWith('unsynced:'))).toHaveLength(
           5,
         )
-        expect(currentPrices.map((p) => [p.id, p.active])).toEqual(initialStates)
+        // 同步成功的那条随即上架，其余仍是停用的占位
+        expect(currentPrices.filter((p) => p.active).map((p) => p.providerPriceId)).toEqual(
+          currentPrices
+            .filter((p) => !p.providerPriceId.startsWith('unsynced:'))
+            .map((p) => p.providerPriceId),
+        )
         await syncCatalog(fixture, [stripe, paypal])
         const before = await tx
           .select()
           .from(planPrice)
           .where(inArray(planPrice.planId, catalogIds))
           .orderBy(planPrice.id)
-        expect(before.filter((p) => p.id !== historical?.id).map((p) => [p.id, p.active])).toEqual(
-          initialStates,
-        )
+        // 全部同步成功后三档积分包在两个渠道都上架
+        expect(before.filter((p) => p.id !== historical?.id).every((p) => p.active)).toBe(true)
         await seedCatalog(fixture)
         await syncCatalog(fixture, [stripe, paypal])
         expect(
