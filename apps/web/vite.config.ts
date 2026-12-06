@@ -79,7 +79,7 @@ export default defineConfig(({ command, isPreview }) => {
       ),
       // 整站收录开关（src/features/seo/indexing.ts）：取自 wrangler.jsonc 所选环境，页面与响应头共用
       __SEARCH_INDEXING__: JSON.stringify(searchIndexing),
-      // 真实生成开关（src/features/memes/generation.ts）：取自 wrangler.jsonc 所选环境，页面与服务器共用
+      // 真实生成开关（@memewhirl/config 的 meme-generation）：取自 wrangler.jsonc 所选环境，页面与服务器共用
       __MEME_GENERATION__: JSON.stringify(buildWranglerVar('MEME_GENERATION')),
     },
     plugins: [

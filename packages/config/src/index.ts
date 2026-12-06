@@ -93,3 +93,4 @@ export {
 // Web 与 Jobs 共用的构建期部署环境。
 
 export * from './deploy-env.ts'
+export * from './meme-generation.ts'

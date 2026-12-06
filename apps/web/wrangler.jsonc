@@ -104,6 +104,8 @@
         "PVUV_SITES": "",
         "PAYMENT_MODE": "test",
         "UI_PREVIEW": "true",
+        // 真实生成开关（@memewhirl/config 的 meme-generation）：预发照常开放（模拟生成），须与 jobs 的 __MEME_GENERATION__ 一致
+        "MEME_GENERATION": "open",
         "APP_URL": "https://staging.memewhirl.com",
         // 本项目的 Turnstile 站点 memewhirl-staging（只允许 staging.memewhirl.com）；发布冒烟不做真实注册
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGfk4gHWp6OvEJrR",
@@ -173,8 +175,9 @@
         "APP_URL": "https://memewhirl.com",
         // 整站收录开关（apps/web/src/features/seo/indexing.ts）：正式开放收录前保持 off，开放时改为 on 再发布
         "SEARCH_INDEXING": "off",
-        // 真实视频生成开关（apps/web/src/features/memes/generation.ts）：closed 时服务器拒收生成与上传、页面写明暂未开放；
-        // 开放时改为 open 再发布。staging 不设，照常开放（模拟生成）
+        // 真实视频生成开关（@memewhirl/config 的 meme-generation）：生产只认 open 才开放，漏设或其他值一律关闭；
+        // 首发保持 closed（服务器拒收生成与上传、页面写明暂未开放），开放时改为 open 再发布。
+        // 须与 apps/jobs/wrangler.jsonc 生产段的 __MEME_GENERATION__ 一致，发布前只接受 open 或 closed（check-wrangler-envs）
         "MEME_GENERATION": "closed",
         // 生产 Turnstile 站点 memewhirl-production（只允许 memewhirl.com），站点公钥是公开值
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGicWrURJMguCMZi",

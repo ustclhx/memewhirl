@@ -6,6 +6,7 @@ import { checkRelease } from './check-release.mjs'
 import {
   checkEnvs,
   checkFileStorageVars,
+  checkMemeGeneration,
   checkSiteVars,
   parseJsonc,
   parsePlausibleSites,
@@ -37,6 +38,63 @@ test('JSONC parser keeps // inside strings and drops comments and trailing comma
 test('real web and jobs configs keep production aligned with staging', () => {
   for (const app of ['web', 'jobs']) assert.deepEqual(checkEnvs(app, wrangler(app)), [])
   assert.deepEqual(checkFileStorageVars(wrangler('web'), wrangler('jobs')), [])
+})
+
+test('real configs: staging open, production open or closed, web and jobs agree', () => {
+  const web = wrangler('web')
+  const jobs = wrangler('jobs')
+  for (const environment of ['staging', 'production'])
+    assert.deepEqual(
+      checkMemeGeneration(environment, web.env[environment].vars, jobs.env[environment]),
+      [],
+    )
+  assert.equal(web.env.staging.vars.MEME_GENERATION, 'open')
+  assert.equal(jobs.env.staging.define.__MEME_GENERATION__, '"open"')
+})
+
+test('production MEME_GENERATION must be open or closed and the same in web and jobs', () => {
+  const jobs = (value) => ({
+    define: {
+      __DEPLOY_ENV__: '"production"',
+      ...(value === undefined ? {} : { __MEME_GENERATION__: value }),
+    },
+  })
+  for (const value of ['open', 'closed'])
+    assert.deepEqual(
+      checkMemeGeneration('production', { MEME_GENERATION: value }, jobs(JSON.stringify(value))),
+      [],
+    )
+  // 生产漏设：两端都报
+  assert.deepEqual(checkMemeGeneration('production', {}, jobs(undefined)), [
+    'web: production MEME_GENERATION must be "open" or "closed"',
+    'jobs: production define __MEME_GENERATION__ must be "open" or "closed"',
+  ])
+  // 拼错
+  assert.deepEqual(
+    checkMemeGeneration('production', { MEME_GENERATION: 'clsoed' }, jobs('"closed"')),
+    [
+      'web: production MEME_GENERATION must be "open" or "closed"',
+      'production: web and jobs disagree on MEME_GENERATION (clsoed / closed)',
+    ],
+  )
+  // 不是字符串字面量的 define
+  assert.deepEqual(
+    checkMemeGeneration('production', { MEME_GENERATION: 'closed' }, jobs('closed')),
+    [
+      'jobs: production define __MEME_GENERATION__ must be "open" or "closed"',
+      'production: web and jobs disagree on MEME_GENERATION (closed / (invalid))',
+    ],
+  )
+  // 两端不一致
+  assert.deepEqual(
+    checkMemeGeneration('production', { MEME_GENERATION: 'open' }, jobs('"closed"')),
+    ['production: web and jobs disagree on MEME_GENERATION (open / closed)'],
+  )
+  // 预发只要求一致（运行时预发设了也只认 open）
+  assert.deepEqual(checkMemeGeneration('staging', {}, {}), [])
+  assert.deepEqual(checkMemeGeneration('staging', { MEME_GENERATION: 'open' }, {}), [
+    'staging: web and jobs disagree on MEME_GENERATION (open / (unset))',
+  ])
 })
 
 test('jobs signs file downloads with the same R2 account and bucket vars as web', () => {

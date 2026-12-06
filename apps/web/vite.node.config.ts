@@ -42,6 +42,8 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __DEPLOY_ENV__: JSON.stringify('production'),
+    // 本项目生产只部署到 Cloudflare，真实生成开关由 wrangler.jsonc 控制；自托管构建保持开放，不受首发关闭约束
+    __MEME_GENERATION__: JSON.stringify('open'),
   },
   environments: {
     // SSR service 只打包 web 根解析不到的依赖（如 @memewhirl/ui 引入的 lucide-react 走 node 条件的 CJS 版、

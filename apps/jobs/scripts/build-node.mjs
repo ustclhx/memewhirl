@@ -29,6 +29,8 @@ const result = await build({
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __DEPLOY_ENV__: JSON.stringify('production'),
+    // 本项目生产只部署到 Cloudflare，真实生成开关由 wrangler.jsonc 控制；自托管构建保持开放，不受首发关闭约束
+    __MEME_GENERATION__: JSON.stringify('open'),
   },
   banner: {
     js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',

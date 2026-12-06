@@ -308,6 +308,40 @@ export function checkFileStorageVars(web, jobs) {
   return problems
 }
 
+/** Jobs 的真实生成开关写在所选段 define 的字符串字面量里；未设置或无法解析时为 undefined。 */
+export function jobsMemeGeneration(target) {
+  const raw = target?.define?.__MEME_GENERATION__
+  if (raw === undefined) return undefined
+  try {
+    const value = JSON.parse(raw)
+    return typeof value === 'string' ? value : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 真实生成开关（packages/config/src/meme-generation.ts）：web 的 vars.MEME_GENERATION 与 jobs 的
+ * define.__MEME_GENERATION__ 在同一环境必须相同，生产只接受 open 或 closed（运行时漏设、拼错都按关闭，
+ * 这里在迁移前直接报错，免得配置写错却以为已开放）。
+ */
+export function checkMemeGeneration(environment, webVars = {}, jobsTarget = {}) {
+  const problems = []
+  const web = webVars.MEME_GENERATION
+  const jobs = jobsMemeGeneration(jobsTarget)
+  if (environment === 'production') {
+    if (web !== 'open' && web !== 'closed')
+      problems.push('web: production MEME_GENERATION must be "open" or "closed"')
+    if (jobs !== 'open' && jobs !== 'closed')
+      problems.push('jobs: production define __MEME_GENERATION__ must be "open" or "closed"')
+  }
+  if (web !== jobs)
+    problems.push(
+      `${environment}: web and jobs disagree on MEME_GENERATION (${web ?? '(unset)'} / ${jobs === null ? '(invalid)' : (jobs ?? '(unset)')})`,
+    )
+  return problems
+}
+
 if (isMain(import.meta.url)) {
   const read = (app) =>
     parseJsonc(readFileSync(resolve(repoRoot, `apps/${app}/wrangler.jsonc`), 'utf8'))
@@ -315,6 +349,13 @@ if (isMain(import.meta.url)) {
     ...['web', 'jobs'].flatMap((app) => checkEnvs(app, read(app))),
     ...checkSiteVars(read('web'), read('jobs')),
     ...checkFileStorageVars(read('web'), read('jobs')),
+    ...['staging', 'production'].flatMap((environment) =>
+      checkMemeGeneration(
+        environment,
+        read('web').env?.[environment]?.vars,
+        read('jobs').env?.[environment],
+      ),
+    ),
   ]
   for (const line of problems) console.error(line)
   process.exitCode = problems.length ? 1 : 0

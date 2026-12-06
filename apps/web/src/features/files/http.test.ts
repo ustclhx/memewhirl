@@ -24,7 +24,9 @@ vi.mock('@memewhirl/storage', () => ({
   completeUpload: mocks.complete,
 }))
 vi.mock('./middleware.ts', () => ({ withFileWorkspace: {} }))
+// Server Function 的中间件链另由 memes/generation-rpc.test.ts 经真实 createServerFn 验证
 vi.mock('@tanstack/react-start', () => ({
+  createMiddleware: () => ({ server: () => ({}) }),
   createServerFn: () => ({
     middleware: () => ({
       inputValidator: () => ({ handler: (handler: unknown) => handler }),
@@ -32,7 +34,7 @@ vi.mock('@tanstack/react-start', () => ({
   }),
 }))
 
-import { completeFileUpload, declareFileUpload } from './files.functions.ts'
+import { declareFileUpload } from './files.functions.ts'
 import {
   handleFileComplete,
   handleFileDownload,
@@ -287,7 +289,7 @@ it('refuses unavailable Node file operations before reading auth or database or 
   expect(mocks.sharedDownload).not.toHaveBeenCalled()
 })
 
-it('refuses uploads and image review while meme generation is closed, before auth, file records, signing or review', async () => {
+it('refuses HTTP uploads and image review while meme generation is closed, before auth, file records, signing or review', async () => {
   vi.stubGlobal('__MEME_GENERATION__', 'closed')
   onTestFinished(() => {
     vi.unstubAllGlobals()
@@ -308,13 +310,6 @@ it('refuses uploads and image review while meme generation is closed, before aut
   for (const response of responses) {
     expect(response.status).toBe(503)
     expect(await response.json()).toMatchObject({ error: { code: 'GENERATION_CLOSED' } })
-  }
-  const context = { user: { id: userId }, workspace: { id: workspaceId } }
-  for (const fn of [declareFileUpload, completeFileUpload]) {
-    const call = fn as unknown as (input: { context: unknown; data: unknown }) => unknown
-    expect(() =>
-      call({ context, data: { ...consent, workspaceId, fileId, mime: 'image/png', size: 1 } }),
-    ).toThrow(expect.objectContaining({ code: 'GENERATION_CLOSED', status: 503 }))
   }
   expect(mocks.freshSession).not.toHaveBeenCalled()
   expect(mocks.declare).not.toHaveBeenCalled()

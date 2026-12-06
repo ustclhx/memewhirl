@@ -78,7 +78,8 @@
   "env": {
     "staging": {
       "name": "memewhirl-jobs-staging",
-      "define": { "__DEPLOY_ENV__": "\"staging\"" },
+      // 真实生成开关与 web 的 vars.MEME_GENERATION 取同一值（check-wrangler-envs 检查）；本地开发不设视为开放
+      "define": { "__DEPLOY_ENV__": "\"staging\"", "__MEME_GENERATION__": "\"open\"" },
       "vars": {
         "SENTRY_ENVIRONMENT": "staging",
         "BILLING_MOCK": "enabled",
@@ -151,7 +152,8 @@
     // 无真实用户期间用 reduced Cron，开放支付前显式改回 default（成本基线见 production-neon §4）；不设 PAYMENT_MODE / AI_FAULT_INJECTION。
     "production": {
       "name": "memewhirl-jobs-production",
-      "define": { "__DEPLOY_ENV__": "\"production\"" },
+      // 真实生成开关：首发 closed，开放时与 web 一起改为 open 再发布（关闭时不排出梗队列、不执行媒体任务）
+      "define": { "__DEPLOY_ENV__": "\"production\"", "__MEME_GENERATION__": "\"closed\"" },
       "observability": { "enabled": true, "head_sampling_rate": 1, "traces": { "enabled": false } },
       "workers_dev": false,
       "preview_urls": false,

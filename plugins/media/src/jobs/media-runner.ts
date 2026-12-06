@@ -29,6 +29,7 @@ import {
   type AiFaultInjectionEnv,
   isAiFaultInjectionEnabled,
   MEME_TERMS_VERSION,
+  memeGenerationOpen,
 } from '@memewhirl/config'
 import {
   type AiTask,
@@ -468,6 +469,12 @@ async function submitSynchronousMedia(
  * 与升级前相同（在途任务可安全重放），之后的尝试在步骤名后加 `-a<n>`，切换本身是 `failover-a<n>` 步骤。
  */
 export async function runMediaTask(taskId: string, step: WorkflowStep, deps: MediaRunnerDeps) {
+  // 真实生成未开放（构建时写死的 MEME_GENERATION）：不读任务、不提交模型、不调 Workers AI、不结算，
+  // 正常结束而不是失败，工作流不会重试。首发前生产不会有任务，这里只防误启动的实例。
+  if (!memeGenerationOpen()) {
+    log.warn('media.generation_closed', { taskId })
+    return { status: 'generation_closed' } as const
+  }
   const observer = deps.observer ?? logJobObserver
   const snapshot = await step.do('load-task', async () => {
     // 内部 Workflow taskId 用于定位租户，之后业务查询一律 scoped。

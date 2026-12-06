@@ -31,14 +31,22 @@ web 变量 `SEARCH_INDEXING` 决定整站是否允许搜索引擎收录（`apps/
 
 ## 1c. 真实生成开关
 
-web 变量 `MEME_GENERATION` 决定真实视频生成是否开放（`apps/web/src/features/memes/generation.ts`）。与收录开关一样，它在构建时从 `apps/web/wrangler.jsonc` 所选环境读取并写死（读取函数 `apps/web/scripts/wrangler-vars.ts` 两个开关共用），页面（含预渲染的首页与梗落地页）和服务器共用同一个值，改开关要改配置再发布。值为 `closed`（忽略首尾空白与大小写）时关闭，其余取值与未设置一律开放；staging 不设，照常开放（模拟生成）。
+这个开关用于「首发前不开放真实视频生成」：生产首发时从未开放过生成，没有任何生成任务，也从未签发过上传签名。以后若要关闭一个已经开放的站，另走一套步骤（先停发上传签名、等梗队列与在途任务清空），到时再定，不能只把本开关改回 `closed`。
+
+规则在 `packages/config/src/meme-generation.ts`。web 变量 `MEME_GENERATION`（`apps/web/wrangler.jsonc` 各环境 `vars`）在构建时读出并经 vite define 写死，页面（含预渲染的首页与梗落地页）和服务器共用；读取函数 `apps/web/scripts/wrangler-vars.ts` 与收录开关共用。jobs 用 `apps/jobs/wrangler.jsonc` 各环境 `define.__MEME_GENERATION__` 写死同一个值。改开关要两处一起改再发布。
+
+- 生产构建只认 `open` 才开放；漏设、拼错或其他任何值一律关闭。
+- 预发两处都显式写 `open`，照常开放（模拟生成）；本地开发不设视为开放。
+- `pnpm check`（`scripts/production/check-wrangler-envs.mjs`）要求生产两处都是 `open` 或 `closed`、同一环境 web 与 jobs 一致；发布流程在构建后、迁移前用本次实际的发布配置再核对一次（`check-release-payments.mjs`），不符合即失败。
 
 关闭时：
 
-- 服务器拒收，返回错误码 `GENERATION_CLOSED`（HTTP 503），在预扣积分、免费次数、建任务、调用模型和图片审核之前，不产生费用。拒收的入口：生成提交（Server Function `submitMeme`）、上传声明与上传确认（`POST /api/files/uploads`、`POST /api/files/<id>/complete` 及对应的 Server Function `declareFileUpload`、`completeFileUpload`；确认会调用 Workers AI 图片审核）。媒体插件的通用提交入口（`POST /api/ai/tasks`、`/app/<空间>/media/new`、`/api/v1/tasks`）与 studio 入口本就对所有人返回 404，不受开关影响。
+- 服务器拒收，返回错误码 `GENERATION_CLOSED`（HTTP 503），在预扣积分、免费次数、建任务、调用模型和图片审核之前，不产生费用。Server Function `submitMeme`、`declareFileUpload`、`completeFileUpload` 的第一个中间件就是这项检查，先于会话、插件与文件绑定检查和输入校验；HTTP 上传声明与确认（`POST /api/files/uploads`、`POST /api/files/<id>/complete`，确认会调用 Workers AI 图片审核）在鉴权之前拒收。媒体插件的通用提交入口（`POST /api/ai/tasks`、`/app/<空间>/media/new`、`/api/v1/tasks`）与 studio 入口本就对所有人返回 404，不受开关影响。
+- jobs 不排出梗队列（事件队列的 `meme.queue.drain` 照常确认、每分钟任务直接返回），媒体执行器不读任务、不提交模型、不调 Workers AI、不结算，正常结束而不当作失败重试。
+- 媒体回调（`/api/webhooks/media/<provider>`）与任务取消接口不加拦截：它们只作用于已有任务，首发前生产没有任务。已签发的上传直传签名有效期 600 秒，首发前生产从未签发过。
 - 页面写明「Video generation isn't live yet.」及注册赠送说明：生成页 `/create` 表单顶部提示，上传、使用权确认与生成按钮不可用；首页与两个梗落地页的生成入口照常链到生成页，入口下方显示同一句说明（首页这一行代替原来的注册赠送说明）。
 
-生产首发保持 `closed`。正式开放须经项目负责人同意：把 `env.production.vars.MEME_GENERATION` 改为 `open` 合并发布，核对首页、梗落地页与 `/create` 不再显示暂未开放的说明，再用真实账号上传一张图片并生成一次，确认任务完成、积分按价扣除。
+生产首发保持 `closed`。正式开放须经项目负责人同意：把 web 的 `env.production.vars.MEME_GENERATION` 与 jobs 的 `env.production.define.__MEME_GENERATION__` 一起改为 `open` 合并发布，核对首页、梗落地页与 `/create` 不再显示暂未开放的说明，再用真实账号上传一张图片并生成一次，确认任务完成、积分按价扣除。
 
 ## 2. 受限角色与凭据
 
