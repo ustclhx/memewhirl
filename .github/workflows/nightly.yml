@@ -2,7 +2,7 @@ name: Nightly
 
 on:
   schedule:
-    # 每周一次控制私有仓库的检查分钟数：UTC 周六 19:00 = 北京时间周日 03:00。
+    # 每周一次，自托管 Node 检查不挡合并：UTC 周六 19:00 = 北京时间周日 03:00。
     - cron: '0 19 * * 6'
   workflow_dispatch:
 

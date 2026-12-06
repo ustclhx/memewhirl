@@ -275,7 +275,7 @@ jobs 用 `wrangler deploy --config wrangler.deploy.json --env staging --dry-run 
 
 ### 本地冒烟 e2e
 
-本项目为控制私有仓库的检查分钟数，CI 不跑本冒烟（见 [CI 规范](ci.md) §1）；改登录、支付或首页主流程时在本地按下面命令运行并写进 PR。冒烟使用独立 Postgres 17 服务，先初始化角色并应用现有迁移，再由 Playwright 启动本地 `vite dev`。只运行 `playwright.smoke.config.ts` 选中的一个主流程用例：注册进入个人空间、真实退出后密码登录、打开模拟收银页、取消后余额不变、重新购买并确认积分入账。job 预算 6 分钟，Chromium headless shell 按 Playwright 版本缓存；无 PR secrets，认证签名密钥在临时 runner 随机生成。
+为缩短 PR 出结果的时间，CI 不跑本冒烟（见 [CI 规范](ci.md) §1）；改登录、支付或首页主流程时在本地按下面命令运行并写进 PR。冒烟使用独立 Postgres 17 服务，先初始化角色并应用现有迁移，再由 Playwright 启动本地 `vite dev`。只运行 `playwright.smoke.config.ts` 选中的一个主流程用例：注册进入个人空间、真实退出后密码登录、打开模拟收银页、取消后余额不变、重新购买并确认积分入账。job 预算 6 分钟，Chromium headless shell 按 Playwright 版本缓存；无 PR secrets，认证签名密钥在临时 runner 随机生成。
 
 在已完成 Orca setup 的 worktree 中，确保本地 PG 已启动、认证 `.dev.vars` 按模板配置，且本 worktree 的 dev 端口空闲，运行：
 
