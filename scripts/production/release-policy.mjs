@@ -24,12 +24,20 @@ export function policyEnv(env = process.env) {
   }
 }
 
+/**
+ * 查运行记录不用 GitHub 的 status=success 筛选：该筛选的索引会滞后，刚成功的运行可能长时间查不到
+ * （2026-12-06 v0.1.1 发布被卡住），成功与否由调用方按 conclusion 判断。
+ */
+export function ciRunsPath(repo, sha) {
+  return `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&branch=main&event=push&per_page=100`
+}
+
 export async function ciRunsViaGh(sha) {
   const repo = process.env.GITHUB_REPOSITORY
   if (!repo) throw new Error('GITHUB_REPOSITORY is required')
   const { stdout } = await execFileAsync('gh', [
     'api',
-    `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&branch=main&event=push&status=success&per_page=100`,
+    ciRunsPath(repo, sha),
     '--jq',
     '[.workflow_runs[] | {head_sha, head_branch, event, conclusion}]',
   ])

@@ -32,12 +32,17 @@ export async function checkRelease(
   return checkCi(sha, { ...policy, write })
 }
 
+/** 不用 status=success 筛选（索引滞后，见 release-policy.mjs ciRunsPath），成功与否由 checkRelease 判断 */
+export function stagingRunsPath(repo, sha) {
+  return `repos/${repo}/actions/workflows/deploy-staging.yml/runs?head_sha=${sha}&per_page=20`
+}
+
 async function stagingRunsViaGh(sha) {
   const repo = process.env.GITHUB_REPOSITORY
   if (!repo) throw new Error('GITHUB_REPOSITORY is required')
   const { stdout } = await execFileAsync('gh', [
     'api',
-    `repos/${repo}/actions/workflows/deploy-staging.yml/runs?head_sha=${sha}&status=success&per_page=20`,
+    stagingRunsPath(repo, sha),
     '--jq',
     '[.workflow_runs[] | {head_sha, conclusion}]',
   ])
