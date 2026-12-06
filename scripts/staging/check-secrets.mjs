@@ -26,12 +26,12 @@ export const secretRequirements = {
     required: [
       'BETTER_AUTH_SECRET',
       'TURNSTILE_SECRET_KEY',
+      'MEME_PROMPTS',
       'MODERATION_PROMPT',
       'MODERATION_CONFIG',
+      // 只开谷歌登录（template.config.ts auth.oauth）；预发谷歌登录待配期间由 AUTH_OAUTH_PENDING 标为未开通
       'GOOGLE_CLIENT_ID',
       'GOOGLE_CLIENT_SECRET',
-      'GITHUB_CLIENT_ID',
-      'GITHUB_CLIENT_SECRET',
       ...paymentSecrets,
     ],
     optional: [...optionalSecrets, ...storageSecrets, ...webOnlyOptionalSecrets],

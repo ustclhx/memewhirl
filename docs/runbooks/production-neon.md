@@ -113,7 +113,7 @@ Cloudflare token 按实际部署资源配置账号权限和目标 Zone 的 Worke
 
 **0032 之后只向前修复。** 此迁移移除了 `user_consent` 的旧主键 `(user_id, version)`，以 `(user_id, version, file_id) UNIQUE NULLS NOT DISTINCT` 保留逐图确认。0031 时代的应用写入依赖旧冲突键。执行 0032 后发生故障时，部署兼容新约束的修复版本；禁止回退到 0031 时代的应用版本，也不要给 0032 加 `rollback-safe` 声明。迁移至新 web 切换期间，旧应用的条款写入可能失败，等新版本健康后再验收上传。
 
-正常发布：对已验证的提交推送 `v*` tag（推 tag 本身不会部署），再在 main 上手动运行发布 workflow，填 tag 和确认语 `DEPLOY PRODUCTION`。之后先只读解析部署资源（缺资源即失败、不创建，见 `docs/07-infrastructure.md` §0），再依次构建 jobs/web、上传 source map、迁移、部署 jobs、部署 web、校验 `/api/health` 完整 SHA，最后执行只读 Playwright 冒烟。每次发布都会先读取生产 `/api/health` 的完整版本做回滚兼容检查，读不到就拒绝；因此生产从未部署时不能用这个流程首发，首次上生产的流程在单独的合并请求里处理，它合并前不做首发。两个构建产物保留在同一 job，构建失败不会触及数据库。live 阶段缺少 `SENTRY_DSN` 或 source map 上传配置会在迁移前失败；testing 只发 warning 并写摘要。GitHub production DSN 用于发布门禁，web/jobs 的运行时 `SENTRY_DSN` secrets 也必须分别配置，发布门禁不代替实际事件验收。
+正常发布：对已验证的提交推送 `v*` tag（推 tag 本身不会部署），再在 main 上手动运行发布 workflow，填 tag 和确认语 `DEPLOY PRODUCTION`。之后先只读解析部署资源（缺资源即失败、不创建，见 `docs/07-infrastructure.md` §0），再依次构建 jobs/web、上传 source map、迁移、部署 jobs、部署 web、校验 `/api/health` 完整 SHA，最后执行只读 Playwright 冒烟。资源解析和迁移之前先做首发与回滚分流：Cloudflare 对两个生产 Worker 都明确答复「不存在」（错误码 10007）时按首发放行，并随首次部署注入密钥（见 §9）；任一存在时读取生产 `/api/health` 的完整版本并按回滚兼容规则检查，读不到就拒绝；查询失败或答复不明确时直接拒绝。两个构建产物保留在同一 job，构建失败不会触及数据库。live 阶段缺少 `SENTRY_DSN` 或 source map 上传配置会在迁移前失败；testing 只发 warning 并写摘要。GitHub production DSN 用于发布门禁，web/jobs 的运行时 `SENTRY_DSN` secrets 也必须分别配置，发布门禁不代替实际事件验收。
 
 手动操作从 **main 的当前工作流** 运行并指定目标 tag，避免旧 tag 自带的旧工作流缺少新检查。`production` environment 的 deployment branches 只允许 `main`；workflow 的 verify job 也只在 main 上运行。维护者应先确认目标 tag 与摘要中的解析 SHA 一致。
 
@@ -207,12 +207,23 @@ GRANT pg_read_all_data TO readonly;
 
 OAuth 回调使用 §1a 的生产域名。文件与备份 R2 token 分开；同一绑定名只声明为 secret 或 var 之一。支付 secrets 仅在确认 live 账户、webhook 与生产支付清单后配置，详见 [支付联通](p2-payment-integration.md)。邮件 DNS 与服务商 Verified 状态需独立核验。
 
+**首发**：两个生产 Worker 还不存在时**不要**用 `wrangler secret put` 预设密钥——它会先建出空 Worker，发布流程就会把它当作已有生产、去读一个不存在的健康版本而拒绝首发。改为把两份 JSON（键为 secret 名，值为真值）从权限 600 的文件经 stdin 写入 GitHub `production` environment，发布流程判定首发后用 `wrangler deploy --secrets-file` 随首次部署一起上传，部署后删除临时文件：
+
+```sh
+gh secret set PRODUCTION_WEB_SECRETS_JSON --env production < web-secrets.json
+gh secret set PRODUCTION_JOBS_SECRETS_JSON --env production < jobs-secrets.json
+```
+
+每份必须是非空 JSON 对象，值都是非空字符串，并至少包含首发必需项（`scripts/production/first-release-secrets.mjs` 的 `FIRST_RELEASE_REQUIRED`：web 为认证签名、人机验证、谷歌登录、梗提示词与图片审核策略（`MEME_PROMPTS`、`MODERATION_PROMPT`、`MODERATION_CONFIG`）、上传直传与媒体回调签名，jobs 为认证签名、上传直传与媒体回调签名，名单以该文件为准）；支付、模型服务商等其他项在开通对应功能时用 `wrangler secret put` 追加。缺任一份、格式不对或缺必需项时发布在迁移前失败，报错只写配置项和键名、不带任何值；解析成功的每个值都先注册日志掩码。首发成功后用 `wrangler secret list --env production` 只核对名称，并删除这两个 GitHub secret（以后不再使用）。
+
+**首发后**增改密钥：
+
 ```sh
 pnpm --dir apps/web exec wrangler secret put <SECRET_NAME> --env production
 pnpm --dir apps/jobs exec wrangler secret put <SECRET_NAME> --env production
-pnpm --dir apps/web exec wrangler secret list --env production
-pnpm --dir apps/jobs exec wrangler secret list --env production
 ```
 
-首次发布前完成 secret 名称、构建与绑定检查；值的有效性通过健康、注册邮件、OAuth 登录与所启功能验证。
+**首发中断**（jobs 已建、web 还没部署或健康检查没过）：重跑会按已有生产处理并因读不到健康版本而拒绝，这是有意的。先核实两个 Worker 都是这次首发建的、没有用户数据依赖，经项目负责人同意后在 Cloudflare 删除这次建出的生产 Worker，再重跑同一 tag；不要绕过回滚检查。
+
+值的有效性通过健康、注册邮件、OAuth 登录与所启功能验证。
 

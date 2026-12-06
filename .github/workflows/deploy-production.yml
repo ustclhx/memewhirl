@@ -1,7 +1,7 @@
 name: Deploy production
 
 # production-deployment spec：只在 main 上手动触发并指定 v* tag；被发布的提交必须在 main 上且已成功发布到 staging，
-# 门禁与回滚检查通过后按「解析资源（只查找）→ 构建 → 迁移 → jobs → web → 健康完整 SHA → 只读冒烟」串行执行。
+# 门禁与回滚检查（首发放行，已有生产须健康版本且回滚兼容）通过后按「解析资源（只查找）→ 构建 → 迁移 → jobs → web → 健康完整 SHA → 只读冒烟」串行执行。
 # 回滚从 main 的当前 workflow 执行并指定 tag，门禁脚本不取自旧 tag。
 # production 环境需要项目负责人审批；生产只能在 main 上手动触发并输入确认语，合并和推 tag 都不会上生产。
 on:
@@ -118,10 +118,24 @@ jobs:
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
         run: node "$RELEASE_TOOLS/release-policy.mjs" sentry
 
-      # 每次发布都是手动触发，都会读取生产 /api/health 做回滚兼容检查；生产从未部署时这里会失败。
-      # 首次上生产的流程在单独的合并请求里处理，它合并之前不能首发。
+      # 首发（两个生产 Worker 都还不存在）放行；已有生产时要求健康版本与回滚兼容，读取失败即拒绝。
       - name: Check rollback schema compatibility against running production
+        id: rollback
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PRODUCTION_WORKERS: memewhirl-web-production,memewhirl-jobs-production
         run: node "$RELEASE_TOOLS/check-rollback.mjs" "$DEPLOY_SHA"
+
+      # 首发：两个 Worker 都还不存在，所需密钥随首次部署一起上传（wrangler deploy --secrets-file）。
+      # 不能先用 wrangler secret put 预设：它会先建出空 Worker，首发判定随即失效。
+      # 密钥 JSON 存在 production environment 的两个 secret 里，只写进 runner 临时目录（600），部署后删除；缺失即在迁移前失败。
+      - name: Prepare first-release Worker secrets
+        if: steps.rollback.outputs.first_release == 'true'
+        env:
+          WEB_SECRETS: ${{ secrets.PRODUCTION_WEB_SECRETS_JSON }}
+          JOBS_SECRETS: ${{ secrets.PRODUCTION_JOBS_SECRETS_JSON }}
+        run: node "$RELEASE_TOOLS/first-release-secrets.mjs"
 
       # 生产只做 plan：按约定名称查找、不创建，缺资源即在构建前失败（已拍板事项 1）；
       # 由维护者在本地运行 --apply --allow-production 补齐。production 令牌只需读取权限。
@@ -197,18 +211,26 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           APP_VERSION: ${{ env.DEPLOY_SHA }}
-        run: >-
-          pnpm --filter @memewhirl/jobs exec wrangler deploy dist/index.js --config wrangler.deploy.json
-          --env production --no-bundle --no-x-provision --var "APP_VERSION:$APP_VERSION"
-          --message "$APP_VERSION"
+        run: |
+          extra=()
+          if [ -n "${JOBS_SECRETS_FILE:-}" ]; then extra=(--secrets-file "$JOBS_SECRETS_FILE"); fi
+          pnpm --filter @memewhirl/jobs exec wrangler deploy dist/index.js --config wrangler.deploy.json \
+            --env production --no-bundle --no-x-provision --var "APP_VERSION:$APP_VERSION" \
+            --message "$APP_VERSION" "${extra[@]}"
 
       - name: Deploy built web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: >-
-          pnpm --filter @memewhirl/web exec wrangler deploy --config dist/server/wrangler.json
-          --no-bundle --no-x-provision --message "$DEPLOY_SHA"
+        run: |
+          extra=()
+          if [ -n "${WEB_SECRETS_FILE:-}" ]; then extra=(--secrets-file "$WEB_SECRETS_FILE"); fi
+          pnpm --filter @memewhirl/web exec wrangler deploy --config dist/server/wrangler.json \
+            --no-bundle --no-x-provision --message "$DEPLOY_SHA" "${extra[@]}"
+
+      - name: Remove first-release secret files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/web-secrets.json" "$RUNNER_TEMP/jobs-secrets.json"
 
       - name: Confirm deployment health and version
         run: node scripts/staging/wait-healthy.mjs "$PRODUCTION_URL/api/health" "$DEPLOY_SHA"

@@ -9,6 +9,7 @@ import {
   parsePlausibleSites,
   resolvePlausibleSite,
 } from './check-wrangler-envs.mjs'
+import { FIRST_RELEASE_REQUIRED, prepareFirstReleaseSecrets } from './first-release-secrets.mjs'
 import { buildChecks, keyTables, migrationCount, pgEnv, verifyRestore } from './verify-restore.mjs'
 
 /** 只验证单项规则的最小 web 配置：三个环境都带 RL_SHARE_CARD，namespace_id 各不相同。 */
@@ -450,4 +451,97 @@ test('production web build bakes the deploy environment that disables staging-on
   )
   const build = workflow.slice(workflow.indexOf('- name: Build web'))
   assert.match(build.slice(0, build.indexOf('\n      - ', 1)), /CLOUDFLARE_ENV: production/)
+})
+
+test('first production release uploads Worker secrets with the first deploy, before which nothing pre-creates the Workers', () => {
+  const workflow = readFileSync(
+    new URL('../../.github/workflows/deploy-production.yml', import.meta.url),
+    'utf8',
+  )
+  const step = (name) => {
+    const start = workflow.indexOf(`- name: ${name}`)
+    assert.ok(start > 0, name)
+    const next = workflow.indexOf('\n      - ', start + 1)
+    return workflow.slice(start, next === -1 ? undefined : next)
+  }
+  // 首发判定在迁移和部署之前，首发时才准备密钥文件，缺密钥在迁移前失败
+  const order = [
+    'Check rollback schema compatibility against running production',
+    'Prepare first-release Worker secrets',
+    'Migrate production database',
+    'Deploy built jobs',
+    'Deploy built web',
+    'Remove first-release secret files',
+  ].map((name) => workflow.indexOf(`- name: ${name}`))
+  // 每个步骤都必须存在（删掉或改名会得到 -1），且按此顺序
+  for (const index of order) assert.ok(index > 0)
+  assert.deepEqual(
+    [...order].sort((a, b) => a - b),
+    order,
+  )
+  assert.match(
+    step('Prepare first-release Worker secrets'),
+    /if: steps\.rollback\.outputs\.first_release == 'true'/,
+  )
+  assert.match(step('Deploy built jobs'), /--secrets-file "\$JOBS_SECRETS_FILE"/)
+  assert.match(step('Deploy built web'), /--secrets-file "\$WEB_SECRETS_FILE"/)
+  assert.match(step('Remove first-release secret files'), /if: always\(\)/)
+  // 生产 runbook 不得再要求首发前用 secret put 预设密钥（会先建出空 Worker）
+  const runbook = readFileSync(
+    new URL('../../docs/runbooks/production-neon.md', import.meta.url),
+    'utf8',
+  )
+  assert.doesNotMatch(runbook, /首次发布前完成 secret/)
+})
+
+test('first-release secrets: invalid input fails before migration without echoing any value', () => {
+  const fake = 'fake-secret-value-7f3a91c2-do-not-log'
+  const valid = (worker) =>
+    JSON.stringify(
+      Object.fromEntries(FIRST_RELEASE_REQUIRED[worker].map((name) => [name, `${fake}-${name}`])),
+    )
+  const run = (env) => {
+    const lines = []
+    const files = []
+    const code = prepareFirstReleaseSecrets(
+      { RUNNER_TEMP: '/tmp/runner', GITHUB_ENV_WRITE: () => {}, ...env },
+      {
+        write: (line) => lines.push(line),
+        writeFile: (path, data, options) => files.push({ path, data, options }),
+      },
+    )
+    return { code, lines, files }
+  }
+  const leaks = (lines) =>
+    lines.some((line) => line.includes(fake) || line.includes(fake.slice(0, 12)))
+
+  // 正常：两份都合法，先注册掩码，再写 600 文件
+  const ok = run({ WEB_SECRETS: valid('web'), JOBS_SECRETS: valid('jobs') })
+  assert.equal(ok.code, 0)
+  assert.equal(ok.files.length, 2)
+  for (const file of ok.files) assert.equal(file.options.mode, 0o600)
+  assert.ok(ok.lines.every((line) => line.startsWith('::add-mask::')))
+
+  for (const [label, web] of [
+    ['缺失', ''],
+    ['不是 JSON（带值片段）', `{"BETTER_AUTH_SECRET": "${fake}", oops`],
+    ['数组', `["${fake}"]`],
+    ['数值', JSON.stringify({ ...JSON.parse(valid('web')), TURNSTILE_SECRET_KEY: 12345 })],
+    ['null', JSON.stringify({ ...JSON.parse(valid('web')), GOOGLE_CLIENT_ID: null })],
+    ['空字符串', JSON.stringify({ ...JSON.parse(valid('web')), GOOGLE_CLIENT_SECRET: '  ' })],
+    ['缺必需项', JSON.stringify({ BETTER_AUTH_SECRET: fake })],
+  ]) {
+    const result = run({ WEB_SECRETS: web, JOBS_SECRETS: valid('jobs') })
+    assert.equal(result.code, 1, label)
+    assert.equal(result.files.length, 0, label)
+    assert.ok(
+      result.lines.every((line) => line.startsWith('::error::')),
+      label,
+    )
+    assert.equal(leaks(result.lines), false, label)
+    assert.ok(
+      result.lines.some((line) => line.includes('PRODUCTION_WEB_SECRETS_JSON')),
+      label,
+    )
+  }
 })
