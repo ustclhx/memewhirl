@@ -65,9 +65,10 @@ async function git(args) {
 
 /**
  * 两个生产 Worker 是否已存在（Cloudflare「Worker 设置」接口，按 Worker 名逐个查）：
- * - 成功且 `success: true` → 存在；
+ * - HTTP 成功、`success: true`、`errors` 为空数组且 `result` 是设置对象 → 存在；
  * - HTTP 404 且错误全部是 10007（Worker 不存在，与 Wrangler 的判断一致）→ 不存在；
- * - 其他任何响应（普通 404、权限错误、`success: false`、无法解析）都抛错，由调用方拒绝发布。
+ * - 其他任何响应（普通 404、权限错误、`success: false`、成功却带错误或缺设置对象等矛盾答复、无法解析）
+ *   都抛错，由调用方拒绝发布。
  * 名单必须正好是两个不同的 Worker 名，缺任一项输入也抛错。
  * https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/script_and_version_settings/
  */
@@ -89,7 +90,17 @@ export async function workersDeployed(names, { accountId, token, fetchImpl = fet
       } catch {
         throw new Error(`worker lookup returned non-JSON: ${response.status}`)
       }
-      if (response.ok && body?.success === true) return true
+      // 只有完整的正常答复才算存在：成功标志与错误列表、设置对象互相矛盾时不能据此进入常规发布
+      if (
+        response.ok &&
+        body?.success === true &&
+        Array.isArray(body.errors) &&
+        body.errors.length === 0 &&
+        body.result &&
+        typeof body.result === 'object' &&
+        !Array.isArray(body.result)
+      )
+        return true
       // 只认明确且唯一的「Worker 不存在」：错误列表非空且每一条都是 10007；混入其他错误（如权限）一律拒绝
       const codes = Array.isArray(body?.errors) ? body.errors.map((error) => error?.code) : []
       if (

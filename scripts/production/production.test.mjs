@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { checkRelease } from './check-release.mjs'
 import {
   checkEnvs,
+  checkFileStorageVars,
   checkSiteVars,
   parseJsonc,
   parsePlausibleSites,
   resolvePlausibleSite,
 } from './check-wrangler-envs.mjs'
-import { FIRST_RELEASE_REQUIRED, prepareFirstReleaseSecrets } from './first-release-secrets.mjs'
+import {
+  escapeCommandData,
+  FIRST_RELEASE_REQUIRED,
+  prepareFirstReleaseSecrets,
+} from './first-release-secrets.mjs'
 import { buildChecks, keyTables, migrationCount, pgEnv, verifyRestore } from './verify-restore.mjs'
 
 /** 只验证单项规则的最小 web 配置：三个环境都带 RL_SHARE_CARD，namespace_id 各不相同。 */
@@ -29,6 +35,31 @@ test('JSONC parser keeps // inside strings and drops comments and trailing comma
 
 test('real web and jobs configs keep production aligned with staging', () => {
   for (const app of ['web', 'jobs']) assert.deepEqual(checkEnvs(app, wrangler(app)), [])
+  assert.deepEqual(checkFileStorageVars(wrangler('web'), wrangler('jobs')), [])
+})
+
+test('jobs signs file downloads with the same R2 account and bucket vars as web', () => {
+  const web = wrangler('web')
+  const jobs = wrangler('jobs')
+  for (const environment of ['staging', 'production'])
+    assert.equal(
+      jobs.env[environment].vars.R2_FILES_BUCKET,
+      jobs.env[environment].r2_buckets.find((item) => item.binding === 'FILES').bucket_name,
+    )
+  const without = structuredClone(jobs)
+  delete without.env.production.vars.R2_ACCOUNT_ID
+  delete without.env.production.vars.R2_FILES_BUCKET
+  assert.deepEqual(checkFileStorageVars(web, without), [
+    'jobs: env.production must declare R2_ACCOUNT_ID for file signing',
+    'jobs: env.production must declare R2_FILES_BUCKET for file signing',
+    'production: web and jobs disagree on R2_FILES_BUCKET (memewhirl-files-production / )',
+  ])
+  const otherBucket = structuredClone(jobs)
+  otherBucket.env.staging.vars.R2_FILES_BUCKET = 'memewhirl-files'
+  assert.deepEqual(checkFileStorageVars(web, otherBucket), [
+    'jobs: env.staging R2_FILES_BUCKET must equal the FILES bucket memewhirl-files-staging',
+    'staging: web and jobs disagree on R2_FILES_BUCKET (memewhirl-files-staging / memewhirl-files)',
+  ])
 })
 
 test('Web 与 Jobs 的生产目标必须显式标记 production，且不得声明模拟开关或支付模式', () => {
@@ -494,24 +525,222 @@ test('first production release uploads Worker secrets with the first deploy, bef
   assert.doesNotMatch(runbook, /首次发布前完成 secret/)
 })
 
-test('first-release secrets: invalid input fails before migration without echoing any value', () => {
-  const fake = 'fake-secret-value-7f3a91c2-do-not-log'
-  const valid = (worker) =>
-    JSON.stringify(
-      Object.fromEntries(FIRST_RELEASE_REQUIRED[worker].map((name) => [name, `${fake}-${name}`])),
-    )
-  const run = (env) => {
-    const lines = []
-    const files = []
-    const code = prepareFirstReleaseSecrets(
-      { RUNNER_TEMP: '/tmp/runner', GITHUB_ENV_WRITE: () => {}, ...env },
-      {
-        write: (line) => lines.push(line),
-        writeFile: (path, data, options) => files.push({ path, data, options }),
-      },
-    )
-    return { code, lines, files }
+const fakeSecret = 'fake-secret-value-7f3a91c2-do-not-log'
+const validSecrets = (worker, extra = {}) =>
+  JSON.stringify({
+    ...Object.fromEntries(
+      [...FIRST_RELEASE_REQUIRED[worker], 'SENTRY_DSN'].map((name) => [
+        name,
+        `${fakeSecret}-${name}`,
+      ]),
+    ),
+    ...extra,
+  })
+/** 用仓库真实的 wrangler.jsonc（目标提交的部署配置）跑首发准备步骤，收集输出与写出的文件。 */
+function runFirstRelease(env) {
+  const lines = []
+  const files = []
+  const summaries = []
+  const code = prepareFirstReleaseSecrets(
+    { RUNNER_TEMP: '/tmp/runner', GITHUB_ENV_WRITE: () => {}, ...env },
+    {
+      root: fileURLToPath(new URL('../../', import.meta.url)),
+      write: (line) => lines.push(line),
+      writeFile: (path, data, options) => files.push({ path, data, options }),
+      summary: (line) => summaries.push(line),
+    },
+  )
+  return { code, lines, files, summaries }
+}
+
+/**
+ * 按 GitHub runner 处理 stdout 的方式回放：按 \r、\n、\r\n 分行（StreamReader.ReadLine），
+ * 去掉开头空白后以 ::add-mask:: 开头的行是掩码命令（不显示），数据依次还原 %0D、%0A、%25 并登记，
+ * 多行掩码再逐行（去首尾空白、跳过空行）登记；其余行可见。
+ */
+function replayRunner(output) {
+  const masks = new Set()
+  const visible = []
+  for (const line of output.split(/\r\n|\r|\n/)) {
+    const command = line.trimStart()
+    if (command.startsWith('::add-mask::')) {
+      const data = command
+        .slice('::add-mask::'.length)
+        .replaceAll('%0D', '\r')
+        .replaceAll('%0A', '\n')
+        .replaceAll('%25', '%')
+      if (!data.trim()) continue
+      masks.add(data)
+      for (const part of data.split(/[\r\n]+/)) if (part.trim()) masks.add(part.trim())
+    } else visible.push(line)
   }
+  return { masks, visible }
+}
+
+test('first-release secrets: multi-line values are escaped and masked line by line, never visible in the log', () => {
+  const values = {
+    real: 'fake-line-one-aa11\nfake-line-two-bb22',
+    blank: 'fake-head-cc33\n\n\nfake-tail-dd44\n',
+    crlf: 'fake-crlf-one-ee55\r\nfake-crlf-two-ff66\r\n',
+    cr: 'fake-cr-one-gg77\rfake-cr-two-hh88',
+    literal: 'fake-literal-ii99%0Afake-after-jj00%25%0D',
+    indented: '  fake-indent-kk11\n\tfake-indent-ll22  ',
+  }
+  const result = runFirstRelease({
+    WEB_SECRETS: validSecrets('web', {
+      MODERATION_PROMPT: values.real,
+      MEME_PROMPTS: values.blank,
+      MULTILINE_CRLF: values.crlf,
+      MULTILINE_CR: values.cr,
+    }),
+    JOBS_SECRETS: validSecrets('jobs', {
+      LITERAL_ESCAPES: values.literal,
+      INDENTED: values.indented,
+    }),
+  })
+  assert.equal(result.code, 0)
+  const { masks, visible } = replayRunner(result.lines.map((line) => `${line}\n`).join(''))
+  // 每个值都原样登记为掩码（字面量 %0A 不能被还原成换行）
+  for (const value of Object.values(values)) assert.ok(masks.has(value), JSON.stringify(value))
+  const fragments = Object.values(values).flatMap((value) =>
+    value
+      .split(/[\r\n]+/)
+      .map((part) => part.trim())
+      .filter(Boolean),
+  )
+  for (const fragment of fragments) {
+    assert.ok(!visible.some((line) => line.includes(fragment)), `visible: ${fragment}`)
+    // 之后的步骤逐行打印这些值时也会被遮住
+    assert.ok(masks.has(fragment), `not masked: ${fragment}`)
+  }
+  for (const fragment of ['fake-literal-ii99', 'fake-after-jj00'])
+    assert.ok(!visible.some((line) => line.includes(fragment)))
+  assert.equal(escapeCommandData('%0A\r\n%'), '%250A%0D%0A%25')
+})
+
+test('first-release secrets: names reserved by the deployment configuration are rejected before migration', () => {
+  for (const [worker, name] of [
+    ['web', 'PAYMENT_MODE'],
+    ['web', 'BILLING_MOCK'],
+    ['web', 'SENTRY_ENVIRONMENT'],
+    ['web', 'APP_VERSION'],
+    ['web', 'APP_URL'],
+    ['web', 'TURNSTILE_SITE_KEY'],
+    ['web', 'R2_FILES_BUCKET'],
+    ['web', 'FILES'],
+    ['web', 'AI'],
+    ['web', 'RL_AUTH'],
+    ['web', 'AI_MEDIA_WORKFLOW'],
+    ['jobs', 'PAYMENT_MODE'],
+    ['jobs', 'CRON_PROFILE'],
+    ['jobs', 'R2_ACCOUNT_ID'],
+    ['jobs', 'HYPERDRIVE'],
+    ['jobs', 'EVENTS_DLQ'],
+  ]) {
+    const result = runFirstRelease({
+      WEB_SECRETS:
+        worker === 'web' ? validSecrets('web', { [name]: fakeSecret }) : validSecrets('web'),
+      JOBS_SECRETS:
+        worker === 'jobs' ? validSecrets('jobs', { [name]: fakeSecret }) : validSecrets('jobs'),
+    })
+    assert.equal(result.code, 1, name)
+    assert.equal(result.files.length, 0, name)
+    assert.ok(
+      result.lines.every((line) => !line.includes(fakeSecret.slice(0, 12))),
+      name,
+    )
+    assert.ok(
+      result.lines.some(
+        (line) => line.startsWith('::error::') && line.includes('reserved') && line.endsWith(name),
+      ),
+      name,
+    )
+  }
+  // 项目允许的可选密钥照常上传
+  const optional = runFirstRelease({
+    WEB_SECRETS: validSecrets('web', {
+      RESEND_API_KEY: fakeSecret,
+      INDEXNOW_KEY: fakeSecret,
+      BOOTSTRAP_ADMIN_EMAILS: fakeSecret,
+      FAL_KEY: fakeSecret,
+    }),
+    JOBS_SECRETS: validSecrets('jobs', {
+      RESEND_API_KEY: fakeSecret,
+      AI_GATEWAY_TOKEN: fakeSecret,
+    }),
+  })
+  assert.equal(optional.code, 0)
+  assert.equal(optional.files.length, 2)
+})
+
+test('first-release secrets: key names are validated before they reach any diagnostic', () => {
+  for (const name of [
+    `BAD\n::warning::${fakeSecret}`,
+    `${fakeSecret} with spaces`,
+    `X%0A${fakeSecret}`,
+    `1${fakeSecret.replaceAll('-', '_')}`,
+  ]) {
+    const result = runFirstRelease({
+      WEB_SECRETS: validSecrets('web', { [name]: '' }),
+      JOBS_SECRETS: validSecrets('jobs'),
+    })
+    assert.equal(result.code, 1)
+    assert.equal(result.files.length, 0)
+    assert.ok(
+      result.lines.every((line) => !line.includes(fakeSecret.slice(0, 12))),
+      name,
+    )
+    assert.ok(result.lines.every((line) => !line.includes('\n')))
+    assert.ok(result.lines.some((line) => /1 key\(s\) that are not valid/.test(line)))
+  }
+})
+
+test('first-release secrets: jobs needs file signing and media callback secrets, not the auth secret', () => {
+  assert.equal(FIRST_RELEASE_REQUIRED.jobs.includes('BETTER_AUTH_SECRET'), false)
+  for (const name of ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'MEDIA_WEBHOOK_SECRET']) {
+    const jobs = JSON.parse(validSecrets('jobs'))
+    delete jobs[name]
+    const result = runFirstRelease({
+      WEB_SECRETS: validSecrets('web'),
+      JOBS_SECRETS: JSON.stringify(jobs),
+    })
+    assert.equal(result.code, 1, name)
+    assert.ok(result.lines.some((line) => line.includes(`missing required secrets: ${name}`)))
+  }
+})
+
+test('first-release secrets: live phase requires SENTRY_DSN in both JSON files, testing warns and summarizes', () => {
+  const withoutSentry = (worker) => {
+    const values = JSON.parse(validSecrets(worker))
+    delete values.SENTRY_DSN
+    return JSON.stringify(values)
+  }
+  for (const phase of [undefined, '', 'live'])
+    for (const worker of ['web', 'jobs']) {
+      const result = runFirstRelease({
+        RELEASE_PHASE: phase,
+        WEB_SECRETS: worker === 'web' ? withoutSentry('web') : validSecrets('web'),
+        JOBS_SECRETS: worker === 'jobs' ? withoutSentry('jobs') : validSecrets('jobs'),
+      })
+      assert.equal(result.code, 1, `${phase} ${worker}`)
+      assert.equal(result.files.length, 0)
+      assert.ok(result.lines.some((line) => line.includes('missing required secrets: SENTRY_DSN')))
+    }
+  const testing = runFirstRelease({
+    RELEASE_PHASE: 'testing',
+    WEB_SECRETS: withoutSentry('web'),
+    JOBS_SECRETS: withoutSentry('jobs'),
+  })
+  assert.equal(testing.code, 0)
+  assert.equal(testing.files.length, 2)
+  assert.equal(testing.lines.filter((line) => line.startsWith('::warning::')).length, 2)
+  assert.equal(testing.summaries.length, 2)
+})
+
+test('first-release secrets: invalid input fails before migration without echoing any value', () => {
+  const fake = fakeSecret
+  const valid = (worker) => validSecrets(worker)
+  const run = runFirstRelease
   const leaks = (lines) =>
     lines.some((line) => line.includes(fake) || line.includes(fake.slice(0, 12)))
 

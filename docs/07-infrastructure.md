@@ -309,7 +309,7 @@ pnpm --filter @memewhirl/web test:e2e:smoke
 
 Cloudflare 回滚先读取生产 `/api/health.version`，逐条检查当前版本相对目标 tag 新增的迁移。只有每条都声明 `-- rollback-safe: <旧代码仍兼容的具体原因>` 才允许回滚，否则向前修复。该声明只说明 Worker 回退兼容性，不表示 SQL 可以反向执行。新迁移由协调者合并后统一生成并判断；worker 不生成迁移。
 
-**生产部署顺序**：main 上手动触发并输入确认语 → 门禁 → 首发与回滚分流（Cloudflare 对 web、jobs 两个生产 Worker 都明确答复不存在时按首发放行，并随首次部署注入密钥；任一存在时读生产 `/api/health` 的完整版本并做回滚兼容检查，读取失败即拒绝；查询失败或答复不明确直接拒绝）→ 构建 `apps/jobs` 与 `apps/web` → source map 上传 → 迁移 → jobs → web。构建失败不执行迁移。生产仍要求 main 历史与 staging 发布成功，CI 绕过不影响这些要求。`RELEASE_PHASE=live` 必须配置 Sentry DSN 与上传配置，`testing` 缺失仅在 warning 与摘要中提示。详见 [生产发布 runbook](./runbooks/production-neon.md#7-发布与回滚)。
+**生产部署顺序**：main 上手动触发并输入确认语 → 门禁 → 首发与回滚分流（Cloudflare 对 web、jobs 两个生产 Worker 都明确答复不存在时按首发放行，并随首次部署注入密钥；任一存在时读生产 `/api/health` 的完整版本并做回滚兼容检查，读取失败即拒绝；查询失败或答复不明确直接拒绝）→ 构建 `apps/jobs` 与 `apps/web` → source map 上传 → 迁移 → jobs → web。构建失败不执行迁移。生产仍要求 main 历史与 staging 发布成功，CI 绕过不影响这些要求。`RELEASE_PHASE=live` 必须配置 Sentry DSN 与上传配置，web/jobs 两端运行时也必须有 `SENTRY_DSN` secret（首发查两份首发 JSON，已有生产查远端密钥名），`testing` 缺失仅在 warning 与摘要中提示。详见 [生产发布 runbook](./runbooks/production-neon.md#7-发布与回滚)。
 
 ## 6. 安全清单
 

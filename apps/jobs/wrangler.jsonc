@@ -5,7 +5,12 @@
   "main": "./src/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  "vars": { "SENTRY_ENVIRONMENT": "development", "PAYMENT_MODE": "test" },
+  // R2_ACCOUNT_ID / R2_FILES_BUCKET 供媒体任务给模型输入签名下载（storage presign），与 web 同名变量一致（check-wrangler-envs 检查）
+  "vars": {
+    "SENTRY_ENVIRONMENT": "development",
+    "PAYMENT_MODE": "test",
+    "R2_FILES_BUCKET": "memewhirl-files"
+  },
 
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files" }],
   // 本地开发时 localConnectionString 指向主 checkout 的 memewhirl_dev；
@@ -82,7 +87,10 @@
         "PLAUSIBLE_DOMAIN": "memewhirl-staging",
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
         "PAYMENT_MODE": "test",
-        "CRON_PROFILE": "reduced"
+        "CRON_PROFILE": "reduced",
+        // 账号 ID 留空，由部署资源解析补齐（与 web 相同）
+        "R2_ACCOUNT_ID": "",
+        "R2_FILES_BUCKET": "memewhirl-files-staging"
       },
 
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-staging" }],
@@ -152,7 +160,9 @@
         "APP_URL": "https://memewhirl.com",
         "PLAUSIBLE_DOMAIN": "memewhirl",
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
-        "CRON_PROFILE": "reduced"
+        "CRON_PROFILE": "reduced",
+        "R2_ACCOUNT_ID": "",
+        "R2_FILES_BUCKET": "memewhirl-files-production"
       },
 
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-production" }],

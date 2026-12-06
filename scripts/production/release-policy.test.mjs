@@ -195,7 +195,7 @@ test('rollback CLI uses real git history from an old checkout without release sc
   writeFileSync(
     preload,
     // Cloudflare 的 Worker 查询返回「存在」，健康接口返回运行中的版本
-    "globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).startsWith('https://api.cloudflare.com/') ? { success: true, result: {} } : { version: process.env.RUNNING_SHA }))",
+    "globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).startsWith('https://api.cloudflare.com/') ? { success: true, errors: [], result: {} } : { version: process.env.RUNNING_SHA }))",
   )
   const cli = fileURLToPath(new URL('./check-rollback.mjs', import.meta.url))
   const invoke = (current) =>
@@ -264,7 +264,8 @@ test('worker lookup treats only Cloudflare not-found 10007 as absent, everything
       success: false,
       errors: [{ code: 10007, message: 'workers.api.error.script_not_found' }],
     })
-  const found = () => json(200, { success: true, result: {} })
+  const found = () =>
+    json(200, { success: true, errors: [], messages: [], result: { compatibility_date: 'x' } })
   const reply = (responses) => {
     const queue = [...responses]
     return async () => queue.shift()()
@@ -293,6 +294,44 @@ test('worker lookup treats only Cloudflare not-found 10007 as absent, everything
     () => json(404, { success: false, errors: [] }),
   ]) {
     await assert.rejects(workersDeployed(names, { ...input, fetchImpl: reply([notFound, bad]) }))
+  }
+  // 成功标志与错误列表、设置对象互相矛盾的答复不算「存在」，也不算「不存在」：一律停止
+  for (const contradictory of [
+    () => json(200, { success: true, errors: [{ code: 10000, message: 'Authentication error' }] }),
+    () => json(200, { success: true, errors: [] }),
+    () => json(200, { success: true, errors: [], result: null }),
+    () => json(200, { success: true, errors: [], result: [] }),
+    () => json(200, { success: true, result: {} }),
+    () => json(500, { success: true, errors: [], result: {} }),
+  ]) {
+    await assert.rejects(
+      workersDeployed(names, { ...input, fetchImpl: reply([notFound, contradictory]) }),
+    )
+  }
+  // 端到端：一个明确不存在、一个矛盾答复时，判定失败、不标首发、不读健康接口
+  {
+    let marked = false
+    let healthRead = false
+    const code = await rollback({
+      productionDeployed: () =>
+        workersDeployed(names, {
+          ...input,
+          fetchImpl: reply([
+            notFound,
+            () => json(200, { success: true, errors: [{ code: 10000 }] }),
+          ]),
+        }),
+      markFirstRelease: async () => {
+        marked = true
+      },
+      currentVersion: async () => {
+        healthRead = true
+        return current
+      },
+    })
+    assert.equal(code, 1)
+    assert.equal(marked, false)
+    assert.equal(healthRead, false)
   }
   // 名单必须正好两个不同的 Worker
   await assert.rejects(
