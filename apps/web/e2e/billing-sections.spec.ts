@@ -55,7 +55,7 @@ test('误上架后，账单、购买深链和公开定价仍只提供三档首�
     await expect(page.getByText('Payments are currently unavailable.')).toBeVisible()
     await expect(packs.getByRole('button', { name: 'Buy 100 credits' })).toBeDisabled()
     for (const count of [12, 37, 93])
-      await expect(packs.getByText(`About ${count} videos`)).toBeVisible()
+      await expect(packs.getByText(`Up to ${count} videos`)).toBeVisible()
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.reload()

@@ -87,8 +87,8 @@
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "About {count} video",
-        "countPlural=other": "About {count} videos"
+        "countPlural=one": "Up to {count} video",
+        "countPlural=other": "Up to {count} videos"
       }
     }
   ],

@@ -64,7 +64,7 @@
   "billing_page_packs_title": "购买积分包",
   "billing_page_packs_desc": "选择积分包，一次付清。",
   "billing_page_pack_amount": "{count} 积分",
-  "billing_page_pack_videos": "约可生成 {count} 个视频",
+  "billing_page_pack_videos": "最多可生成 {count} 个视频",
   "billing_page_buy": "购买",
   "billing_page_buy_label": "购买{name}",
   "billing_page_history": "付款记录",
