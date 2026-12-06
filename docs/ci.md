@@ -11,7 +11,8 @@
 - 仓库公开，GitHub Actions 不计分钟费用；上述三项仍放每周运行，只为缩短 PR 出结果的时间。
 - 改登录、支付或首页主流程时，本地运行 `test:e2e:smoke` 并将结果写进 PR。main push 按下文 `reuse` 复用 PR 结果。本项目已移除 PR 冒烟检查与自托管交付流程。
 - 生产发布（`deploy-production.yml`）只能在 main 上手动触发并输入确认语 `DEPLOY PRODUCTION`，合并和推 tag 都不会上生产。
-- main 设分支保护：合并前必须通过 `changes`、`lint`、`build`、`test-packages`、`test-web` 与 `UI copy review recorded`（按模式跳过的 job 视为通过）；禁止强推和删除 main。`tested-tree <tree>` 的名称随树变化，无法设为必查项，由协调者确认通过后合并，不等未触发或与本 PR 无关的检查。
+- main 设分支保护：合并前必须通过 `changes`、`lint`、`build`、`test-packages`、`test-web` 与 `UI copy review recorded`（按模式跳过的 job 视为通过）；禁止强推和删除 main。`tested-tree <tree>` 的名称随树变化，无法设为必查项，由协调者确认通过，不等未触发或与本 PR 无关的检查。
+- 每个 PR（含只改文档、注释或检查脚本的）检查全绿后都要经审查通过才能合并。仓库只有一个 GitHub 账号，无法用「需要批准」的分支保护机械拦截，只能按此流程执行。
 
 ## 2. 三种 CI 模式（`scripts/ci/plan.mjs`）
 
