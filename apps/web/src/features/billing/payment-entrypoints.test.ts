@@ -284,6 +284,8 @@ it.each([
     ).toEqual(expected)
     const refunds = await call(getCustomerRefunds, { context: owner, data: { slug: 'team' } })
     expect(refunds.payments).toEqual([])
+    // 退款列表照常返回；提交与服务端同一判断：支付未配置或配置无效时不可提交
+    expect(refunds.canSubmit).toBe(!('SENTRY_ENVIRONMENT' in env) && env.PAYMENT_MODE === 'test')
     const admin = await call(getAdminBilling, { context: { db: mocks.db }, data: { offset: 0 } })
     expect(
       (admin.readiness as { id: string; available: boolean }[]).map(({ id, available }) => ({

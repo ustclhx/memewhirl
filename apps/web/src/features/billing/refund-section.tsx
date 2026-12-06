@@ -3,6 +3,7 @@ import { useRouter } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
+import { templateConfig } from '../../server/template-config.ts'
 import { formatPrice } from '../marketing/sections/pricing.tsx'
 import { holdReloadDuring } from '../routing/chunk-reload.ts'
 import { providerName } from './billing-sections.tsx'
@@ -31,7 +32,10 @@ export function RefundSection({
   const router = useRouter()
   useEffect(() => setReady(true), [])
   if (!page) return null
-  const payments = page.payments.filter((p) => !pendingPayments.includes(p.id))
+  const eligible = page.payments.filter((p) => !pendingPayments.includes(p.id))
+  // 收款关闭时服务端拒绝提交：有可退款付款也不给表单，只说明暂不可申请
+  const blocked = !page.canSubmit && eligible.length > 0
+  const payments = page.canSubmit ? eligible : []
   const selectedPayment = payments.find((payment) => payment.id === paymentId)
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -65,6 +69,11 @@ export function RefundSection({
       <h3 className="font-semibold">{m.refund_section_title()}</h3>
       <p>{m.refund_section_window({ days: page.windowDays })}</p>
       <p>{m.refund_section_contact_note()}</p>
+      {blocked && (
+        <p role="note">
+          {m.refund_section_unavailable({ email: templateConfig.app.supportEmail })}
+        </p>
+      )}
       {payments.length > 0 ? (
         <form
           onSubmit={(e) => void submit(e)}
@@ -126,7 +135,7 @@ export function RefundSection({
           </Button>
         </form>
       ) : (
-        <p>{m.refund_section_none()}</p>
+        !blocked && <p>{m.refund_section_none()}</p>
       )}
       {message && <p role="status">{message}</p>}
     </section>

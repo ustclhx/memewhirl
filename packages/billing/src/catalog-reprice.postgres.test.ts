@@ -1,23 +1,12 @@
 import { createDb, type Database, plan, planPrice } from '@memewhirl/db'
-import { readLocalEnv } from '@memewhirl/db/worktree-env'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { CatalogArchiveIncompleteError, CREDIT_PACKS, seedCatalog, syncCatalog } from './catalog.ts'
+import { isolatedTestDatabaseUrl } from './postgres-test-db.ts'
 import type { PaymentProvider, PlanSyncInput } from './provider.ts'
 
 // 调价时停用旧价：新价就绪 → 归档远端旧价 → 同一事务里启用新价、停用旧价；任何一步失败保持原状，重跑收敛。
-const url = readLocalEnv('CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE')
-const migrationUrl = readLocalEnv('MIGRATION_DATABASE_URL')
-if (!url || !migrationUrl)
-  throw new Error('Catalog tests require both isolated worktree database URLs')
-const app = new URL(url)
-if (
-  !(
-    /^\/memewhirl_wt_[a-z0-9_]+$/.test(app.pathname) ||
-    (process.env.CI && app.pathname === '/memewhirl_ci')
-  )
-)
-  throw new Error('Catalog tests require an isolated memewhirl_wt_* database')
+const url = isolatedTestDatabaseUrl('Catalog reprice tests')
 const db = createDb({ connectionString: url })
 afterAll(() => db.$client.end())
 

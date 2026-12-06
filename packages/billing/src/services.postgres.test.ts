@@ -22,6 +22,7 @@ import { isCreditPackOffer } from './catalog.ts'
 import { applyBillingEvent, createBillingEventHandler, prepareBillingEvents } from './events.ts'
 import { signMockPayment } from './mock.ts'
 import { processWebhook } from './pipeline.ts'
+import { isolatedTestDatabaseUrl } from './postgres-test-db.ts'
 import type {
   NormalizedEvent,
   OrderSnapshot,
@@ -40,13 +41,7 @@ import {
   resumeSubscription,
 } from './services.ts'
 
-const url = process.env.BILLING_TEST_DATABASE_URL
-if (
-  !url ||
-  (!/^\/memewhirl_wt_[a-z0-9_]+$/.test(new URL(url).pathname) &&
-    !(process.env.CI && new URL(url).pathname === '/memewhirl_ci'))
-)
-  throw new Error('Services tests require an isolated billing database')
+const url = isolatedTestDatabaseUrl('Services tests')
 const db = createDb({ connectionString: url })
 const migrator = createDb({ connectionString: process.env.MIGRATION_DATABASE_URL ?? '' })
 const id = () => crypto.randomUUID()

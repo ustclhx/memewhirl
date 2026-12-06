@@ -132,7 +132,9 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     // 退款政策说明付款规则及申请途径（tasks.md 3.5）
     const article = page.locator('article')
     await expect(article).toContainText(lang === 'zh' ? '默认不退款' : 'not automatically refunded')
-    await expect(article).toContainText(lang === 'zh' ? '申请退款' : 'Request refund')
+    // 申请途径按界面上的实际名称写：账单页与退款区标题取自文案文件，界面改名时这里一起失败
+    await expect(article).toContainText(message('billing_page_title', lang))
+    await expect(article).toContainText(message('refund_section_title', lang))
     // 模板占位邮箱不公开展示，配置真实地址后才显示。
     if (/@example\./.test(templateConfig.app.supportEmail)) {
       await expect(article).not.toContainText(templateConfig.app.supportEmail)

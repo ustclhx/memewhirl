@@ -1,26 +1,12 @@
 import { createDb, plan, planPrice } from '@memewhirl/db'
-import { readLocalEnv } from '@memewhirl/db/worktree-env'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { eq, inArray } from 'drizzle-orm'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { seedCatalog, syncCatalog } from './catalog.ts'
+import { isolatedTestDatabaseUrl } from './postgres-test-db.ts'
 import type { PaymentProvider, PlanSyncInput } from './provider.ts'
 
-const url = readLocalEnv('CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE')
-const migrationUrl = readLocalEnv('MIGRATION_DATABASE_URL')
-if (!url || !migrationUrl)
-  throw new Error('Catalog tests require both isolated worktree database URLs')
-const app = new URL(url)
-const migration = new URL(migrationUrl)
-if (
-  app.host !== migration.host ||
-  app.pathname !== migration.pathname ||
-  !(
-    /^\/memewhirl_wt_[a-z0-9_]+$/.test(app.pathname) ||
-    (process.env.CI && app.pathname === '/memewhirl_ci')
-  )
-)
-  throw new Error('Catalog tests require matching isolated memewhirl_wt_* databases')
+const url = isolatedTestDatabaseUrl('Catalog tests')
 const db = createDb({ connectionString: url })
 afterAll(() => db.$client.end())
 function provider(id: 'stripe' | 'paypal') {
