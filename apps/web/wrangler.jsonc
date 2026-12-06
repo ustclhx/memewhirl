@@ -161,7 +161,8 @@
       "observability": { "enabled": true, "head_sampling_rate": 1, "traces": { "enabled": false } },
       "workers_dev": false,
       "preview_urls": false,
-      "routes": [{ "pattern": "configure-production-domain.invalid", "custom_domain": true }],
+      // 生产自定义域名须与 APP_URL 的主机名一致（check-wrangler-envs 检查），不能是占位值
+      "routes": [{ "pattern": "memewhirl.com", "custom_domain": true }],
 
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-production" }],
       "ai": { "binding": "AI" },

@@ -186,6 +186,28 @@ export function checkEnvs(app, config) {
   problems.push(...checkProductionPaymentVars(app, production.vars))
   if (app === 'jobs' && workerBuildTarget(app, 'production', production) !== 'production')
     problems.push('jobs: build with __DEPLOY_ENV__ set to "production"')
+  // web 生产必须挂真实自定义域名：占位域名（.invalid 等保留后缀）会让首发在绑定域名时失败，
+  // 且域名须与 APP_URL 一致，否则回滚检查和冒烟会去读另一个地址。
+  if (app === 'web' && production.routes !== undefined) {
+    const host = (() => {
+      try {
+        return new URL(production.vars?.APP_URL ?? '').hostname
+      } catch {
+        return ''
+      }
+    })()
+    const patterns = (production.routes ?? []).map((route) => route?.pattern ?? '')
+    if (patterns.length === 0)
+      problems.push('web: production has no routes; set the custom domain from APP_URL')
+    for (const pattern of patterns) {
+      if (/\.(invalid|example|test|localhost)$/.test(pattern))
+        problems.push(
+          `web: production route ${pattern} is a placeholder; set the real custom domain`,
+        )
+      else if (host && pattern !== host)
+        problems.push(`web: production route ${pattern} does not match APP_URL host ${host}`)
+    }
+  }
   for (const key of ['AI_FAULT_INJECTION', 'UI_PREVIEW', 'AUTH_OAUTH_PENDING', 'MEDIA_MOCK'])
     if (production.vars && key in production.vars)
       problems.push(`${app}: production must not set ${key}`)

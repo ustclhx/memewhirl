@@ -40,6 +40,19 @@ test('real web and jobs configs keep production aligned with staging', () => {
   assert.deepEqual(checkFileStorageVars(wrangler('web'), wrangler('jobs')), [])
 })
 
+test('web production route must be the real custom domain matching APP_URL', () => {
+  const withRoute = (pattern) => {
+    const config = structuredClone(wrangler('web'))
+    config.env.production.routes = pattern === null ? [] : [{ pattern, custom_domain: true }]
+    return checkEnvs('web', config)
+  }
+  assert.deepEqual(withRoute('memewhirl.com'), [])
+  assert.ok(withRoute('configure-production-domain.invalid').some((p) => p.includes('placeholder')))
+  assert.ok(withRoute('acme.example').some((p) => p.includes('placeholder')))
+  assert.ok(withRoute('www.memewhirl.com').some((p) => p.includes('does not match APP_URL')))
+  assert.ok(withRoute(null).some((p) => p.includes('no routes')))
+})
+
 test('real configs: staging open, production open or closed, web and jobs agree', () => {
   const web = wrangler('web')
   const jobs = wrangler('jobs')
