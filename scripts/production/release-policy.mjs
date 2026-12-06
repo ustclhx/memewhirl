@@ -25,23 +25,41 @@ export function policyEnv(env = process.env) {
 }
 
 /**
- * 查运行记录不用 GitHub 的 status=success 筛选：该筛选的索引会滞后，刚成功的运行可能长时间查不到
- * （2026-12-06 v0.1.1 发布被卡住），成功与否由调用方按 conclusion 判断。
+ * 查运行记录：按提交过滤、逐页读完，不用 GitHub 的 status=success 筛选（该筛选的索引会滞后，
+ * 刚成功的运行可能查不到）；是否成功由 runSucceeded 显式判断。
  */
 export function ciRunsPath(repo, sha) {
   return `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&branch=main&event=push&per_page=100`
 }
 
+/** 已结束且成功：进行中的运行 conclusion 为 null，也不能只看 conclusion */
+export function runSucceeded(run) {
+  return run.status === 'completed' && run.conclusion === 'success'
+}
+
+/** 逐页读取运行列表（gh --paginate），每条只保留判断所需字段 */
+export async function workflowRunsViaGh(path) {
+  const { stdout } = await execFileAsync(
+    'gh',
+    [
+      'api',
+      '--paginate',
+      path,
+      '--jq',
+      '.workflow_runs[] | {head_sha, head_branch, event, status, conclusion}',
+    ],
+    { maxBuffer: 64 * 1024 * 1024 },
+  )
+  return stdout
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line))
+}
+
 export async function ciRunsViaGh(sha) {
   const repo = process.env.GITHUB_REPOSITORY
   if (!repo) throw new Error('GITHUB_REPOSITORY is required')
-  const { stdout } = await execFileAsync('gh', [
-    'api',
-    ciRunsPath(repo, sha),
-    '--jq',
-    '[.workflow_runs[] | {head_sha, head_branch, event, conclusion}]',
-  ])
-  return JSON.parse(stdout)
+  return workflowRunsViaGh(ciRunsPath(repo, sha))
 }
 
 export async function isOnMainViaGit(sha) {
@@ -97,7 +115,7 @@ export async function checkCi(
         run.head_sha === sha &&
         run.head_branch === 'main' &&
         run.event === 'push' &&
-        run.conclusion === 'success',
+        runSucceeded(run),
     )
   ) {
     write(`release check: ${sha} has no successful CI push run on main`)

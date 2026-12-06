@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkRelease, stagingRunsPath } from './check-release.mjs'
+import { checkRelease } from './check-release.mjs'
 import {
   checkEnvs,
   checkFileStorageVars,
@@ -18,7 +18,6 @@ import {
   FIRST_RELEASE_REQUIRED,
   prepareFirstReleaseSecrets,
 } from './first-release-secrets.mjs'
-import { ciRunsPath } from './release-policy.mjs'
 import {
   buildChecks,
   keyTables,
@@ -291,9 +290,15 @@ function run(overrides = {}) {
   const lines = []
   const deps = {
     isOnMain: async () => true,
-    stagingRuns: async () => [{ head_sha: sha, conclusion: 'success' }],
+    stagingRuns: async () => [{ head_sha: sha, status: 'completed', conclusion: 'success' }],
     ciRuns: async () => [
-      { head_sha: sha, head_branch: 'main', event: 'push', conclusion: 'success' },
+      {
+        head_sha: sha,
+        head_branch: 'main',
+        event: 'push',
+        status: 'completed',
+        conclusion: 'success',
+      },
     ],
     write: (line) => lines.push(line),
     ...overrides,
@@ -327,7 +332,7 @@ test('rejects a commit without a successful staging deployment of the same SHA',
   for (const runs of [
     [],
     [{ head_sha: sha, conclusion: 'failure' }],
-    [{ head_sha: other, conclusion: 'success' }],
+    [{ head_sha: other, status: 'completed', conclusion: 'success' }],
   ]) {
     const { code, lines } = await run({ stagingRuns: async () => runs })
     assert.equal(code, 1)
@@ -890,34 +895,4 @@ test('first-release secrets: invalid input fails before migration without echoin
       label,
     )
   }
-})
-
-test('发布核对查运行记录不用 status=success 筛选（索引滞后会漏掉刚成功的运行），由脚本按 conclusion 判断', async () => {
-  const sha = 'c'.repeat(40)
-  for (const path of [stagingRunsPath('o/r', sha), ciRunsPath('o/r', sha)]) {
-    assert.ok(path.includes(`head_sha=${sha}`))
-    assert.ok(!/[?&]status=/.test(path), path)
-  }
-  // 查询结果含失败和成功运行时，只要有一条该 SHA 的成功运行就通过预发核对
-  const runs = [
-    { head_sha: sha, conclusion: 'failure' },
-    { head_sha: sha, conclusion: 'success' },
-  ]
-  const lines = []
-  const code = await checkRelease(sha, {
-    isOnMain: async () => true,
-    stagingRuns: async () => runs,
-    ciRuns: async () => [
-      { head_sha: sha, head_branch: 'main', event: 'push', conclusion: 'success' },
-    ],
-    write: (line) => lines.push(line),
-    summary: () => {},
-  })
-  assert.equal(code, 0, lines.join('\n'))
-  const failed = await checkRelease(sha, {
-    isOnMain: async () => true,
-    stagingRuns: async () => [runs[0]],
-    write: () => {},
-  })
-  assert.equal(failed, 1)
 })

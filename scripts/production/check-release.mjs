@@ -1,9 +1,12 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { isMain } from '../lib/is-main.mjs'
-import { checkCi, ciRunsViaGh, isOnMainViaGit, policyEnv } from './release-policy.mjs'
-
-const execFileAsync = promisify(execFile)
+import {
+  checkCi,
+  ciRunsViaGh,
+  isOnMainViaGit,
+  policyEnv,
+  runSucceeded,
+  workflowRunsViaGh,
+} from './release-policy.mjs'
 
 /**
  * 生产发布前置校验（production-deployment spec）：被发布的提交必须在 main 历史上，
@@ -23,7 +26,7 @@ export async function checkRelease(
     return 1
   }
   const runs = await stagingRuns(sha)
-  const ok = runs.some((run) => run.head_sha === sha && run.conclusion === 'success')
+  const ok = runs.some((run) => run.head_sha === sha && runSucceeded(run))
   if (!ok) {
     write(`release check: ${sha} has no successful Deploy staging run`)
     return 1
@@ -32,21 +35,15 @@ export async function checkRelease(
   return checkCi(sha, { ...policy, write })
 }
 
-/** 不用 status=success 筛选（索引滞后，见 release-policy.mjs ciRunsPath），成功与否由 checkRelease 判断 */
+/** 按提交过滤、逐页读完，不用 status=success 筛选（见 release-policy.mjs ciRunsPath） */
 export function stagingRunsPath(repo, sha) {
-  return `repos/${repo}/actions/workflows/deploy-staging.yml/runs?head_sha=${sha}&per_page=20`
+  return `repos/${repo}/actions/workflows/deploy-staging.yml/runs?head_sha=${sha}&per_page=100`
 }
 
 async function stagingRunsViaGh(sha) {
   const repo = process.env.GITHUB_REPOSITORY
   if (!repo) throw new Error('GITHUB_REPOSITORY is required')
-  const { stdout } = await execFileAsync('gh', [
-    'api',
-    stagingRunsPath(repo, sha),
-    '--jq',
-    '[.workflow_runs[] | {head_sha, conclusion}]',
-  ])
-  return JSON.parse(stdout)
+  return workflowRunsViaGh(stagingRunsPath(repo, sha))
 }
 
 if (isMain(import.meta.url)) {

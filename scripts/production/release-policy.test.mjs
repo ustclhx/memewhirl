@@ -10,7 +10,13 @@ import { checkCi, checkSentry } from './release-policy.mjs'
 
 const sha = 'a'.repeat(40)
 const current = 'b'.repeat(40)
-const success = { head_sha: sha, head_branch: 'main', event: 'push', conclusion: 'success' }
+const success = {
+  head_sha: sha,
+  head_branch: 'main',
+  event: 'push',
+  status: 'completed',
+  conclusion: 'success',
+}
 const quiet = { write: () => {}, summary: () => {} }
 
 test('CI defaults to live and accepts only successful main push runs for the exact SHA', async () => {
