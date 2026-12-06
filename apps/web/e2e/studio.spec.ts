@@ -8,7 +8,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { isStudioGalleryEnabled } from '../../../plugins/studio/src/kinds.ts'
 import { seedStudioOutput } from '../../../plugins/studio/test/works-fixtures.ts'
 import templateConfig from '../../../template.config.ts'
-import { fixtureDb, register, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, message, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test.skip(!templateConfig.plugins.studio, 'The studio plugin is disabled')
@@ -170,26 +170,31 @@ test('publishes an existing work when the gallery is on, then unpublishes and de
     const title = galleryEnabled ? 'Mountain cabin' : 'A cabin in the mountains at dawn'
     const card = page.getByRole('article', { name: title })
     if (galleryEnabled) {
-      await page.getByRole('article').getByRole('button', { name: 'Publish', exact: true }).click()
+      await page
+        .getByRole('article')
+        .getByRole('button', { name: message('studio_publish'), exact: true })
+        .click()
       const dialog = page.getByRole('dialog', { name: 'Publish to gallery' })
       await expect(dialog.getByLabel('Title')).toHaveValue('A cabin in the mountains at dawn')
       await expect(dialog.getByTestId('studio-publish-quota')).toHaveText(
-        '20 / 20 publications left today',
+        message('studio_publish_quota').replace('{remaining}', '20').replace('{limit}', '20'),
       )
       await dialog.getByLabel('Title').fill('Mountain cabin')
-      await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
+      await dialog
+        .getByRole('button', { name: message('studio_publish_submit'), exact: true })
+        .click()
       await expect(dialog).toHaveCount(0)
 
       // 我的作品：已公开筛选中显示待审核，取消发布后变为未公开，再删除
       await page.goto(`/app/${workspace.slug}/studio/works?visibility=public`)
       await expect(card.getByTestId('studio-work-state')).toHaveText('In review')
       await expect(page.getByTestId('studio-works-quota')).toHaveText(
-        '19 / 20 publications left today',
+        message('studio_publish_quota').replace('{remaining}', '19').replace('{limit}', '20'),
       )
       // SSR 首屏先于水合可见：重试点击直到筛选生效
       await expect(async () => {
         await page
-          .getByRole('group', { name: 'Visibility' })
+          .getByRole('group', { name: message('studio_filter_visibility') })
           .getByRole('button', { name: 'All' })
           .click()
         await expect(page).toHaveURL(/\/studio\/works$/, { timeout: 1_000 })
@@ -207,7 +212,7 @@ test('publishes an existing work when the gallery is on, then unpublishes and de
       }
 
       // 再次打开发布对话框（取消发布后沿用原标题）作截图证据，然后关闭
-      await card.getByRole('button', { name: 'Publish', exact: true }).click()
+      await card.getByRole('button', { name: message('studio_publish'), exact: true }).click()
       await expect(
         page.getByRole('dialog', { name: 'Publish to gallery' }).getByLabel('Title'),
       ).toHaveValue('Mountain cabin')
@@ -215,7 +220,7 @@ test('publishes an existing work when the gallery is on, then unpublishes and de
       await page.getByRole('button', { name: 'Cancel', exact: true }).click()
       await page.setViewportSize(VIEWPORTS.mobile)
       await page.getByRole('button', { name: 'Work actions: Mountain cabin' }).click()
-      await page.getByRole('menuitem', { name: 'Publish' }).click()
+      await page.getByRole('menuitem', { name: message('studio_publish') }).click()
       await expect(page.getByRole('dialog', { name: 'Publish to gallery' })).toBeVisible()
       await shoot(page, 'works-publish-sheet', ['mobile'])
       await page.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -223,17 +228,23 @@ test('publishes an existing work when the gallery is on, then unpublishes and de
     } else {
       // 画廊关闭：我的作品不显示发布入口与可见性筛选，作品只能下载或删除
       await expect(card).toBeVisible()
-      await expect(page.getByLabel('Visibility')).toHaveCount(0)
-      await expect(card.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0)
+      await expect(page.getByLabel(message('studio_filter_visibility'))).toHaveCount(0)
+      await expect(
+        card.getByRole('button', { name: message('studio_publish'), exact: true }),
+      ).toHaveCount(0)
     }
-    await card.getByRole('button', { name: `More actions: ${title}` }).click()
+    await card
+      .getByRole('button', { name: message('studio_more_actions').replace('{title}', title) })
+      .click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
     const confirm = page.getByRole('alertdialog', { name: 'Delete this work?' })
     await expect(confirm).toBeVisible()
     await shoot(page, 'works-delete-confirm', ['desktop'])
     await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(card).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'No videos yet' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: message('studio_works_empty_title') }),
+    ).toBeVisible()
     await shoot(page, 'works-empty')
     const check = fixtureDb()
     try {

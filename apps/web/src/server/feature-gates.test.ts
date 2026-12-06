@@ -10,18 +10,25 @@ const mocks = vi.hoisted(() => ({
   },
   auth: vi.fn((_env: unknown, _db: unknown, deps: CreateAuthDeps) => deps),
   grant: vi.fn(),
-  status: vi.fn(),
 }))
 vi.mock('./template-config.ts', () => ({ templateConfig: mocks.template }))
 vi.mock('@memewhirl/auth', () => ({ createAuth: mocks.auth }))
 vi.mock('@memewhirl/billing', () => ({ grantSignupBonus: mocks.grant }))
-vi.mock('@tanstack/react-start/server', () => ({ setResponseStatus: mocks.status }))
 vi.mock('@tanstack/react-start', () => ({
   createMiddleware: () => ({ server: (handler: unknown) => handler }),
 }))
+const status = vi.hoisted(() => vi.fn())
+vi.mock('@tanstack/react-start/server', () => ({ setResponseStatus: status }))
 
 import { createWebAuth } from './auth.ts'
-import { requireAiText, requireFeature, withAiText } from './feature-gates.ts'
+import {
+  rejectWithoutAiText,
+  rejectWithoutFeature,
+  requireFeature,
+  withAiText,
+  withBilling,
+  withCredits,
+} from './feature-gates.ts'
 import { resolveWorkspaceMaxSeats } from './workspace-data.ts'
 
 beforeEach(() => {
@@ -67,28 +74,47 @@ it('denies disabled billing and credits entrypoints with 404', () => {
   }
 })
 
-it('denies text chat entrypoints with 404 unless both billing and ai.text are enabled', () => {
-  const denied = expect.objectContaining({ code: 'NOT_FOUND', status: 404 })
-  expect(() => requireAiText()).toThrow(denied)
-  // 只开计费（本项目第一版：只做视频）：文字对话入口仍不存在
+// server function 抛错时框架默认回 HTTP 200（错误放在响应体），文字对话关闭时必须先把响应状态设成 404
+it('rejects AI text server functions with an HTTP 404 status unless billing and AI text are both on', async () => {
+  for (const [billing, text] of [
+    [false, false],
+    [true, false],
+    [false, true],
+  ] as const) {
+    status.mockClear()
+    mocks.template.billing.enabled = billing
+    mocks.template.ai.text.enabled = text
+    await expect(rejectWithoutAiText()).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 })
+    expect(status).toHaveBeenCalledWith(404)
+    const next = vi.fn(async () => 'next')
+    await expect(
+      (withAiText as unknown as (ctx: { next: typeof next }) => Promise<unknown>)({ next }),
+    ).rejects.toMatchObject({ status: 404 })
+    expect(next).not.toHaveBeenCalled()
+  }
+  status.mockClear()
   mocks.template.billing.enabled = true
-  expect(() => requireAiText()).toThrow(denied)
   mocks.template.ai.text.enabled = true
-  expect(() => requireAiText()).not.toThrow()
-  mocks.template.billing.enabled = false
-  expect(() => requireAiText()).toThrow(denied)
+  await expect(rejectWithoutAiText()).resolves.toBeUndefined()
+  expect(status).not.toHaveBeenCalled()
 })
 
-it('server function middleware sets HTTP 404 before rejecting when text chat is disabled', async () => {
-  const next = vi.fn(async () => 'ok')
-  const middleware = withAiText as unknown as (input: { next: typeof next }) => Promise<unknown>
-  await expect(middleware({ next })).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 })
-  // 响应状态是 404，而不是 200 里带错误
-  expect(mocks.status).toHaveBeenCalledWith(404)
-  expect(next).not.toHaveBeenCalled()
-  mocks.template.billing.enabled = true
-  mocks.template.ai.text.enabled = true
-  mocks.status.mockClear()
-  await expect(middleware({ next })).resolves.toBe('ok')
-  expect(mocks.status).not.toHaveBeenCalled()
+it('计费、积分关闭时 server function 中间件同样设 HTTP 404 再拒绝', async () => {
+  for (const [feature, middleware] of [
+    ['billing', withBilling],
+    ['credits', withCredits],
+  ] as const) {
+    status.mockClear()
+    mocks.template[feature].enabled = false
+    const next = vi.fn(async () => 'next')
+    await expect(
+      (middleware as unknown as (ctx: { next: typeof next }) => Promise<unknown>)({ next }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 })
+    expect(status).toHaveBeenCalledWith(404)
+    expect(next).not.toHaveBeenCalled()
+    mocks.template[feature].enabled = true
+    status.mockClear()
+    await expect(rejectWithoutFeature(feature)).resolves.toBeUndefined()
+    expect(status).not.toHaveBeenCalled()
+  }
 })

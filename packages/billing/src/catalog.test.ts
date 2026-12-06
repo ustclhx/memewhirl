@@ -2,7 +2,13 @@ import { type Database, plan, planPrice } from '@memewhirl/db'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
-import { seedCatalog, syncCatalog } from './catalog.ts'
+import {
+  CatalogTermsChangedError,
+  CREDIT_PACKS,
+  catalogTermsProblems,
+  seedCatalog,
+  syncCatalog,
+} from './catalog.ts'
 import {
   CatalogMappingConflictError,
   type PaymentProvider,
@@ -114,7 +120,7 @@ function provider(id: 'stripe' | 'paypal', callback?: (input: PlanSyncInput) => 
 }
 
 describe('offline catalog', () => {
-  it('reuses immutable tuples across repeated seed and sync, excluding free and historical prices', async () => {
+  it('reuses immutable tuples across repeated seed and sync, excluding free; an off-catalog price in the same slot is retired', async () => {
     const state = memoryDb()
     await seedCatalog(state.db)
     const free = state.plans.find((p) => p.key === 'free')
@@ -138,10 +144,16 @@ describe('offline catalog', () => {
     expect(state.plans).toHaveLength(4)
     expect(state.prices.slice(0, 6)).toEqual(before)
     expect(state.prices).toHaveLength(7)
+    // 同槽位里不在目录的旧价（金额 123）被当作被替换的旧价：本地停用、编号不变，并按停用状态同步到提供方
+    const historical = state.prices[6]
+    expect(historical).toMatchObject({ active: false, providerPriceId: 'old-immutable' })
     for (const adapter of [stripe, paypal]) {
-      const calls = vi.mocked(adapter.syncPlan).mock.calls
+      const all = vi.mocked(adapter.syncPlan).mock.calls
+      const retire = all.filter(([i]) => !i.price.active)
+      expect(retire.every(([i]) => i.providerPriceId === 'old-immutable')).toBe(true)
+      const calls = all.filter(([i]) => i.price.active)
       expect(calls).toHaveLength(6)
-      expect(calls.every(([i]) => i.plan.key !== 'free' && !i.price.active)).toBe(true)
+      expect(calls.every(([i]) => i.plan.key !== 'free' && i.price.active)).toBe(true)
       expect(
         calls
           .slice(3)
@@ -192,41 +204,24 @@ describe('offline catalog', () => {
     expect(state.prices.filter((row) => row.active)).toHaveLength(5)
   })
 
-  it('preserves price states during initial mapping and resync, including a delisted pack', async () => {
-    const state = memoryDb()
-    await seedCatalog(state.db, { enableNewPrices: true })
-    const stripe = provider('stripe')
-    const pack = state.plans.find((row) => row.key === 'credits_100')
-    const [first, second, third] = state.prices.filter((row) => row.provider === 'stripe')
-    if (!pack || !first || !second || !third) throw new Error('Missing seeded prices')
-    second.active = false
-    await syncCatalog(state.db, [stripe])
-    expect(second).toMatchObject({ active: false, providerPriceId: `stripe:${second.id}` })
-    pack.active = false
-    third.active = false
-    await syncCatalog(state.db, [stripe])
-    expect([first.active, second.active, third.active]).toEqual([true, false, false])
-    expect(
-      vi
-        .mocked(stripe.syncPlan)
-        .mock.calls.slice(-3)
-        .map(([input]) => input.price.active),
-    ).toEqual([false, false, false])
-  })
-
-  it('preserves an operator change made while the first provider mapping is in flight', async () => {
+  it('enables mapped prices of listed packs and keeps a delisted pack inactive', async () => {
     const state = memoryDb()
     await seedCatalog(state.db)
-    const [pending] = state.prices
-    if (!pending) throw new Error('Missing seeded price')
-    const stripe = provider('stripe', ({ price }) => {
-      if (price.id === pending.id) pending.active = true
-    })
+    const stripe = provider('stripe')
+    const pack = state.plans.find((row) => row.key === 'credits_100')
+    if (!pack) throw new Error('Missing seeded pack')
+    pack.active = false
     await syncCatalog(state.db, [stripe])
-    expect(pending).toMatchObject({ active: true, providerPriceId: `stripe:${pending.id}` })
+    const stripePrices = state.prices.filter((row) => row.provider === 'stripe')
+    expect(stripePrices.map((row) => [row.planId === pack.id, row.active])).toEqual([
+      [true, false],
+      [false, true],
+      [false, true],
+    ])
+    expect(stripePrices.every((row) => row.providerPriceId === `stripe:${row.id}`)).toBe(true)
   })
 
-  it('commits successful mappings and retries the remaining placeholders without publishing prices', async () => {
+  it('commits successful prices and keeps failed or unattempted mappings inactive for retry', async () => {
     const state = memoryDb()
     await seedCatalog(state.db)
     const stripe = provider('stripe')
@@ -234,40 +229,39 @@ describe('offline catalog', () => {
       .mockImplementationOnce(async (i) => ({ providerPriceId: `stripe:${i.price.id}` }))
       .mockRejectedValueOnce(new Error('platform failure'))
     await expect(syncCatalog(state.db, [stripe])).rejects.toThrow('platform failure')
+    expect(state.prices.filter((p) => p.active)).toHaveLength(1)
     expect(
-      state.prices.filter((p) => !String(p.providerPriceId).startsWith('unsynced:')),
-    ).toHaveLength(1)
-    expect(state.prices.every((p) => !p.active)).toBe(true)
+      state.prices
+        .filter((p) => !p.active)
+        .every((p) => String(p.providerPriceId).startsWith('unsynced:')),
+    ).toBe(true)
     await seedCatalog(state.db)
     await syncCatalog(state.db, [stripe])
-    expect(
-      state.prices.filter((p) => !String(p.providerPriceId).startsWith('unsynced:')),
-    ).toHaveLength(3)
-    expect(state.prices.every((p) => !p.active)).toBe(true)
+    expect(state.prices.filter((p) => p.active)).toHaveLength(3)
   })
 
-  it('Stripe 已归档的价格：保留原 Price ID；本地已上架的停用并提示，本地未上架的不提示', async () => {
+  it('Stripe 已归档的价格：重跑保留原 Price ID、本地保持停用并提示（本地与远端都已停用后重跑）', async () => {
     const state = memoryDb()
     await seedCatalog(state.db)
     await syncCatalog(state.db, [provider('stripe')], () => {})
-    const [listed, unlisted] = state.prices.filter((p) => p.provider === 'stripe')
-    if (!listed || !unlisted) throw new Error('missing stripe pack prices')
-    const mapped = [listed.providerPriceId, unlisted.providerPriceId]
-    // 运营只上架了第一条；远端两条都已归档
-    listed.active = true
+    const pack = state.prices.find((p) => p.provider === 'stripe' && p.interval === null)
+    if (!pack) throw new Error('missing stripe pack price')
+    const mapped = pack.providerPriceId
+    pack.active = false
     const archived = {
       id: 'stripe',
       syncPlan: vi.fn(async (input: PlanSyncInput) => ({
         providerPriceId: input.providerPriceId ?? `stripe:${input.price.id}`,
-        active: input.price.id !== listed.id && input.price.id !== unlisted.id,
+        active: input.price.id !== pack.id,
       })),
     } as unknown as PaymentProvider
     const warnings: string[] = []
     await syncCatalog(state.db, [archived], (message) => warnings.push(message))
-    expect([listed.providerPriceId, unlisted.providerPriceId]).toEqual(mapped)
-    expect([listed.active, unlisted.active]).toEqual([false, false])
-    expect(warnings).toEqual([expect.stringContaining(`${mapped[0]}`)])
-    expect(warnings[0]).toContain('archived')
+    expect(pack.providerPriceId).toBe(mapped)
+    expect(pack.active).toBe(false)
+    // 编号按格式规则显示：替身编号 stripe:<id> 不是 Stripe 格式，只打固定标记
+    expect(warnings).toEqual([expect.stringContaining('is archived on the provider')])
+    expect(warnings[0]).toContain('[unrecognized price id]')
   })
 
   it('候选冲突：补上目录项后原样抛出，这一项不回写、保持停用', async () => {
@@ -303,5 +297,44 @@ describe('offline catalog', () => {
     expect(vi.mocked(stripe.syncPlan).mock.lastCall?.[0].providerPriceId).toBe(
       before[0]?.providerPriceId,
     )
+  })
+})
+
+describe('套餐条款保护', () => {
+  it('套餐已有同步过的价格时，改积分、有效期、续存或类型：seed 与同步都拒绝并写明只许改金额', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    await syncCatalog(state.db, [provider('stripe')], () => {})
+    const pack = CREDIT_PACKS.find((entry) => entry.key === 'credits_100')
+    if (!pack) throw new Error('missing credits_100')
+    const original = pack.credits
+    try {
+      pack.credits = original + 1500
+      await expect(seedCatalog(state.db)).rejects.toThrow(
+        /Plan credits_100: credits .* already has synced prices\. Repricing may only change amounts/,
+      )
+      await expect(syncCatalog(state.db, [provider('stripe')], () => {})).rejects.toBeInstanceOf(
+        CatalogTermsChangedError,
+      )
+      expect(state.plans.find((p) => p.key === 'credits_100')?.credits).toBe(original)
+    } finally {
+      pack.credits = original
+    }
+  })
+
+  it('套餐还没有同步过的价格（只有占位）时，允许改积分', async () => {
+    const state = memoryDb()
+    await seedCatalog(state.db)
+    const pack = CREDIT_PACKS.find((entry) => entry.key === 'credits_100')
+    if (!pack) throw new Error('missing credits_100')
+    const original = pack.credits
+    try {
+      pack.credits = original + 1500
+      await seedCatalog(state.db)
+      expect(state.plans.find((p) => p.key === 'credits_100')?.credits).toBe(original + 1500)
+      expect(await catalogTermsProblems(state.db)).toEqual([])
+    } finally {
+      pack.credits = original
+    }
   })
 })

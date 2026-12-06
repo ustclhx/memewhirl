@@ -9,6 +9,8 @@ import { removeModel, seedChatModel, slugOf } from './chat-fixtures.ts'
 import { fixtureDb, hydrated, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
+test.skip(!templateConfig.ai.text.enabled, 'AI text chat is disabled')
+
 // 嵌入式 SubjectChat（openspec add-ai-chat-components tasks 5.2）：390px 下打开底部抽屉发送，生成中关闭，
 // 再打开看到已完成的回复与草稿；桌面 inline 卡片与 panel 面板。浅色与深色截图与 chat-components/Embedded、
 // EmbeddedMobile 副本对照。用 playwright.subject-chat.config.ts 运行（e2e/subject-chat/vite.ts 登记测试对象类型）。

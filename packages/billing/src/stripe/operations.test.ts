@@ -7,6 +7,7 @@ import {
   type PlanSyncInput,
   type RefundInput,
 } from '../provider.ts'
+import { createPaymentRuntime } from '../runtime.ts'
 import { createStripeClient, STRIPE_API_VERSION } from './client.ts'
 import { guardRequests } from './fixtures/guard-requests.ts'
 import { parseStripeMetadata } from './metadata.ts'
@@ -151,6 +152,7 @@ function mockStripe(replies: MockReply[]) {
   }
   return {
     operations: createStripeOperations(createStripeClient('sk_test_offline_only', fetchFn)),
+    fetch: fetchFn,
     requests: guardRequests(requests),
     complete: () => expect(requests).toHaveLength(replies.length),
   }
@@ -167,23 +169,35 @@ describe('Stripe checkout and transport', () => {
           body: { id: 'cs_test', url: 'https://checkout.stripe.com/offline' },
         },
       ])
+      const appId = 'test-app'
+      const runtime = createPaymentRuntime(
+        {
+          PAYMENT_MODE: 'test',
+          STRIPE_SECRET_KEY: 'sk_test_offline_only',
+          STRIPE_WEBHOOK_SECRET: 'whsec_offline_only',
+        },
+        ['stripe'],
+        { appId, fetch: mock.fetch },
+      )
+      const provider = runtime.providers.stripe
+      expect(provider).toBeDefined()
       const input = {
         ...checkout,
         mode,
         price: { ...price, interval: mode === 'one_time' ? null : price.interval },
       }
-      expect(await mock.operations.createCheckout(input)).toEqual({
+      expect(await provider?.createCheckout(input)).toEqual({
         providerRef: 'cs_test',
         url: 'https://checkout.stripe.com/offline',
       })
       const request = mock.requests[0]
       expect(request?.headers.get('stripe-version')).toBe(STRIPE_API_VERSION)
-      expect(request?.headers.get('idempotency-key')).toBe(input.idempotencyKey)
+      expect(request?.headers.get('idempotency-key')).toBe(`v2:${input.idempotencyKey}`)
       expect(request?.body.get('mode')).toBe(mode === 'one_time' ? 'payment' : mode)
       expect(request?.body.get('managed_payments[enabled]')).toBe('false')
       expect(request?.body.get('adaptive_pricing[enabled]')).toBe('false')
       const dataKey = mode === 'subscription' ? 'subscription_data' : 'payment_intent_data'
-      for (const [key, value] of Object.entries(metadata)) {
+      for (const [key, value] of Object.entries({ ...metadata, app: appId })) {
         expect(request?.body.get(`metadata[${key}]`)).toBe(value)
         expect(request?.body.get(`${dataKey}[metadata][${key}]`)).toBe(value)
       }
@@ -195,6 +209,42 @@ describe('Stripe checkout and transport', () => {
       mock.complete()
     },
   )
+
+  it('uses a separate Stripe session for the new key and reuses it for a same-version retry', async () => {
+    const oldKey = `checkout:${workspaceId}:checkout-intent`
+    const sessions = new Map([
+      [oldKey, { id: 'cs_old_version', url: 'https://checkout.stripe.com/old' }],
+    ])
+    const requests: Array<{ key: string | null; body: string }> = []
+    const fetchFn: typeof fetch = async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe('/v1/checkout/sessions')
+      expect(init?.method).toBe('POST')
+      const key = new Headers(init?.headers).get('idempotency-key')
+      requests.push({ key, body: String(init?.body) })
+      if (!key) throw new Error('Missing checkout idempotency key')
+      let session = sessions.get(key)
+      if (!session) {
+        session = { id: 'cs_new_version', url: 'https://checkout.stripe.com/new' }
+        sessions.set(key, session)
+      }
+      return Response.json(session)
+    }
+    const operations = createStripeOperations(
+      createStripeClient('sk_test_offline_only', fetchFn),
+      'test-app',
+    )
+    const input = { ...checkout, idempotencyKey: oldKey }
+    const first = await operations.createCheckout(input)
+    expect(first.providerRef).toBe('cs_new_version')
+    expect(await operations.createCheckout(input)).toEqual(first)
+    expect(requests).toHaveLength(2)
+    expect(requests[0]?.key).toBe(`v2:${oldKey}`)
+    expect(requests[1]).toEqual(requests[0])
+  })
+
+  it('parses the same three source IDs when the Stripe object also has an app marker', () => {
+    expect(parseStripeMetadata({ ...metadata, app: 'test-app' })).toEqual(metadata)
+  })
 
   it('uses an existing customer without conflicting email or customer creation fields', async () => {
     const mock = mockStripe([
@@ -210,8 +260,11 @@ describe('Stripe checkout and transport', () => {
     expect(mock.requests[0]?.body.has('customer_creation')).toBe(false)
   })
 
-  it('rejects invalid source UUIDs and mode mismatches before making requests', async () => {
+  it('rejects invalid checkout inputs before making requests', async () => {
     const mock = mockStripe([])
+    await expect(
+      mock.operations.createCheckout({ ...checkout, idempotencyKey: ' ' }),
+    ).rejects.toThrow('idempotency key')
     await expect(
       mock.operations.createCheckout({ ...checkout, userId: 'client-value' }),
     ).rejects.toThrow('UUIDs')
@@ -732,6 +785,39 @@ describe('Stripe refunds and immutable plan prices', () => {
     mock.complete()
   })
 
+  it('调价归档旧价：先读远端状态，在售才写 active=false 并带调用方给的幂等键；已归档只读不写；非 Stripe 编号不发请求', async () => {
+    const mock = mockStripe([
+      {
+        method: 'GET',
+        path: '/v1/prices/price_old',
+        body: { ...remotePrice, id: 'price_old', active: true },
+      },
+      {
+        method: 'POST',
+        path: '/v1/prices/price_old',
+        body: { ...remotePrice, id: 'price_old', active: false },
+      },
+      {
+        method: 'GET',
+        path: '/v1/prices/price_gone',
+        body: { ...remotePrice, id: 'price_gone', active: false },
+      },
+    ])
+    await mock.operations.archivePrice({
+      providerPriceId: 'price_old',
+      idempotencyKey: 'catalog:archive:stripe:old-id:new-id:run-1',
+    })
+    const post = mock.requests[1]
+    expect([...(post?.body.keys() ?? [])]).toEqual(['active'])
+    expect(post?.body.get('active')).toBe('false')
+    expect(post?.headers.get('idempotency-key')).toBe('catalog:archive:stripe:old-id:new-id:run-1')
+    await mock.operations.archivePrice({ providerPriceId: 'price_gone', idempotencyKey: 'k2' })
+    await expect(
+      mock.operations.archivePrice({ providerPriceId: 'unsynced:stripe:x', idempotencyKey: 'k' }),
+    ).rejects.toThrow('Expected a Stripe Price ID')
+    mock.complete()
+  })
+
   it('已映射价格回报远端可售状态（Stripe 已归档为 false）', async () => {
     const mock = mockStripe([
       { method: 'GET', path: '/v1/prices/price_current', body: { ...remotePrice, active: false } },
@@ -766,6 +852,7 @@ function syncMock(replies: MockReply[], statementSuffix: string | null = null) {
   return {
     operations: createStripeOperations(
       createStripeClient('sk_test_offline_only', fetchFn),
+      null,
       statementSuffix,
     ),
     requests,
@@ -922,6 +1009,7 @@ describe('订阅商品的卡账单站名（billing.statementSuffix）', () => {
     }
     const operations = createStripeOperations(
       createStripeClient('sk_test_offline_only', recording),
+      null,
       'ARCANUMBER',
       'LONG MERCH',
     )

@@ -11,7 +11,12 @@
 import { type AuthEmail, parseAuthEnv, type SendAuthEmail } from '@memewhirl/auth'
 import { loadEnv, plausibleSite, pvuvSite } from '@memewhirl/config'
 import type { Database } from '@memewhirl/db'
-import type { KeyValueStore, RequestMetadata } from '@memewhirl/platform'
+import {
+  createCacheFailureMonitor,
+  type KeyValueStore,
+  monitorKeyValueStore,
+  type RequestMetadata,
+} from '@memewhirl/platform'
 import {
   createCloudflareBackgroundTasks,
   createCloudflareDatabase,
@@ -39,6 +44,10 @@ import { createBillingDeletionSteps } from './features/billing/deletion.server.t
 import { assertSignupAdmission } from './features/growth/service.ts'
 import { gateLocaleRequest } from './features/i18n/gate.ts'
 import { localizeRequest } from './features/i18n/request.server.ts'
+import {
+  cacheAlertSender,
+  type OperationsQueueMessage,
+} from './features/notifications/operations.ts'
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
 import { noindexRobotsResponse, searchIndexingAllowed } from './features/seo/indexing.ts'
 import workerPlugins from './plugins.worker.gen.ts'
@@ -78,6 +87,9 @@ const worker = instrumentWeb({
     )
   },
 } satisfies ExportedHandler<Cloudflare.Env>)
+
+/** 本隔离环境的缓存失败计数（跨请求累计） */
+const cacheMonitor = createCacheFailureMonitor()
 
 export default {
   fetch(request, env, ctx) {
@@ -223,7 +235,18 @@ function createCloudflareWebRuntime(
   }
   const databases = createCloudflareDatabase(env)
   const files = createCloudflareStorage(env)
-  const cache = createCloudflareKv(env.CACHE)
+  // 缓存读写连续失败时发运营通知（每类每天一条，不带键名）；计数跨请求在本隔离环境里累计
+  const alertQueue = env.EVENTS_QUEUE && createCloudflareQueue(env.EVENTS_QUEUE)
+  const cache = monitorKeyValueStore(
+    createCloudflareKv(env.CACHE),
+    cacheMonitor,
+    cacheAlertSender(
+      alertQueue && {
+        send: (message, options) => alertQueue.send(message as OperationsQueueMessage, options),
+      },
+    ),
+    (pending) => ctx.waitUntil(pending),
+  )
   const rateLimiter = createCloudflareRateLimiter(env)
   const queue = createCloudflareQueue(env.EMAIL_QUEUE)
   const workersAi = env.AI

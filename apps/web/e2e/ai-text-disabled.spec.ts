@@ -3,13 +3,16 @@ import { newId } from '@memewhirl/shared'
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
 import { slugOf } from './chat-fixtures.ts'
-import { hydrated, register, simulateClientIp } from './fixtures.ts'
+import { hydrated, message, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // 文字对话关闭（template.config.ts ai.text.enabled=false）时是真关：登录用户直接访问对话页面、
 // 调用发送与停止接口都按不存在处理（404），导航里也没有对话入口。开启文字对话的项目跳过本文件，
 // 对话本身由 ai-chat.spec.ts 等覆盖。
-test.skip(templateConfig.ai.text.enabled, 'ai.text is enabled')
+test.skip(
+  templateConfig.ai.text.enabled && templateConfig.billing.enabled,
+  'AI text chat is enabled (it is off whenever ai.text or billing is off)',
+)
 
 test.beforeEach(async ({ page }) => {
   await simulateClientIp(page)
@@ -28,6 +31,8 @@ test('logged-in users get 404 for chat pages and chat APIs', async ({ page }) =>
   ]) {
     const response = await page.goto(path)
     expect(response?.status(), path).toBe(404)
+    // 用根路由的未找到页，不能显示成「空间不存在」
+    await expect(page.getByText(message('app_workspace_not_found'))).toHaveCount(0)
   }
 
   // 同源请求带登录 Cookie；空对象足以区分「进入业务校验（400）」与「入口不存在（404）」

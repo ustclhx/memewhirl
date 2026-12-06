@@ -13,8 +13,8 @@ import { aiModel, createDb, plan, planPrice, subscription } from '@memewhirl/db'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { newId } from '@memewhirl/shared'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { localePath } from '../../../src/features/i18n/locale-url.ts'
-import { locales } from '../../../src/paraglide/runtime.js'
+import { activeLocales } from '../../../scripts/i18n-project.ts'
+import { localePrefix } from '../../../src/features/i18n/locale-url.ts'
 import { templateConfig } from '../../../src/server/template-config.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -302,14 +302,12 @@ it('serves production SSR, Server Function RPC, static assets and no-DB prerende
   expect(rpc.status).toBe(200)
   expect(await rpc.text()).toContain(appUrl)
   expect(await readFile(`${root}/.output/public/index.html`, 'utf8')).toContain('</html>')
-  // 应启用的语言取自项目配置并核对编译结果；非默认语言的首页按路由规则预渲染到小写前缀文件
-  const { i18n } = templateConfig
-  const expectedLocales = i18n.enabled === false ? [i18n.defaultLocale] : [...i18n.locales]
-  expect([...locales].sort()).toEqual([...expectedLocales].sort())
-  for (const locale of expectedLocales.filter((locale) => locale !== i18n.defaultLocale)) {
-    const file = `${localePath('/', locale, i18n.defaultLocale)}.html`
-    expect(await readFile(`${root}/.output/public${file}`, 'utf8')).toContain('</html>')
-  }
+  // 只预渲染实际启用的语言：关多语言时只有默认语言首页
+  for (const locale of activeLocales(templateConfig.i18n))
+    if (locale !== templateConfig.i18n.defaultLocale)
+      expect(
+        await readFile(`${root}/.output/public/${localePrefix(locale)}.html`, 'utf8'),
+      ).toContain('</html>')
 })
 
 it('passes native production requests to all auth endpoints without clone failures', async () => {

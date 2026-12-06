@@ -21,6 +21,7 @@ function options(db: Database) {
   let runtime: ReturnType<typeof createPaymentRuntime>
   try {
     runtime = createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
+      appId: templateConfig.billing.appId,
       cache: getWebRuntime().cache,
       db,
     })
@@ -28,13 +29,9 @@ function options(db: Database) {
     if (error instanceof AppError && error.status === 503) setResponseStatus(503)
     throw error
   }
-  return { ...listOptions(db), providers: runtime.providers }
-}
-/** 列出可退款付款只读本地记录，不需要支付渠道；收款关闭时账单页照常显示 */
-function listOptions(db: Database) {
   return {
     db,
-    providers: {},
+    providers: runtime.providers,
     config: templateConfig.billing,
     notify: (notification: Parameters<typeof notifyRefundRequest>[1]) =>
       notifyRefundRequest(
@@ -53,7 +50,15 @@ export const getCustomerRefunds = createServerFn({ method: 'GET' })
   .inputValidator(workspace)
   .handler(async ({ context }) => {
     if (context.member.role !== 'owner') return null
-    const payments = await listRefundablePayments(listOptions(context.db), {
+    // 列出可退款付款只读本地记录，不需要支付渠道、不发通知：收款关闭时账单页照常显示；
+    // 提交退款仍走 options()，支付未配置时按 503 拒绝
+    const listing = {
+      db: context.db,
+      providers: {},
+      config: templateConfig.billing,
+      notify: async () => {},
+    }
+    const payments = await listRefundablePayments(listing, {
       userId: context.user.id,
       workspaceId: context.workspace.id,
     })

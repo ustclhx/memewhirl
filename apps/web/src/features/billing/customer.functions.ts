@@ -28,13 +28,14 @@ import {
   customerCatalog,
   customerUsage,
 } from './customer-data.ts'
-import { readinessOrClosed } from './payment-readiness.ts'
+import { readinessOrClosed } from './payment-readiness.server.ts'
 import { handleBillingWebhook } from './webhook-http.ts'
 
 const workspace = z.object({ slug: z.string().min(1).max(64) })
 const provider = z.enum(['stripe', 'paypal', 'creem', 'paddle', 'polar'])
 function paymentRuntime(db: Database) {
   return createPaymentRuntime(getWebRuntime().config, templateConfig.billing.providers, {
+    appId: templateConfig.billing.appId,
     cache: getWebRuntime().cache,
     db,
   })
@@ -86,7 +87,7 @@ export const getPublicPricing = createServerFn({ method: 'GET' })
     const db = getWebRuntime().db
     return customerCatalog(
       db,
-      readinessOrClosed(() => paymentRuntime(db).readiness),
+      readinessOrClosed(() => paymentRuntime(db)),
     )
   })
 export const getCustomerBilling = createServerFn({ method: 'GET' })
@@ -101,7 +102,7 @@ export const getCustomerBilling = createServerFn({ method: 'GET' })
     )),
     catalog: await customerCatalog(
       context.db,
-      readinessOrClosed(() => paymentRuntime(context.db).readiness),
+      readinessOrClosed(() => paymentRuntime(context.db)),
     ),
     signupConfigured:
       templateConfig.credits.enabled &&

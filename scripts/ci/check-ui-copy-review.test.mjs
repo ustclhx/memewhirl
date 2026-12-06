@@ -140,7 +140,7 @@ test('三项都填了实际内容：通过；全部采纳写「没有未采纳�
   assert.deepEqual(missingFields(extractSection(FILLED)), [])
   const allAdopted = fillTemplate({
     changes: '首页按钮 Start → Make a meme',
-    neon: 'https://example.com/evidence/neon.md',
+    neon: 'https://memewhirl.com/evidence/neon.md',
     decisions: '**全部采纳，没有未采纳项**',
   })
   assert.deepEqual(missingFields(extractSection(allAdopted)), [])
@@ -208,7 +208,7 @@ test('Neon 原始意见必须是文件路径或链接', () => {
   for (const neon of [
     'evidence/2026-12-04/neon-home.md',
     '`~/evidence/neon-home.md`',
-    'https://example.com/evidence/neon',
+    'https://memewhirl.com/evidence/neon',
     '/Users/me/evidence/neon/',
     '$EVIDENCE_DIR/neon.md',
     '证据库：证据/2026-12-04/复审.md',

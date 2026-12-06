@@ -26,7 +26,6 @@ export const getPickerModels = createServerFn({ method: 'GET' })
     }),
   )
   .handler(async ({ context, data }) => {
-    // 文字模型只供对话使用：文字对话关闭时不列出，也不让地址或接口探到
     if (data.kind === 'text') await rejectWithoutAiText()
     const runtime = getWebRuntime()
     const entitlements = await getEntitlements(context.db, context.workspace.id, {

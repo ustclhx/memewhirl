@@ -1,7 +1,7 @@
 import { createPaymentRuntime } from '@memewhirl/billing'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
-import { readinessOrClosed } from '../billing/payment-readiness.ts'
+import { readinessOrClosed } from '../billing/payment-readiness.server.ts'
 import { createPricingCache } from './pricing-data.ts'
 import { readPricingCatalog } from './pricing-read.ts'
 import { pricingSnapshot } from './pricing-snapshot.ts'
@@ -14,11 +14,11 @@ export async function readMarketingPricing(
   runtime: Pick<WebRuntime, 'publicDb' | 'config' | 'cache'>,
 ) {
   // 公开页面保留定价内容，支付未配置或配置错误时关闭全部购买入口。
-  const providers = readinessOrClosed(
-    () =>
-      createPaymentRuntime(runtime.config, templateConfig.billing.providers, {
-        cache: runtime.cache,
-      }).readiness,
+  const providers = readinessOrClosed(() =>
+    createPaymentRuntime(runtime.config, templateConfig.billing.providers, {
+      appId: templateConfig.billing.appId,
+      cache: runtime.cache,
+    }),
   )
   const simulated = providers.some((provider) => 'simulated' in provider && provider.simulated)
   const readCached = simulated ? readSimulatedPrices : readRealPrices

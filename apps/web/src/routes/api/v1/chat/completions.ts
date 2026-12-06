@@ -24,7 +24,6 @@ export const Route = createFileRoute('/api/v1/chat/completions')({
       DELETE: unsupported,
       OPTIONS: unsupported,
       POST: ({ request }) => {
-        // 公开 API 只有文字补全：文字对话关闭时与计费关闭一样按不存在处理
         if (!aiTextEnabled()) return new Response('Not Found', { status: 404 })
         return handleCompletions(request, { ...getAiHttpDeps(), config: templateConfig })
       },

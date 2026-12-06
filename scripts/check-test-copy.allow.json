@@ -1,0 +1,25 @@
+{
+  "description": "与界面文案碰巧相同的测试数据（不是在断言界面文字）。每条写明文件、原文与原因；只为真正的测试数据登记，断言界面文字一律改用文案键。",
+  "entries": [
+    {
+      "file": "apps/web/e2e/marketing.spec.ts",
+      "text": "申请退款",
+      "reason": "断言退款政策法律页正文里的说法，不是账单页退款区的标题文案"
+    },
+    {
+      "file": "apps/web/src/features/billing/ledger-detail.test.ts",
+      "text": "Signup bonus",
+      "reason": "传给 usageLabel 的替身文案函数的返回值，测试的是按键取文案的逻辑"
+    },
+    {
+      "file": "packages/auth/test/session-cache-guard.test.ts",
+      "text": "Date",
+      "reason": "vi.useFakeTimers 的 toFake 参数（假冒 Date 对象），不是界面文字"
+    },
+    {
+      "file": "packages/ui/test/linking.test.tsx",
+      "text": "说明",
+      "reason": "传给组件的示例描述数据，不是在断言界面文字"
+    }
+  ]
+}

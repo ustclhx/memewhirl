@@ -113,25 +113,7 @@ jobs:
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           SENTRY_RELEASE: ${{ env.DEPLOY_SHA }}
-        # 本项目还没接 Sentry（第三方清单第 19 条，可选）：三项都没配时跳过上传并告警，与生产发布的处理一致；
-        # 只配了一部分视为配置错误。原写法 `test … && test …` 在 bash -e 下失败不会退出，空值会一路走到 sentry-cli。
-        run: |
-          if [ -z "$SENTRY_AUTH_TOKEN" ] && [ -z "$SENTRY_ORG" ] && [ -z "$SENTRY_PROJECT" ]; then
-            echo "::warning::Staging Sentry secrets are not configured; skipping source map upload"
-          elif [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
-            echo "::error::Staging Sentry secrets are partially configured; set SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT together"
-            exit 1
-          else
-            test -f apps/web/dist/server/index.js.map
-            test -f apps/jobs/dist/index.js.map
-            pnpm exec sentry-cli releases new "$SENTRY_RELEASE"
-            pnpm exec sentry-cli sourcemaps inject apps/web/dist/server
-            pnpm exec sentry-cli sourcemaps inject apps/jobs/dist
-            pnpm exec sentry-cli sourcemaps upload --release "$SENTRY_RELEASE" --dist web --validate --strict --wait apps/web/dist/server
-            pnpm exec sentry-cli sourcemaps upload --release "$SENTRY_RELEASE" --dist jobs --validate --strict --wait apps/jobs/dist
-          fi
-          # 浏览器暂未接入 SDK，客户端 map 不需要部署；避免被静态 assets 公开。
-          find apps/web/dist/client -type f -name '*.map' -delete
+        run: bash scripts/deploy/sentry-release.sh upload
 
       - name: Deploy built jobs
         env:
@@ -189,13 +171,5 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-        # 与上传步骤同一检查：三项全空跳过并告警，部分配置报错，齐全才收尾
-        run: |
-          if [ -z "$SENTRY_AUTH_TOKEN" ] && [ -z "$SENTRY_ORG" ] && [ -z "$SENTRY_PROJECT" ]; then
-            echo "::warning::Staging Sentry secrets are not configured; skipping release finalize"
-          elif [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
-            echo "::error::Staging Sentry secrets are partially configured; set SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT together"
-            exit 1
-          else
-            pnpm exec sentry-cli releases finalize "$DEPLOY_SHA"
-          fi
+          SENTRY_RELEASE: ${{ env.DEPLOY_SHA }}
+        run: bash scripts/deploy/sentry-release.sh finalize

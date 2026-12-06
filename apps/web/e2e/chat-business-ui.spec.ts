@@ -6,6 +6,8 @@ import { fixtureDb, register, simulateClientIp } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 
+test.skip(!templateConfig.ai.text.enabled, 'AI text chat is disabled')
+
 // 业务界面组件接线（add-ui-design-system tasks 8.6）：对话页的消息评分经真实的 setMessageFeedback
 // 写入 ai_message_feedback；再次点击撤销、点踩展开文字反馈与原因并可修改，刷新后原因仍在，
 // 后台反馈列表显示原因并可按原因筛选（add-subject-chat 9.x）；勾选共享对话后刷新仍在，

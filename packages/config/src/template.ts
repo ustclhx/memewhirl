@@ -285,6 +285,8 @@ export interface TemplateConfig<L extends string = string> {
   }
   readonly billing: {
     readonly enabled: boolean
+    /** 项目标识，只写入 Stripe 结账元数据。 */
+    readonly appId: string | null
     /**
      * 订阅付款在买家卡账单上的站名（Stripe）：价格同步之后新建的订阅商品描述设为「账户缩短前缀 后缀」，
      * 已有商品不改；一次性付款（积分包）与 PayPal 不带。null 不加（独立 Stripe 账户的站点用账户自己的名称即可）。
@@ -484,6 +486,7 @@ export const templateConfigDefaults = {
   },
   billing: {
     enabled: true,
+    appId: null,
     statementSuffix: null,
     providers: ['stripe', 'paypal'],
     currency: 'usd',
@@ -839,6 +842,12 @@ export function defineTemplateConfig<const L extends string = DefaultLocale>(
       'template config: marketing.performance.homeScriptGzipBudget must be a positive integer or null',
     )
 
+  const { appId } = config.billing
+  if (appId !== null && (typeof appId !== 'string' || !/^[a-z0-9][a-z0-9-]{1,15}$/.test(appId))) {
+    throw new RangeError(
+      'template config: billing.appId must be null or 2–16 lowercase letters, digits or hyphens, starting with a letter or digit',
+    )
+  }
   const { statementSuffix } = config.billing
   if (
     statementSuffix !== null &&

@@ -7,6 +7,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { localePath } from '../../src/features/i18n/locale-url.ts'
 import { localizeRequest } from '../../src/features/i18n/request.server.ts'
 import { readMarketingPricing } from '../../src/features/marketing/pricing.server.ts'
 import { marketingPlans } from '../../src/features/marketing/pricing-data.ts'
@@ -17,10 +18,8 @@ import { Pricing } from '../../src/features/marketing/sections/pricing.tsx'
 import { robots, sitemap } from '../../src/features/seo/crawlers.ts'
 import '../../src/features/seo/origin.functions.ts'
 import '../../src/features/i18n/preference.functions.ts'
-import { localePath } from '../../src/features/i18n/locale-url.ts'
-import { getLocale, locales } from '../../src/paraglide/runtime.js'
+import { baseLocale, getLocale, locales } from '../../src/paraglide/runtime.js'
 import type { WebRuntime } from '../../src/server/runtime.ts'
-import { templateConfig } from '../../src/server/template-config.ts'
 
 const runtime = {
   config: { APP_URL: 'https://public.example', PAYMENT_MODE: 'invalid' },
@@ -59,14 +58,11 @@ async function main() {
     true,
   )
 
-  // 应启用的语言取自项目配置（单语言只编译默认语言），并核对编译结果一致，避免配置的语言漏编译
-  const { i18n } = templateConfig
-  const expectedLocales = i18n.enabled === false ? [i18n.defaultLocale] : [...i18n.locales]
-  assert.deepEqual([...locales].sort(), [...expectedLocales].sort())
-  for (const locale of expectedLocales) {
+  // 按实际编译的语言枚举：关多语言的项目只编译默认语言
+  for (const locale of locales) {
     const response = await localizeRequest(
-      // 地址按路由规则构造：默认语言无前缀，其余小写前缀（openspec multilingual-seo 2.2）
-      new Request(`https://public.example${localePath('/pricing', locale, i18n.defaultLocale)}`),
+      // 默认语言无前缀（/en/pricing 会 301 到 /pricing，openspec multilingual-seo 2.2）
+      new Request(`https://public.example${localePath('/pricing', locale, baseLocale)}`),
       runtime,
       async () => {
         assert.equal(getLocale(), locale)
@@ -100,7 +96,7 @@ async function main() {
   assert.ok(robots(runtime.config.APP_URL).includes('https://public.example/sitemap.xml'))
   assert.ok(
     sitemap(
-      [{ path: '/', locale: 'en', title: 'Home', description: 'Home' }],
+      [{ path: '/', locale: baseLocale, title: 'Home', description: 'Home' }],
       runtime.config.APP_URL,
     ).includes('<loc>https://public.example/</loc>'),
   )

@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "billing_return_title": "Checkout",
-  "billing_return_canceled": "Checkout was canceled. You can return to billing to try again.",
+  "billing_return_canceled": "Checkout canceled. Return to billing to try again.",
   "billing_return_pending": "Your credits update after payment is verified. Returning here does not confirm that payment succeeded.",
   "billing_return_confirm": "Confirm payment",
   "billing_return_confirm_submitted": "Payment confirmation submitted. Your credits update after payment is verified.",

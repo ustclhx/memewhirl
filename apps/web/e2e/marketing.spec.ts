@@ -1,24 +1,22 @@
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { localePrefix } from '../src/features/i18n/locale-url.ts'
 import { memes } from '../src/features/memes/config.ts'
 import { getQueueCopy } from '../src/features/memes/queue-copy.ts'
 import { message } from './fixtures.ts'
-import { defaultLocale, otherLocales } from './locales.ts'
+import { defaultLocale, otherLocales, urlPrefix } from './locales.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // 营销站（openspec add-marketing-i18n-seo tasks.md 3.1、3.3、3.4、3.5）：首页区块、博客、法律页与文档站，
 // 默认语言与其他语言路径都可访问。数据库停止时的访问与草稿的生产构建检查见 PR 说明与 scripts/content.test.ts。
-// 前缀按路由规则为小写语言 id，html lang 仍是原语言标识（如 zh-Hant → /zh-hant）
 for (const lang of [defaultLocale, ...otherLocales]) {
-  const prefix = lang === defaultLocale ? '' : `/${localePrefix(lang)}`
+  const prefix = urlPrefix(lang)
 
   test(`首页各区块（${lang}）`, async ({ page }) => {
     const response = await page.goto(prefix || '/')
     expect(response?.status()).toBe(200)
     await expect(page.locator('html')).toHaveAttribute('lang', lang)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    const choices = page.getByRole('region', { name: 'Pick a meme' })
+    const choices = page.getByRole('region', { name: message('memes_pick_title') })
     await expect(choices.getByRole('listitem')).toHaveCount(memes.length)
     for (const meme of memes) {
       await expect(choices.getByRole('link', { name: new RegExp(meme.name) })).toHaveAttribute(
@@ -72,7 +70,9 @@ for (const lang of [defaultLocale, ...otherLocales]) {
           ),
       )
       expect(hero, `small hero tile labels at ${width}px`).toEqual(
-        width < 768 ? ['AI GENERATED'] : ['AI GENERATED', memes[1]?.name],
+        width < 768
+          ? [message('memes_ai_generated')]
+          : [message('memes_ai_generated'), memes[1]?.name],
       )
       if (width >= 1024) {
         const tiles = await examples.evaluateAll((videos) =>
@@ -178,11 +178,12 @@ test('投诉回执与英文条款写明下架、封号和复核的顺序及时�
     route.fulfill({ status: 201, json: { id: 'test-report' } }),
   )
   await page.goto('/report')
-  await expect(
-    page.getByText('Report a video or appeal a blocked picture. No account needed.'),
-  ).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Send report' })).toBeEnabled()
-  const category = page.getByRole('radio', { name: 'Copyright', exact: true })
+  await expect(page.getByText(message('memes_report_intro'))).toBeVisible()
+  await expect(page.getByRole('button', { name: message('memes_report_submit') })).toBeEnabled()
+  const category = page.getByRole('radio', {
+    name: message('memes_report_type_copyright'),
+    exact: true,
+  })
   const widths = await category.evaluate((row) => ({
     row: row.clientWidth,
     field: row.parentElement?.parentElement?.clientWidth,
@@ -192,10 +193,12 @@ test('投诉回执与英文条款写明下架、封号和复核的顺序及时�
   if (!row) throw new Error('Report category row is not visible')
   await category.click({ position: { x: row.width - 4, y: row.height / 2 } })
   await expect(category).toHaveAttribute('aria-checked', 'true')
-  await page.getByLabel('Details').fill('My illustration was used without permission.')
-  await page.getByLabel('Your email').fill('reporter@example.test')
+  await page
+    .getByLabel(message('memes_report_description'))
+    .fill('My illustration was used without permission.')
+  await page.getByLabel(message('memes_report_email')).fill('reporter@example.test')
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: 'Send report' }).click()
-  const receipt = page.getByRole('status').filter({ hasText: 'Report received' })
+  await page.getByRole('button', { name: message('memes_report_submit') }).click()
+  const receipt = page.getByRole('status').filter({ hasText: message('memes_report_done_title') })
   for (const policy of policies) await expect(receipt).toContainText(policy)
 })

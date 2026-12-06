@@ -12,6 +12,7 @@ import {
   getMockCheckout,
   payMockCheckout,
 } from '../../../features/billing/customer.functions.ts'
+import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { documentTitle } from '../../../features/seo/document-title.ts'
 import { m } from '../../../paraglide/messages.js'
@@ -66,7 +67,8 @@ function MockCheckout({ input, order }: MockCheckoutData) {
     setBusy(true)
     setError('')
     try {
-      const result = await payMockCheckout({ data: input })
+      // 模拟付款同样是写请求：挂起期间不让脚本分块失效触发的自动刷新打断
+      const result = await holdReloadDuring(() => payMockCheckout({ data: input }))
       if (!result.ok) {
         setError(
           result.error === 'BILLING_PRICE_UNAVAILABLE'
@@ -127,9 +129,11 @@ function BillingReturn() {
     if (!canConfirm || !search.provider || !providerRef) return
     setBusy(true)
     try {
-      const result = await confirmCustomerCheckout({
-        data: { slug, provider: search.provider, providerRef },
-      })
+      // 请求挂起期间不让脚本分块失效触发的自动刷新打断（即使已点「返回账单」离开本页）
+      const provider = search.provider
+      const result = await holdReloadDuring(() =>
+        confirmCustomerCheckout({ data: { slug, provider, providerRef } }),
+      )
       setConfirmed(result.ok)
       setMessage(
         result.ok ? m.billing_return_confirm_submitted() : m.billing_return_confirm_rejected(),

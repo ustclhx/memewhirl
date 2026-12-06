@@ -15,7 +15,8 @@ import { afterAll, expect, it, vi } from 'vitest'
 import { BILLING_RETRY_CRON } from '../src/billing.ts'
 import worker from '../src/index.ts'
 
-// 用例验证文字对话（ai_message）预扣的回收；项目可能关掉 AI 文字对话，这里只把该开关按模板默认打开
+// 用例验证文字对话（ai_message）预扣的回收：处理器只在开启文字对话时注册（src/index.ts），
+// 生成的项目可能关掉它，这里固定按开启验证处理器本身
 vi.mock('../../../template.config.ts', async (importOriginal) => {
   const { default: config } = await importOriginal<typeof import('../../../template.config.ts')>()
   return {
