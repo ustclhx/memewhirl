@@ -12,6 +12,7 @@ import {
   resolvePlausibleSite,
 } from './check-wrangler-envs.mjs'
 import {
+  configRequired,
   escapeCommandData,
   FIRST_RELEASE_REQUIRED,
   prepareFirstReleaseSecrets,
@@ -529,10 +530,12 @@ const fakeSecret = 'fake-secret-value-7f3a91c2-do-not-log'
 const validSecrets = (worker, extra = {}) =>
   JSON.stringify({
     ...Object.fromEntries(
-      [...FIRST_RELEASE_REQUIRED[worker], 'SENTRY_DSN'].map((name) => [
-        name,
-        `${fakeSecret}-${name}`,
-      ]),
+      // jobs 生产配置走 Resend 发信时 RESEND_API_KEY 也必需（configRequired）
+      [
+        ...FIRST_RELEASE_REQUIRED[worker],
+        ...(worker === 'jobs' ? ['RESEND_API_KEY'] : []),
+        'SENTRY_DSN',
+      ].map((name) => [name, `${fakeSecret}-${name}`]),
     ),
     ...extra,
   })
@@ -707,6 +710,23 @@ test('first-release secrets: jobs needs file signing and media callback secrets,
     assert.equal(result.code, 1, name)
     assert.ok(result.lines.some((line) => line.includes(`missing required secrets: ${name}`)))
   }
+})
+
+test('first-release secrets: jobs sending mail through Resend in production requires RESEND_API_KEY', () => {
+  // 仓库生产配置：jobs 的 EMAIL_TRANSPORT=resend
+  const jobs = JSON.parse(validSecrets('jobs'))
+  delete jobs.RESEND_API_KEY
+  const result = runFirstRelease({
+    WEB_SECRETS: validSecrets('web'),
+    JOBS_SECRETS: JSON.stringify(jobs),
+  })
+  assert.equal(result.code, 1)
+  assert.equal(result.files.length, 0)
+  assert.ok(result.lines.some((line) => line.includes('missing required secrets: RESEND_API_KEY')))
+  // 规则本身：只有 EMAIL_TRANSPORT=resend 时才要求
+  assert.deepEqual(configRequired({ vars: { EMAIL_TRANSPORT: 'resend' } }), ['RESEND_API_KEY'])
+  assert.deepEqual(configRequired({ vars: { EMAIL_TRANSPORT: 'log' } }), [])
+  assert.deepEqual(configRequired({ vars: {} }), [])
 })
 
 test('first-release secrets: live phase requires SENTRY_DSN in both JSON files, testing warns and summarizes', () => {

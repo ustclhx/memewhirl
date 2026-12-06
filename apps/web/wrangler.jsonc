@@ -196,8 +196,7 @@
         }
       ],
       "hyperdrive": [
-        // 模板生产资源已于 2026-10-18 拆除（docs/07 §0）：KV 与 Hyperdrive 为占位 ID，
-        // 部署前由 pnpm deploy:resources 按约定名称解析（add-deploy-autoprovision 1.5）。
+        // MemeWhirl 生产 KV 与 Hyperdrive 已建（2026-12-06），编号按约定名称由 pnpm deploy:resources 解析后固定于此。
         { "binding": "HYPERDRIVE", "id": "563449b9b29e4852a8a71745ae3e287b" },
         { "binding": "HYPERDRIVE_CACHED", "id": "4d80218e9eba4e968d9b5a6f817968fc" }
       ],
