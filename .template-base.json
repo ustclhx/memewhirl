@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/ustclhx/saas-template",
-  "commit": "7924051236d4c267165a07b4a856e0b3fab9bd27",
+  "commit": "d63233ebc96d6d0608f3b03ca9ebde8a4837cb84",
   "version": null,
-  "clean": false,
+  "clean": true,
   "params": {
     "ai": [
       "text",
@@ -31,6 +31,12 @@
       "google"
     ],
     "plausible-host": "https://plausible.example",
+    "plugins": [
+      "admin-mcp",
+      "agents",
+      "media",
+      "studio"
+    ],
     "support-email": "support@memewhirl.com",
     "target": "cloudflare",
     "theme": "neutral",
