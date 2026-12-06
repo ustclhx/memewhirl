@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 
+import { grant } from '@memewhirl/credits'
+import { createDb } from '@memewhirl/db'
 import { newId } from '@memewhirl/shared'
 import { expect, test } from '@playwright/test'
 import { fixtureDb, PASSWORD, register, simulateClientIp } from './fixtures.ts'
@@ -18,12 +20,20 @@ test('失效会话重新登录后恢复同一个 Hug 任务，选图按钮与账
   const path = `/create?meme=hug&task=${id}`
   const sql = fixtureDb()
   try {
-    await sql`insert into ai_task (id, workspace_id, user_id, kind, meme_id, model_key, pricing,
+    const [task] = await sql`insert into ai_task (id, workspace_id, user_id, kind, meme_id, model_key, pricing,
       status, input, provider, provider_request_key, deadline_at)
       select ${id}, o.id, u.id, 'video', 'hug', 'fixture', '{}', 'running', '{}',
         'fixture', ${id}, now() + interval '1 hour'
       from "user" u join member m on m.user_id=u.id join organization o on o.id=m.organization_id
-      where u.email=${email} and o.is_personal`
+      where u.email=${email} and o.is_personal returning workspace_id`
+    if (!task) throw new Error('Missing workspace for the seeded task')
+    // 有足够积分时使用不可用的 Generate；积分不足时会显示可点的 Get credits。
+    await grant(createDb(sql), {
+      workspaceId: task.workspace_id,
+      source: 'admin',
+      sourceRef: id,
+      amount: 8,
+    })
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.goto(path)
     await expect(page.getByRole('progressbar')).toBeVisible()
