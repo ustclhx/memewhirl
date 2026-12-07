@@ -404,7 +404,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 ### 本地与预发模拟收款
 
-预发在 Web 和 Jobs 的 `env.staging.vars` 配置 `BILLING_MOCK="enabled"`。本地开发可在 Web、Jobs 各自的 `.dev.vars` 加同一项后重启。`billing.providers` 预发与生产共用；MemeWhirl 目前只填 `['stripe']`（PayPal 商家账户受限，见 template.config.ts 注释），预发也随之只模拟 Stripe。
+MemeWhirl 预发不开模拟收款：收款接 Stripe「MemeWhirl 沙盒」（测试模式，`PAYMENT_MODE=test`），密钥与通知端点签名密钥存钥匙串 `memewhirl-staging-stripe-secret-key`、`memewhirl-staging-stripe-webhook-secret` 并写入两个预发 Worker；通知端点按正式站同样的 API 版本和事件用接口建在沙盒里。本地开发需要模拟收款时，在 Web、Jobs 各自的 `.dev.vars` 加 `BILLING_MOCK="enabled"` 后重启。`billing.providers` 预发与生产共用；MemeWhirl 目前只填 `['stripe']`（PayPal 商家账户受限，见 template.config.ts 注释）。
 
 首次为本地或预发环境上架模拟收款报价时，确认数据库连接指向该环境后，运行 `pnpm billing:seed --enable-new-prices`。已上架积分包本次新增的报价会立即启用。直接运行 `pnpm billing:seed` 时，新增报价默认停用。两种命令都会保留已有积分包和报价的上下架状态；渠道同步（`billing:sync`）会启用积分包已上架、平台仍可售的报价，调价时停用同槽位的旧价。目录初始化只写数据库，模拟收款需在对应部署单独开启。
 

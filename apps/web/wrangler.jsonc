@@ -95,7 +95,7 @@
       "ai": { "binding": "AI" },
       "vars": {
         "SENTRY_ENVIRONMENT": "staging",
-        "BILLING_MOCK": "enabled",
+        // 预发收款接 Stripe「MemeWhirl 沙盒」（测试模式），不开模拟收款（docs/05-billing.md）
         "MEDIA_MOCK": "enabled",
         "PLAUSIBLE_DOMAIN": "memewhirl-staging",
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
