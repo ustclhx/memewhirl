@@ -9,9 +9,16 @@ import { useEffect, useState } from 'react'
 import { TopbarPageTitle } from '../../../features/app-shell/bar.tsx'
 import {
   confirmCustomerCheckout,
+  getCustomerBilling,
   getMockCheckout,
   payMockCheckout,
 } from '../../../features/billing/customer.functions.ts'
+import {
+  RETURN_POLL_MS,
+  RETURN_STOP_MS,
+  type ReturnStatus,
+  returnStatus,
+} from '../../../features/billing/return-status.ts'
 import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { documentTitle } from '../../../features/seo/document-title.ts'
@@ -153,7 +160,13 @@ function BillingReturn() {
     <div className="grid gap-4">
       {/* 侧边栏布局下标题在顶部条 h1（staticData.shellPageTitle），顶部布局下这里是页面 h1（设计规范 §6） */}
       <TopbarPageTitle>{m.billing_return_title()}</TopbarPageTitle>
-      <p>{search.canceled === 'true' ? m.billing_return_canceled() : m.billing_return_pending()}</p>
+      {search.canceled === 'true' ? (
+        <p>{m.billing_return_canceled()}</p>
+      ) : !canConfirm || confirmed ? (
+        <PaymentStatus slug={slug} />
+      ) : (
+        <p>{m.billing_return_pending()}</p>
+      )}
       {canConfirm && (
         <Button disabled={!ready || busy || confirmed} onClick={() => void confirm()}>
           {m.billing_return_confirm()}
@@ -164,5 +177,46 @@ function BillingReturn() {
         {m.billing_return_back()}
       </Link>
     </div>
+  )
+}
+
+/** 按账单数据确认付款是否到账；慢的时候讲清楚钱不会丢、不用重复付款、可以先离开和多久没到找谁。 */
+function PaymentStatus({ slug }: { slug: string }) {
+  const [status, setStatus] = useState<ReturnStatus>('checking')
+  useEffect(() => {
+    const openedAt = Date.now()
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function check() {
+      let payments: readonly { paidAt: string | Date }[] = []
+      try {
+        payments = (await getCustomerBilling({ data: { slug } })).payments
+      } catch {
+        // 读取失败不打断等待，下一轮再查
+      }
+      if (stopped) return
+      const next = returnStatus(payments, openedAt, Date.now())
+      setStatus(next)
+      if (next !== 'received' && Date.now() - openedAt < RETURN_STOP_MS)
+        timer = setTimeout(() => void check(), RETURN_POLL_MS)
+    }
+    void check()
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [slug])
+  if (status === 'received') return <p role="status">{m.billing_return_received()}</p>
+  if (status === 'checking') return <p role="status">{m.billing_return_checking()}</p>
+  const email = templateConfig.app.supportEmail
+  const [before, after = ''] = m.billing_return_slow({ email }).split(email)
+  return (
+    <p role="status">
+      {before}
+      <a className="underline" href={`mailto:${email}`}>
+        {email}
+      </a>
+      {after}
+    </p>
   )
 }
