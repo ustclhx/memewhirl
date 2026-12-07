@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
-import { message, register } from '../e2e/fixtures.ts'
+import { hydrated, message, register } from '../e2e/fixtures.ts'
 import { chooseOption } from '../e2e/select.ts'
 import { billingEvidence, expectReconciled, saveBillingEvidence } from './acceptance-evidence.ts'
 import { liveDb } from './live-env.ts'
@@ -107,12 +107,12 @@ test('入账前连续两次买积分包：两个结账页都在付款前打开�
     await expectBillingReturn(page, owner.slug)
     await payOnStripeCheckout(second, owner.email)
     await expectBillingReturn(second, owner.slug)
-    const paid = await settled(sql, owner.slug, [1000, 1000])
+    const paid = await settled(sql, owner.slug, [499, 499])
     expect(paid.purchases.map((purchase) => purchase.status)).toEqual(['paid', 'paid'])
     expect(paid.grants.filter((grant) => grant.source === 'purchase')).toHaveLength(2)
-    expect(paid.balance.available - before.balance.available).toBe(2000)
+    expect(paid.balance.available - before.balance.available).toBe(200)
     expectReconciled(paid)
-    // 逐笔核对：每笔购买的结账完成通知各一条、用的是同一个 Stripe 客户；每笔付款各发 1000 积分
+    // 逐笔核对：每笔购买的结账完成通知各一条、用的是同一个 Stripe 客户；每笔付款各发 100 积分
     const sessions = paid.purchases.map((purchase) => purchase.provider_order_id)
     expect(new Set(sessions).size).toBe(2)
     const customers: string[] = []
@@ -129,7 +129,7 @@ test('入账前连续两次买积分包：两个结账页都在付款前打开�
     for (const payment of paid.payments)
       expect(
         paid.grants.filter((grant) => grant.payment_id === payment.id).map((grant) => grant.amount),
-      ).toEqual([1000])
+      ).toEqual([100])
     const [{ id: workspaceId } = { id: '' }] = await sql<{ id: string }[]>`
       select id from organization where slug = ${owner.slug}`
     const mapped = await sql<{ provider_customer_id: string | null }[]>`
@@ -162,10 +162,8 @@ test('Stripe 积分包入账与用户退款申请仅进入 pending', async ({ pa
     await saveBillingEvidence('credit-pack-paid', paid)
 
     await page.goto(`/app/${owner.slug}/billing`)
-    // 退款输入在 SSR 已可操作；先等父页面的 ready 控件启用，避免水合覆盖输入。
-    await expect(
-      page.getByRole('combobox', { name: message('billing_page_payment_method'), exact: true }),
-    ).toBeEnabled()
+    // 退款输入在 SSR 已可操作；先等水合完成，避免水合覆盖输入（只有 Stripe 时账单页没有「付款方式」下拉框）
+    await hydrated(page)
     const form = page.getByRole('form', { name: message('refund_section_title') })
     await chooseOption(
       form.getByRole('combobox', { name: message('refund_section_payment'), exact: true }),

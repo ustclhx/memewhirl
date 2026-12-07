@@ -135,7 +135,8 @@ function BillingReturn() {
   // PayPal 订阅回跳也携带 token，但只有一次性订单需要 capture；未启用 PayPal 时不提供确认（服务端也会拒绝）。
   const canConfirm =
     needsPayPalConfirm(search) && templateConfig.billing.providers.includes('paypal')
-  const query = receiptQuery(slug, search, confirmed)
+  // PayPal 停用时没有确认按钮：已入账的历史订单照常按订单号查到账，不停在等待
+  const query = receiptQuery(slug, search, confirmed || !canConfirm)
   async function confirm() {
     if (!canConfirm || !search.provider || !providerRef) return
     setBusy(true)

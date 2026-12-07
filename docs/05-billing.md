@@ -441,7 +441,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
   | Customers | 写 | 结账前为空间建客户、写邮箱 |
   | 客户门户（Customer portal） | 写 | 打开客户门户 |
   | Subscriptions（含订阅计划 schedules） | 写 | 读订阅；取消、恢复、换套餐、周期末换周期 |
-  | Invoices | 读 | 订阅入账读发票、发票行与发票付款（`/v1/invoice_payments`） |
+  | Invoices | 读 | 订阅入账读发票、发票行与发票付款；积分包入账也读发票付款（`/v1/invoice_payments`） |
   | Payment Intents | 读 | 积分包入账读付款 |
   | Prices | 读 | 升档差价入账读价格 |
   | Charges and Refunds | 写 | 读收费（争议），后台退款与退款核对 |
