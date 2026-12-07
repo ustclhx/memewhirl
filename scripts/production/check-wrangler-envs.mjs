@@ -7,7 +7,7 @@ import { isMain } from '../lib/is-main.mjs'
 
 /**
  * add-cloud-production-neon 2.1：web / jobs 的 env.production 与 env.staging 绑定名集合一致，
- * production 不含任何 staging 资源 ID 或名称，且不声明下列生产禁用变量；
+ * production 不含任何 staging 资源 ID 或名称，且不声明下列生产禁用变量（PAYMENT_MODE 只允许不设或 live）；
  * web 在开发、staging、production 都声明 RL_SHARE_CARD，且各限流 namespace_id 互不相同。
  */
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
@@ -27,8 +27,11 @@ export function checkProductionPaymentVars(app, vars = {}) {
   const problems = []
   if (vars.SENTRY_ENVIRONMENT !== 'production')
     problems.push(`${app}: production requires SENTRY_ENVIRONMENT=production`)
-  for (const key of ['PAYMENT_MODE', 'BILLING_MOCK'])
-    if (Object.hasOwn(vars, key)) problems.push(`${app}: production must not set ${key}`)
+  if (Object.hasOwn(vars, 'BILLING_MOCK'))
+    problems.push(`${app}: production must not set BILLING_MOCK`)
+  // 正式收款只认 live：不设时收款关闭（账单页照常、结账与回调 503），测试模式不得进生产
+  if (Object.hasOwn(vars, 'PAYMENT_MODE') && vars.PAYMENT_MODE !== 'live')
+    problems.push(`${app}: production PAYMENT_MODE must be live or unset`)
   return problems
 }
 /** ratelimits 不从顶层继承：这些绑定在开发、staging 与 production 都必须各自声明（add-og-images 5.2）。 */

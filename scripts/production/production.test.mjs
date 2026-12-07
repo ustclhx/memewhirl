@@ -141,7 +141,7 @@ test('jobs signs file downloads with the same R2 account and bucket vars as web'
   ])
 })
 
-test('Web 与 Jobs 的生产目标必须显式标记 production，且不得声明模拟开关或支付模式', () => {
+test('Web 与 Jobs 的生产目标必须显式标记 production，不得声明模拟开关，支付模式只能不设或 live', () => {
   for (const app of ['web', 'jobs']) {
     const config = wrangler(app)
     const vars = config.env.production.vars
@@ -156,7 +156,6 @@ test('Web 与 Jobs 的生产目标必须显式标记 production，且不得声�
     vars.SENTRY_ENVIRONMENT = 'production'
     for (const [key, value] of Object.entries({
       BILLING_MOCK: '',
-      PAYMENT_MODE: 'live',
       MEDIA_MOCK: 'disabled',
       AI_FAULT_INJECTION: 'disabled',
       AUTH_OAUTH_PENDING: 'google',
@@ -166,6 +165,16 @@ test('Web 与 Jobs 的生产目标必须显式标记 production，且不得声�
       assert.deepEqual(checkEnvs(app, config), [`${app}: production must not set ${key}`])
       delete vars[key]
     }
+    vars.PAYMENT_MODE = 'live'
+    assert.deepEqual(checkEnvs(app, config), [])
+    for (const mode of ['test', '', 'LIVE']) {
+      vars.PAYMENT_MODE = mode
+      assert.deepEqual(checkEnvs(app, config), [
+        `${app}: production PAYMENT_MODE must be live or unset`,
+      ])
+    }
+    delete vars.PAYMENT_MODE
+    assert.deepEqual(checkEnvs(app, config), [])
   }
 })
 
@@ -264,11 +273,13 @@ test('production jobs must declare a Cron profile that matches its triggers', ()
       'jobs: production CRON_PROFILE must be declared as reduced or default',
     ),
   )
+  // 换成另一档独有的触发器，按当前档位断言不一致（开放收款后生产为 default）
   const mismatch = wrangler('jobs')
-  mismatch.env.production.triggers.crons = ['*/5 * * * *']
+  const profile = mismatch.env.production.vars.CRON_PROFILE
+  mismatch.env.production.triggers.crons = [profile === 'default' ? '*/30 * * * *' : '*/5 * * * *']
   assert.ok(
     checkEnvs('jobs', mismatch).includes(
-      'jobs: production crons do not match CRON_PROFILE=reduced',
+      `jobs: production crons do not match CRON_PROFILE=${profile}`,
     ),
   )
 })

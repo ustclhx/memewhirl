@@ -411,11 +411,11 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 价格页和常见问题按运行时设置 `meme.freeLaneRule` 显示优先排队说明。排队页可直接复用 `apps/web/src/features/memes/queue-copy.ts` 的 `getQueueCopy`。默认规则按有效付款判断，全额退款或拒付的购买不计入；切换为 `no_purchased_credits_in_hold` 时，仅使用购买积分生成的视频优先。设置缺失或读取失败时使用默认规则。
 
-要在非生产环境恢复支付平台测试，移除两端的 `BILLING_MOCK`，按该环境的支付模式配置相应凭据与已同步价格。生产构建在编译时禁用模拟收款，更改运行时变量也无法开启。仅标记为 `development`、`staging` 或 `smoke` 的构建，在显式配置 `PAYMENT_MODE=test` 时允许模拟收款。监控标签不参与开关判断。生产、未构建或未知目标，以及缺少测试支付模式时，请求开启模拟会使支付入口返回 503。生产 Web 和 Jobs 配置要求 `SENTRY_ENVIRONMENT=production`，禁设 `BILLING_MOCK`、`PAYMENT_MODE`。发布在迁移前检查实际部署配置和 Worker 密钥名称，自托管发布检查展开后的 Compose 配置。
+要在非生产环境恢复支付平台测试，移除两端的 `BILLING_MOCK`，按该环境的支付模式配置相应凭据与已同步价格。生产构建在编译时禁用模拟收款，更改运行时变量也无法开启。仅标记为 `development`、`staging` 或 `smoke` 的构建，在显式配置 `PAYMENT_MODE=test` 时允许模拟收款。监控标签不参与开关判断。生产、未构建或未知目标，以及缺少测试支付模式时，请求开启模拟会使支付入口返回 503。生产 Web 和 Jobs 配置要求 `SENTRY_ENVIRONMENT=production`，禁设 `BILLING_MOCK`；`PAYMENT_MODE` 只能不设（收款关闭）或为 `live`。发布在迁移前检查实际部署配置和 Worker 密钥名称，自托管发布检查展开后的 Compose 配置。
 
 ### 支付平台模式
 
-`createPaymentRuntime` 是 Web、Jobs 和认证删除步骤共用的支付工厂。非敏感 Worker var `PAYMENT_MODE` 只接受 `test` / `live`，两端 Wrangler 顶层与 `env.staging` 均显式设为 `test`；生产配置暂未启用支付。只有 `SENTRY_ENVIRONMENT=development` 缺少模式时默认 test，staging、production 和未知环境缺失模式时关闭支付：结账、支付回调、退款申请与执行、回调重放等写入入口返回 503，Jobs 事件失败并交给既有重试机制；只读页面照常显示——空间账单页（余额、用量、可退款付款，购买入口关闭）、后台账单 / 回调 / 退款列表（支付模式显示为「未配置或配置无效」，渠道全部不可用，重放与执行退款入口关闭），与公开定价页同一做法（`apps/web/src/features/billing/payment-readiness.server.ts`）。结构化日志 `billing.runtime_invalid` 只包含安全字段名与模式，公开营销定价降级为支付不可用。
+`createPaymentRuntime` 是 Web、Jobs 和认证删除步骤共用的支付工厂。非敏感 Worker var `PAYMENT_MODE` 只接受 `test` / `live`，两端 Wrangler 顶层与 `env.staging` 均显式设为 `test`，生产两端设为 `live`（生产只允许不设或 `live`，由发布检查核对）。只有 `SENTRY_ENVIRONMENT=development` 缺少模式时默认 test，staging、production 和未知环境缺失模式时关闭支付：结账、支付回调、退款申请与执行、回调重放等写入入口返回 503，Jobs 事件失败并交给既有重试机制；只读页面照常显示——空间账单页（余额、用量、可退款付款，购买入口关闭）、后台账单 / 回调 / 退款列表（支付模式显示为「未配置或配置无效」，渠道全部不可用，重放与执行退款入口关闭），与公开定价页同一做法（`apps/web/src/features/billing/payment-readiness.server.ts`）。结构化日志 `billing.runtime_invalid` 只包含安全字段名与模式，公开营销定价降级为支付不可用。
 
 | 模式 | Stripe Secret Key | PayPal API origin |
 |---|---|---|
@@ -429,7 +429,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 - [ ] 解决 路线图 Q9（模板维护资料；请为本项目建立相应记录）：确认 Stripe 正式收款主体及支持地区、账户归属；若选择仅 PayPal 或 MoR，按最终方案配置启用的 provider。代码支持 live 不代表主体已获批准。
 - [ ] 为生产配置独立数据库、KV、队列、域名与价格对象。不要复用测试数据库的 customer、subscription、payment、price ID；`billing:sync` 仍要求 `BILLING_SYNC_MODE=test`，不能用它创建 live 价格。Stripe live 价格用 `billing:sync-stripe-live`（见下文「Stripe live 价格映射」），先演练、经使用者确认后再写入。
 - [ ] 核对根配置的 `billing.appId`。同一 Stripe 账户下的各项目使用不同标识，上线后保持固定。
-- [ ] 在生产 web **和** jobs 配置 `SENTRY_ENVIRONMENT=production`、`PAYMENT_MODE=live`；staging 继续 `PAYMENT_MODE=test`，不修改 staging secrets。生产配置由上线任务单独建立。
+- [x] 在生产 web **和** jobs 配置 `SENTRY_ENVIRONMENT=production`、`PAYMENT_MODE=live`；staging 继续 `PAYMENT_MODE=test`，不修改 staging secrets。生产配置由上线任务单独建立。
 - [ ] 分别为两个 Worker 配置生产 `STRIPE_SECRET_KEY`（优先有足够业务权限的 `rk_live_`）与 `STRIPE_WEBHOOK_SECRET`。密钥通过 Wrangler secrets 安全写入，不写模板、Git、PR 或日志。
 - [ ] 在 Stripe live 环境登记 `https://<生产域名>/api/billing/webhooks/stripe`，订阅 §2 的事件并匹配固定 API 版本；取此 live endpoint 的 signing secret。不要复用 test endpoint 或本地 `stripe listen` secret；签名不通过或事件模式错配都会拒绝入账。
 - [ ] 在 PayPal live 应用取得生产 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET`，登记 `https://<生产域名>/api/billing/webhooks/paypal` 并订阅 §2 所需事件，将此 live webhook ID 配到两个 Worker 的 `PAYPAL_WEBHOOK_ID`。Sandbox 应用、账号、ID 与当前验收 runbook 保持独立。

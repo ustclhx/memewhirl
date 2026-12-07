@@ -155,7 +155,7 @@
       }
     },
     // add-cloud-production-neon 2.1：生产绑定与 staging 一一对应，不复用任何 staging ID（production runbook §8.B）。
-    // 不设 PAYMENT_MODE（Q9 前支付关闭）、AI_FAULT_INJECTION（生产禁止）与 UI_PREVIEW（组件预览页生产 404）；Turnstile 站点 memewhirl-production 仅允许本项目的生产域名。
+    // PAYMENT_MODE 只能是 live（不设时收款关闭），不设 AI_FAULT_INJECTION（生产禁止）与 UI_PREVIEW（组件预览页生产 404）；Turnstile 站点 memewhirl-production 仅允许本项目的生产域名。
     "production": {
       "name": "memewhirl-web-production",
       "observability": { "enabled": true, "head_sampling_rate": 1, "traces": { "enabled": false } },
@@ -168,6 +168,8 @@
       "ai": { "binding": "AI" },
       "vars": {
         "SENTRY_ENVIRONMENT": "production",
+        // 正式收款（check-wrangler-envs：生产只允许不设或 live；不设时收款关闭）
+        "PAYMENT_MODE": "live",
         "PLAUSIBLE_DOMAIN": "memewhirl",
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
         // pvuv 的公开 site id，可由 `pnpm growth:provision --only pvuv --write-config` 写入
