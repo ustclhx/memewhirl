@@ -149,7 +149,7 @@
     },
     // add-cloud-production-neon 2.1：生产绑定与 staging 一一对应（production runbook §8.B）。
     // MemeWhirl 生产 KV 与 Hyperdrive 已建（2026-12-06），编号按约定名称由 pnpm deploy:resources 解析后固定于此。
-    // 无真实用户期间用 reduced Cron，开放支付前显式改回 default（成本基线见 production-neon §4）；不设 PAYMENT_MODE / AI_FAULT_INJECTION。
+    // 开放收款起用 default Cron（付款对账、补投按时跑；成本基线见 production-neon §4）；PAYMENT_MODE 只能是 live，不设 AI_FAULT_INJECTION。
     "production": {
       "name": "memewhirl-jobs-production",
       // 真实生成开关：首发 closed，开放时与 web 一起改为 open 再发布（关闭时不排出梗队列、不执行媒体任务）
@@ -159,10 +159,12 @@
       "preview_urls": false,
       "vars": {
         "SENTRY_ENVIRONMENT": "production",
+        // 正式收款（check-wrangler-envs：生产只允许不设或 live；不设时收款关闭）
+        "PAYMENT_MODE": "live",
         "APP_URL": "https://memewhirl.com",
         "PLAUSIBLE_DOMAIN": "memewhirl",
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
-        "CRON_PROFILE": "reduced",
+        "CRON_PROFILE": "default",
         "R2_ACCOUNT_ID": "",
         "R2_FILES_BUCKET": "memewhirl-files-production",
         // 注册验证与验证码邮件经 Resend 发出（发信域 mail.memewhirl.com），RESEND_API_KEY 随首发密钥上传
@@ -212,7 +214,7 @@
         ]
       },
       "triggers": {
-        "crons": ["* * * * *", "*/30 * * * *", "0 3 * * *", "0 * * * *", "0 4 * * *"]
+        "crons": ["* * * * *", "*/5 * * * *", "0 3 * * *", "0 * * * *", "*/10 * * * *", "0 4 * * *"]
       }
     }
   }

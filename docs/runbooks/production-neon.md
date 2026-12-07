@@ -243,7 +243,7 @@ GRANT pg_read_all_data TO readonly;
 | 限流 namespace | 为本项目环境分配三个独立整数 | 与 staging、本地不共享计数 |
 | Worker `memewhirl-web-staging` / `memewhirl-jobs-staging` | `memewhirl-web-production` / `memewhirl-jobs-production`（首次发布创建） | web 绑定自定义域名为本项目生产域名 |
 
-生产 vars 必须包含监控标签 `SENTRY_ENVIRONMENT=production` 和本项目的 HTTPS 地址 `APP_URL`，禁止设置 `PAYMENT_MODE` 和 `BILLING_MOCK`。Web 和 Jobs 的生产构建写入固定环境标识，运行时更改支付变量或监控标签均无法开启模拟收款。部署在迁移前核对 Web 构建产物记录的 `targetEnvironment` 和 Jobs 发布配置中的 `define.__DEPLOY_ENV__` 均指向 production，并检查两个 Worker 的密钥名称，禁止覆盖支付模式、模拟开关或生产监控标签。Jobs 的 `CRON_PROFILE` 按本项目调度需求选择。资源创建后把 ID 写入两个 `wrangler.jsonc` 的 `env.production`，以 `wrangler deploy --dry-run --env production` 与绑定名一致性检查验证。
+生产 vars 必须包含监控标签 `SENTRY_ENVIRONMENT=production` 和本项目的 HTTPS 地址 `APP_URL`，`PAYMENT_MODE` 只能不设（收款关闭）或为 `live`（正式收款），禁止设置 `BILLING_MOCK`（`scripts/production/check-wrangler-envs.mjs` 检查）。Web 和 Jobs 的生产构建写入固定环境标识，运行时更改支付变量或监控标签均无法开启模拟收款。部署在迁移前核对 Web 构建产物记录的 `targetEnvironment` 和 Jobs 发布配置中的 `define.__DEPLOY_ENV__` 均指向 production，并检查两个 Worker 的密钥名称，禁止覆盖支付模式、模拟开关或生产监控标签。Jobs 的 `CRON_PROFILE` 按本项目调度需求选择。资源创建后把 ID 写入两个 `wrangler.jsonc` 的 `env.production`，以 `wrangler deploy --dry-run --env production` 与绑定名一致性检查验证。
 
 **C. 生产 Worker secrets**——名称以首发清单为准（`scripts/production/first-release-secrets.mjs` 的 `FIRST_RELEASE_REQUIRED`，正式阶段另加两端 `SENTRY_DSN`，见 §9），值需用户提供或新生成（如 `BETTER_AUTH_SECRET` 新随机值，OAuth / Turnstile 需为本项目生产域名新建生产应用）。
 
