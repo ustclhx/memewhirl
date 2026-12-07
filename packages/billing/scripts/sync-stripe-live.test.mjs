@@ -870,35 +870,4 @@ test('回滚演练：目录里的价格已映射但本地没在卖，标出要�
   assert.ok(report.lines.includes('  - pro USD 2500 /month price_current_new'))
 })
 
-test('写入：读账户账单前缀时 Stripe 报错，写明步骤、受影响套餐和安全错误码，Stripe 与库都零写入', async () => {
-  const { db, plans, writes } = mixedCatalog()
-  const stripe = offlineStripe(plans, ['LONG MERCH'])
-  const denied = async (input, init) =>
-    new URL(String(input)).pathname === '/v1/account'
-      ? Response.json(
-          {
-            error: {
-              type: 'invalid_request_error',
-              code: 'secret_key_required',
-              message: `detail-text ${nested}`,
-            },
-          },
-          { status: 403 },
-        )
-      : stripe.fetchFn(input, init)
-  const config = liveSyncConfig({
-    ...base,
-    BILLING_SYNC_CONFIRM: 'stripe-live',
-    BILLING_SYNC_STATEMENT_PREFIX: 'LONG MERCH',
-  })
-  const error = await runLiveSync(config, 'ARCANUMBER', mixedDeps(db, denied)).catch((e) => e)
-  const lines = failureLines(error).join('\n')
-  assert.match(
-    lines,
-    /step "read the account statement prefix" for the Stripe account \(secret_key_required\)/,
-  )
-  assert.match(lines, /affected subscription plans: pro, team/)
-  assertNoLeak(lines, 'detail-text')
-  assert.equal(stripe.calls.writes, 0)
-  assert.equal(writes.length, 0)
-})
+// 模板「读账户账单前缀时 Stripe 报错」用例需要待建的订阅商品，MemeWhirl 只有积分包、走不到这一步（同上）。
