@@ -10,4 +10,9 @@ export const memeServerConfig: Readonly<Record<MemeId, MemeServer>> = {
     modelKey: 'meme-hug',
     fixedParams: {},
   },
+  // 与跳舞同一个图生视频模型和定价，只换提示词
+  sway: {
+    modelKey: 'meme-dance',
+    fixedParams: {},
+  },
 }

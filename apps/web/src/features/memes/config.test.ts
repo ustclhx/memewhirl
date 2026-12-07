@@ -51,7 +51,11 @@ describe('梗配置', () => {
   })
 
   it('公开与服务器配置不含提示词，每个梗按 id 从密钥取值', () => {
-    const fixtures: Record<string, string> = { dance: 'fixture dance', hug: 'fixture hug' }
+    const fixtures: Record<string, string> = {
+      dance: 'fixture dance',
+      hug: 'fixture hug',
+      sway: 'fixture sway',
+    }
     const secret = JSON.stringify(fixtures)
     for (const meme of memes) {
       const config = memeServerConfig[meme.id]
