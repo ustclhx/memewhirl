@@ -3,6 +3,7 @@ import Stripe from 'stripe'
 import { describe, expect, it } from 'vitest'
 import {
   CatalogMappingConflictError,
+  CatalogSyncStepError,
   type CheckoutInput,
   type PlanSyncInput,
   type RefundInput,
@@ -192,7 +193,7 @@ describe('Stripe checkout and transport', () => {
       })
       const request = mock.requests[0]
       expect(request?.headers.get('stripe-version')).toBe(STRIPE_API_VERSION)
-      expect(request?.headers.get('idempotency-key')).toBe(`v3:${input.idempotencyKey}`)
+      expect(request?.headers.get('idempotency-key')).toBe(`v4:${input.idempotencyKey}`)
       expect(request?.body.get('mode')).toBe(mode === 'one_time' ? 'payment' : mode)
       expect(request?.body.get('managed_payments[enabled]')).toBe('false')
       expect(request?.body.get('adaptive_pricing[enabled]')).toBe('false')
@@ -239,7 +240,7 @@ describe('Stripe checkout and transport', () => {
     expect(first.providerRef).toBe('cs_new_version')
     expect(await operations.createCheckout(input)).toEqual(first)
     expect(requests).toHaveLength(2)
-    expect(requests[0]?.key).toBe(`v3:${oldKey}`)
+    expect(requests[0]?.key).toBe(`v4:${oldKey}`)
     expect(requests[1]).toEqual(requests[0])
   })
 
@@ -275,6 +276,50 @@ describe('Stripe checkout and transport', () => {
     expect(parseStripeMetadata({ ...metadata, workspaceId: 'not-uuid' })).toBeNull()
     expect(parseStripeMetadata(metadata)).toEqual(metadata)
     mock.complete()
+  })
+})
+
+describe('结账前建 Stripe 客户', () => {
+  it('创建请求只带按空间不变的参数（幂等键按空间），邮箱随后单独写到客户上', async () => {
+    const created = { id: 'cus_workspace', object: 'customer', email: null }
+    const mock = mockStripe([
+      { method: 'POST', path: '/v1/customers', body: created },
+      { method: 'POST', path: '/v1/customers/cus_workspace', body: created },
+      { method: 'POST', path: '/v1/customers', body: created },
+      { method: 'POST', path: '/v1/customers/cus_workspace', body: created },
+    ])
+    const operations = createStripeOperations(
+      createStripeClient('sk_test_offline_only', mock.fetch),
+      'app-test',
+    )
+    expect(await operations.ensureCustomer({ workspaceId, email: 'one@example.com' })).toBe(
+      'cus_workspace',
+    )
+    // 同一空间的另一位所有者：同一个幂等键、同样的创建参数，得到同一个客户
+    expect(await operations.ensureCustomer({ workspaceId, email: 'two@example.com' })).toBe(
+      'cus_workspace',
+    )
+    const [createA, updateA, createB, updateB] = mock.requests
+    for (const create of [createA, createB]) {
+      expect(create?.headers.get('idempotency-key')).toBe(`saas:customer:${workspaceId}`)
+      expect([...(create?.body.keys() ?? [])].sort()).toEqual([
+        'metadata[app]',
+        'metadata[workspaceId]',
+      ])
+      expect(create?.body.get('metadata[workspaceId]')).toBe(workspaceId)
+    }
+    expect(createB?.body.toString()).toBe(createA?.body.toString())
+    expect(updateA?.body.get('email')).toBe('one@example.com')
+    expect(updateB?.body.get('email')).toBe('two@example.com')
+    mock.complete()
+    await expect(
+      createStripeOperations(createStripeClient('sk_test_offline_only', mock.fetch)).ensureCustomer(
+        {
+          workspaceId: 'not-a-uuid',
+          email: 'buyer@example.com',
+        },
+      ),
+    ).rejects.toThrow('UUID')
   })
 })
 
@@ -649,10 +694,332 @@ describe('Stripe refunds and immutable plan prices', () => {
         body: { error: { type: 'authentication_error', message: 'Invalid offline test key' } },
       },
     ])
-    await expect(mock.operations.syncPlan(sync)).rejects.toBeInstanceOf(
-      Stripe.errors.StripeAuthenticationError,
+    const error = await mock.operations.syncPlan(sync).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(CatalogSyncStepError)
+    expect(error).toMatchObject({ step: 'look up the product', product: productId })
+    expect((error as Error).cause).toBeInstanceOf(Stripe.errors.StripeAuthenticationError)
+    mock.complete()
+  })
+
+  const missingProduct = (path: string): MockReply => ({
+    method: 'GET',
+    path,
+    status: 404,
+    body: {
+      error: {
+        type: 'invalid_request_error',
+        code: 'resource_missing',
+        param: 'product',
+        message: `No such product: '${productId}'`,
+      },
+    },
+  })
+
+  it('首次建价：商品还不存在时按商品查价格视为没有已建价格，接着建商品再建价格', async () => {
+    const mock = mockStripe([
+      page([]),
+      page([]),
+      missingProduct('/v1/prices'),
+      missingProduct(`/v1/products/${productId}`),
+      { method: 'POST', path: '/v1/products', body: { id: productId } },
+      { method: 'POST', path: '/v1/prices', body: { id: 'price_first', active: true } },
+    ])
+    const result = await mock.operations.syncPlan(sync).catch((error: unknown) => error)
+    expect(mock.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /v1/prices',
+      'GET /v1/prices',
+      'GET /v1/prices',
+      `GET /v1/products/${productId}`,
+      'POST /v1/products',
+      'POST /v1/prices',
+    ])
+    expect(mock.requests[2]?.query.get('product')).toBe(productId)
+    expect(result).toEqual({ providerPriceId: 'price_first', active: true })
+    expect(mock.requests[4]?.body.get('id')).toBe(productId)
+    expect(mock.requests[5]?.body.get('product')).toBe(productId)
+    mock.complete()
+  })
+
+  it('同步某一步请求失败：报错写明步骤和对象编号，原错误留在 cause', async () => {
+    const mapped = mockStripe([
+      {
+        method: 'GET',
+        path: '/v1/prices/price_current',
+        status: 404,
+        body: { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'x' } },
+      },
+    ])
+    const lost = await mapped.operations
+      .syncPlan({ ...sync, providerPriceId: 'price_current' })
+      .catch((error: unknown) => error)
+    expect(lost).toBeInstanceOf(CatalogSyncStepError)
+    expect(lost).toMatchObject({
+      step: 'look up the mapped price',
+      price: 'price_current',
+      planPriceId,
+      reason: 'resource_missing',
+    })
+    expect((lost as Error).message).toBe(
+      'stripe request failed at step "look up the mapped price" for price price_current (resource_missing)',
+    )
+    mapped.complete()
+    // 按查找键查价失败：同时带上查找键和已知的商品编号
+    const keyed = mockStripe([
+      {
+        method: 'GET',
+        path: '/v1/prices',
+        status: 403,
+        body: {
+          error: { type: 'invalid_request_error', code: 'secret_key_required', message: 'x' },
+        },
+      },
+    ])
+    const keyedError = await keyed.operations.syncPlan(sync).catch((error: unknown) => error)
+    expect(keyedError).toMatchObject({
+      step: 'find created prices by lookup key',
+      lookupKey: `memewhirl_plan_price_${planPriceId}`,
+      product: productId,
+      reason: 'secret_key_required',
+    })
+    expect((keyedError as Error).message).toContain(
+      `lookup key memewhirl_plan_price_${planPriceId} on product ${productId}`,
+    )
+    keyed.complete()
+    const product = mockStripe([
+      ...noRemotePrice,
+      missingProduct(`/v1/products/${productId}`),
+      {
+        method: 'POST',
+        path: '/v1/products',
+        status: 400,
+        body: {
+          error: { type: 'invalid_request_error', code: 'parameter_missing', message: 'x' },
+        },
+      },
+    ])
+    await expect(product.operations.syncPlan(sync)).rejects.toMatchObject({
+      step: 'create the product',
+      product: productId,
+      reason: 'parameter_missing',
+    })
+    product.complete()
+  })
+
+  it('报错不回显不合格式的映射值、不认可的错误码和 Stripe 的说明文字', async () => {
+    const secret = 'acme-private-token-abc'
+    const mock = mockStripe([
+      {
+        method: 'GET',
+        path: `/v1/prices/${secret}`,
+        status: 404,
+        body: {
+          error: {
+            type: 'invalid_request_error',
+            code: 'private-code-xyz',
+            message: `No such price: '${secret}' detail-text`,
+          },
+        },
+      },
+    ])
+    const error = await mock.operations
+      .syncPlan({ ...sync, providerPriceId: secret })
+      .catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(CatalogSyncStepError)
+    const printed = [(error as Error).message, ...(error as CatalogSyncStepError).instructions()]
+    expect(printed.join('\n')).toContain('price [unrecognized price id] (invalid_request_error)')
+    for (const leaked of [secret, 'private-code-xyz', 'detail-text'])
+      expect(printed.join('\n')).not.toContain(leaked)
+    mock.complete()
+  })
+
+  it('按商品查价翻页中途报资源不存在（缺的是游标）：带步骤和商品编号失败，不建价格', async () => {
+    const legacyMatch = { ...remoteCreated, id: 'price_legacy' }
+    const mock = mockStripe([
+      page([]),
+      page([]),
+      page([legacyMatch], true),
+      {
+        method: 'GET',
+        path: '/v1/prices',
+        status: 404,
+        body: {
+          error: {
+            type: 'invalid_request_error',
+            code: 'resource_missing',
+            param: 'starting_after',
+            message: 'No such price',
+          },
+        },
+      },
+    ])
+    const error = await mock.operations.syncPlan(sync).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({
+      step: 'find created prices on the product',
+      product: productId,
+      reason: 'resource_missing',
+    })
+    expect(mock.requests[3]?.query.get('starting_after')).toBe('price_legacy')
+    expect(mock.requests.filter((r) => r.method === 'POST')).toEqual([])
+    mock.complete()
+  })
+
+  it('按商品查价第一页报资源不存在、指明的是别的字段：不查商品、不建，带步骤和商品编号失败', async () => {
+    const mock = mockStripe([
+      page([]),
+      page([]),
+      {
+        method: 'GET',
+        path: '/v1/prices',
+        status: 404,
+        body: {
+          error: {
+            type: 'invalid_request_error',
+            code: 'resource_missing',
+            param: 'price',
+            message: 'x',
+          },
+        },
+      },
+    ])
+    await expect(mock.operations.syncPlan(sync)).rejects.toMatchObject({
+      step: 'find created prices on the product',
+      product: productId,
+      reason: 'resource_missing',
+    })
+    expect(mock.requests.map((r) => `${r.method} ${r.path}`)).toEqual(
+      Array(3).fill('GET /v1/prices'),
     )
     mock.complete()
+  })
+
+  it('按商品查价第一页报资源不存在但没指明缺什么：单独查商品确认不存在才继续建，商品存在就失败', async () => {
+    const unnamed: MockReply = {
+      method: 'GET',
+      path: '/v1/prices',
+      status: 404,
+      body: { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'x' } },
+    }
+    const absent = mockStripe([
+      page([]),
+      page([]),
+      unnamed,
+      missingProduct(`/v1/products/${productId}`),
+      missingProduct(`/v1/products/${productId}`),
+      { method: 'POST', path: '/v1/products', body: { id: productId } },
+      { method: 'POST', path: '/v1/prices', body: { id: 'price_first', active: true } },
+    ])
+    expect(await absent.operations.syncPlan(sync)).toEqual({
+      providerPriceId: 'price_first',
+      active: true,
+    })
+    absent.complete()
+    const present = mockStripe([
+      page([]),
+      page([]),
+      unnamed,
+      { method: 'GET', path: `/v1/products/${productId}`, body: { id: productId } },
+    ])
+    await expect(present.operations.syncPlan(sync)).rejects.toMatchObject({
+      step: 'find created prices on the product',
+      product: productId,
+    })
+    expect(present.requests.filter((r) => r.method === 'POST')).toEqual([])
+    present.complete()
+  })
+
+  /** 有状态的离线 Stripe：按真实规则记住建过的商品和价格，按查找键、商品与在售状态查询 */
+  function statefulStripe(preset: { products?: string[] } = {}) {
+    const products = new Set(preset.products ?? [])
+    const prices: Record<string, unknown>[] = []
+    const writes: string[] = []
+    const missing = (param: string) =>
+      Response.json(
+        { error: { type: 'invalid_request_error', code: 'resource_missing', param, message: 'x' } },
+        { status: 404 },
+      )
+    const fetchFn: typeof fetch = async (input, init) => {
+      const url = new URL(String(input))
+      const method = init?.method ?? 'GET'
+      const body = new URLSearchParams(String(init?.body ?? ''))
+      const query = url.searchParams
+      if (method === 'GET' && url.pathname === '/v1/prices') {
+        const product = query.get('product')
+        if (product && !products.has(product)) return missing('product')
+        const key = query.get('lookup_keys[0]')
+        const active = query.get('active') === 'true'
+        const data = prices.filter(
+          (p) =>
+            p.active === active &&
+            (key === null || p.lookup_key === key) &&
+            (product === null || p.product === product),
+        )
+        return Response.json({ object: 'list', data, has_more: false })
+      }
+      const one = /^\/v1\/prices\/(\w+)$/.exec(url.pathname)
+      if (method === 'GET' && one) {
+        const found = prices.find((p) => p.id === one[1])
+        return found ? Response.json(found) : missing('price')
+      }
+      const product = /^\/v1\/products\/(\w+)$/.exec(url.pathname)
+      if (method === 'GET' && product)
+        return products.has(product[1] ?? '')
+          ? Response.json({ id: product[1], object: 'product' })
+          : missing('id')
+      if (method === 'POST' && url.pathname === '/v1/products') {
+        writes.push('product')
+        products.add(body.get('id') ?? '')
+        return Response.json({ id: body.get('id'), object: 'product' })
+      }
+      if (method === 'POST' && url.pathname === '/v1/prices') {
+        writes.push('price')
+        const interval = body.get('recurring[interval]')
+        const created = {
+          id: `price_stateful_${prices.length + 1}`,
+          object: 'price',
+          active: body.get('active') === 'true',
+          product: body.get('product'),
+          unit_amount: Number(body.get('unit_amount')),
+          currency: body.get('currency'),
+          recurring: interval ? { interval, interval_count: 1 } : null,
+          lookup_key: body.get('lookup_key'),
+          metadata: {
+            planId: body.get('metadata[planId]'),
+            planPriceId: body.get('metadata[planPriceId]'),
+          },
+        }
+        prices.push(created)
+        return Response.json(created)
+      }
+      throw new Error(`Unexpected offline request: ${method} ${url.pathname}`)
+    }
+    return {
+      operations: createStripeOperations(createStripeClient('sk_test_offline_only', fetchFn)),
+      writes,
+      products,
+    }
+  }
+
+  it('同一份有状态替身：首次建价建商品和价格；本地回写没提交与已映射两种重跑都不再写', async () => {
+    const stripe = statefulStripe()
+    const first = await stripe.operations.syncPlan(sync)
+    expect(first).toEqual({ providerPriceId: 'price_stateful_1', active: true })
+    expect(stripe.writes).toEqual(['product', 'price'])
+    expect(stripe.products.has(productId)).toBe(true)
+    // 本地回写没提交：仍是占位，按查找键找回同一条
+    expect(await stripe.operations.syncPlan(sync)).toEqual(first)
+    // 已映射：按原编号核对
+    expect(
+      await stripe.operations.syncPlan({ ...sync, providerPriceId: first.providerPriceId }),
+    ).toEqual(first)
+    expect(stripe.writes).toEqual(['product', 'price'])
+  })
+
+  it('同一份有状态替身：商品已按固定编号预建时只建价格，重跑不再写', async () => {
+    const stripe = statefulStripe({ products: [productId] })
+    const first = await stripe.operations.syncPlan(sync)
+    expect(stripe.writes).toEqual(['price'])
+    expect(await stripe.operations.syncPlan(sync)).toEqual(first)
+    expect(stripe.writes).toEqual(['price'])
   })
 
   it('Stripe 已建、本地回写没提交且幂等记录已过期：按查找键找回原价格，不再新建', async () => {
@@ -780,9 +1147,9 @@ describe('Stripe refunds and immutable plan prices', () => {
         },
       },
     ])
-    await expect(mock.operations.syncPlan(sync)).rejects.toBeInstanceOf(
-      Stripe.errors.StripeInvalidRequestError,
-    )
+    const error = await mock.operations.syncPlan(sync).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ step: 'create the price', product: productId })
+    expect((error as Error).cause).toBeInstanceOf(Stripe.errors.StripeInvalidRequestError)
     mock.complete()
   })
 
