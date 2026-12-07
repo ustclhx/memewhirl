@@ -402,11 +402,13 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 ## 8. 支付模式与生产切换清单
 
-### 本地与预发模拟收款
+### 本地模拟收款与预发 Stripe 沙盒
 
 MemeWhirl 预发不开模拟收款：收款接 Stripe「MemeWhirl 沙盒」（测试模式，`PAYMENT_MODE=test`），密钥与通知端点签名密钥存钥匙串 `memewhirl-staging-stripe-secret-key`、`memewhirl-staging-stripe-webhook-secret` 并写入两个预发 Worker；通知端点按正式站同样的 API 版本和事件用接口建在沙盒里。本地开发需要模拟收款时，在 Web、Jobs 各自的 `.dev.vars` 加 `BILLING_MOCK="enabled"` 后重启。`billing.providers` 预发与生产共用；MemeWhirl 目前只填 `['stripe']`（PayPal 商家账户受限，见 template.config.ts 注释）。
 
-首次为本地或预发环境上架模拟收款报价时，确认数据库连接指向该环境后，运行 `pnpm billing:seed --enable-new-prices`。已上架积分包本次新增的报价会立即启用。直接运行 `pnpm billing:seed` 时，新增报价默认停用。两种命令都会保留已有积分包和报价的上下架状态；渠道同步（`billing:sync`）会启用积分包已上架、平台仍可售的报价，调价时停用同槽位的旧价。目录初始化只写数据库，模拟收款需在对应部署单独开启。
+首次为本地环境上架模拟收款报价时，确认数据库连接指向该环境后，运行 `pnpm billing:seed --enable-new-prices`。已上架积分包本次新增的报价会立即启用。直接运行 `pnpm billing:seed` 时，新增报价默认停用。两种命令都会保留已有积分包和报价的上下架状态；渠道同步（`billing:sync`）会启用积分包已上架、平台仍可售的报价，调价时停用同槽位的旧价。目录初始化只写数据库，模拟收款需在对应部署单独开启。
+
+预发换沙盒或换价格时：用沙盒密钥对预发 app 库运行 `BILLING_SYNC_MODE=test pnpm billing:sync`（只同步 `billing.providers` 启用的渠道，现在应报 3 条 Stripe 映射，PayPal 映射保持原状），再核对三档在售报价的 Stripe 映射都是沙盒里的 `price_`。验收：同一账号先后打开两个积分包结账页、都用测试卡 4242 付款，核对两笔购买都 `paid`、各发 100 积分，`billing_customer` 只有一行，两次结账完成通知里的客户相同（`apps/web/e2e-live/stripe-acceptance.spec.ts` 的连续结账用例，`STAGING_URL` 加只读库连接串可直接跑）。
 
 两个渠道都能用已启用的报价进入站内模拟收银页，无需支付平台密钥或价格同步。选择 **Simulate payment** 后由服务端构造签名事件，进入现有 Webhook 入账与通知流程。确认时会重新核对商品和价格；两者任一下架，订单保持待付款，页面提示无法购买。选择 **Cancel** 可返回账单页。
 

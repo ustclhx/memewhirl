@@ -68,7 +68,7 @@ psql "$NEON_APP_URL" -X -c "select p.key, pp.provider, pp.amount, pp.currency, p
   where p.key in ('credits_100', 'credits_300', 'credits_750') order by p.sort, pp.provider"
 ```
 
-本项目初始目录应为 free、credits_100、credits_300、credits_750，两次执行行数与 ID 相同。`--enable-new-prices` 只上架本次新增的报价，重跑保留已有报价的启停状态。三个商品的六条 USD 报价应分别对应 499、1299、2999。模拟购买需要商品和报价均已上架。切回支付平台测试前同步测试报价，见 [P2 支付联通](./p2-payment-integration.md)。
+本项目初始目录应为 free、credits_100、credits_300、credits_750，两次执行行数与 ID 相同。`--enable-new-prices` 只上架本次新增的报价，重跑保留已有报价的启停状态。三个商品的六条 USD 报价应分别对应 499、1299、2999。预发收款接 Stripe 沙盒（不再模拟收款）：seed 后用沙盒密钥运行 `BILLING_SYNC_MODE=test pnpm billing:sync`，核对三档在售报价都映射到沙盒的 `price_`，购买需要商品和报价均已上架；验收步骤见 [计费 §8](../05-billing.md#8-支付模式与生产切换清单) 与 [P2 支付联通](./p2-payment-integration.md)。
 
 
 ## 3. Hyperdrive 与切换

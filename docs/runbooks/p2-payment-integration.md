@@ -9,7 +9,7 @@
 | web、jobs 运行时 | `PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET` | sandbox REST App；工厂固定 sandbox |
 | web、jobs 运行时 | `PAYPAL_WEBHOOK_ID` | 同一 App、同一 staging URL 的已注册 Webhook ID，不是事件 ID |
 | 本机 sync CLI | `BILLING_SYNC_MODE=test`、`STRIPE_SECRET_KEY` | 测试开关与同一 Stripe 测试环境的 secret key |
-| 本机 sync CLI | `PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET` | 同一 PayPal sandbox App；CLI 不要求 Webhook ID |
+| 本机 sync CLI | `PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET` | 只在 `billing.providers` 含 PayPal 时必填（MemeWhirl 暂停 PayPal 期间不需要）；同一 PayPal sandbox App；CLI 不要求 Webhook ID |
 | 本机 seed / sync CLI | `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` | 直连目标 staging 的 **app** DML 连接，不能误用本 worktree 开发库或生产库 |
 
 运行时和 CLI 共用同一套支付变量名。在仓库根目录复制模板后，只在本地文件填入真值：
@@ -132,7 +132,7 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="$NEON_APP_URL" BILLING
 
 seed 会 upsert 示例套餐，不能当成不会覆盖配置的只读操作。三档积分包的美元最小货币单位为 499、1299、2999，对应 100、300、750 积分，有效期 365 天。free 提供基础权益。
 
-预期每次 sync 报 6 个映射，本地有效报价不再 `unsynced:*`。Stripe 三个 Price，PayPal 三个积分包均使用本地 `paypal:credit_pack:{plan_price.id}` 标识，按金额创建 Order，**不会出现 PayPal 积分包 Plan**。同步只保存平台映射号，保留已有价格的启停状态；要提供结账，商品与价格都需要已启用。第二次成功执行前后本地 ID、远端 ID、金额/币种/周期以及远端对象数量不变，保存两轮快照。平台幂等请求保留时间不能代替本地持久化映射；远端创建成功但本地保存失败时，先人工对账，不删库映射盲目重跑。
+sync 只同步 `billing.providers` 启用的渠道：两家都启用时每次报 6 个映射；MemeWhirl 暂停 PayPal 期间只报 3 条 Stripe 映射，PayPal 映射保持原状。启用渠道的有效报价不再 `unsynced:*`。Stripe 三个 Price，PayPal 三个积分包均使用本地 `paypal:credit_pack:{plan_price.id}` 标识，按金额创建 Order，**不会出现 PayPal 积分包 Plan**。同步保存平台映射号，并启用积分包已上架、平台仍可售的报价，调价时停用同槽位的旧价；要提供结账，商品与价格都需要已启用。第二次成功执行前后本地 ID、远端 ID、金额/币种/周期以及远端对象数量不变，保存两轮快照。平台幂等请求保留时间不能代替本地持久化映射；远端创建成功但本地保存失败时，先人工对账，不删库映射盲目重跑。
 
 ## 6. 可审计验收数据
 
