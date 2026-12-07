@@ -2,9 +2,10 @@ import { findMeme } from '@web/features/memes/config.ts'
 import { m } from '@web/paraglide/messages.js'
 import { z } from 'zod'
 
+// 梗名称文案键为 media_meme_<梗 id>，每个梗都要有（client.test.ts 检查）；已下线的梗退回通用名称
 export function memeDisplayName(id: string) {
-  if (id === 'dance') return m.media_meme_dance()
-  if (id === 'hug') return m.media_meme_hug()
+  const name = (m as unknown as Record<string, (() => string) | undefined>)[`media_meme_${id}`]
+  if (findMeme(id) && name) return name()
   return findMeme(id)?.name ?? m.media_video()
 }
 

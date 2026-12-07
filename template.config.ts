@@ -71,7 +71,7 @@ export default defineTemplateConfig({
         },
       },
     ],
-    // 梗卡片（编号产品矩阵）：第一版两类梗；image 省略时显示占位框，示例素材到位后填 src
+    // 梗卡片（编号产品矩阵）：与梗配置一一对应；image 省略时显示占位框，示例素材到位后填 src
     products: [
       {
         title: { en: 'Dance', zh: '跳舞' },
@@ -94,6 +94,19 @@ export default defineTemplateConfig({
           zh: '用一张同框图做拥抱视频。',
         },
         primary: { label: { en: 'Make a hug video', zh: '做拥抱视频' }, href: '/create?meme=hug' },
+        secondaryHref: '/pricing',
+        secondaryLabel: { en: 'Pricing', zh: '定价' },
+      },
+      {
+        title: { en: 'Sway', zh: '摇摆舞' },
+        description: {
+          en: 'Make a side-to-side sway video from one full-body picture.',
+          zh: '用一张全身图做左右摇摆视频。',
+        },
+        primary: {
+          label: { en: 'Make a sway video', zh: '做摇摆舞视频' },
+          href: '/create?meme=sway',
+        },
         secondaryHref: '/pricing',
         secondaryLabel: { en: 'Pricing', zh: '定价' },
       },

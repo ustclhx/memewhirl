@@ -22,7 +22,7 @@ GITHUB_CLIENT_ID=fake-github-client-id
 GITHUB_CLIENT_SECRET=fake-github-client-secret
 
 # 本地生成梗视频时，在 .dev.vars 填写按梗 id 对应提示词的 JSON 对象。
-# 格式示例（仅测试用）：{"dance":"fixture-dance","hug":"fixture-hug"}
+# 格式示例（仅测试用）：{"dance":"fixture-dance","hug":"fixture-hug","sway":"fixture-sway"}
 MEME_PROMPTS=
 
 # 文件直传需要 FILES 桶的 S3 凭据；本地 R2 binding 是 Miniflare 模拟，
