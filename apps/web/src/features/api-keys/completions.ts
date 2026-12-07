@@ -155,7 +155,7 @@ export async function handleCompletions(
       },
       {
         ...deps,
-        // 与计费、publicApi 开关一样按注入的模板配置判断文字对话是否开放
+        // 公开补全与站内对话用同一份文字开关与策略（项目配置）
         textConfig: deps.textConfig ?? deps.config.ai.text,
         rateLimiter: undefined,
         entitlements: async () => context.entitlements,

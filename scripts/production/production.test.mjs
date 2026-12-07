@@ -357,12 +357,16 @@ test('backup probe client and restore check follow the production Postgres major
     Number(probe[1]) >= PRODUCTION_PG_MAJOR,
     'raise the backup probe image to the production major',
   )
-  // 运维手册写明的生产主版本与常量一致
+  // 运维手册 §1 写明的生产主版本与常量一致
   const runbook = readFileSync(
     new URL('../../docs/runbooks/production-neon.md', import.meta.url),
     'utf8',
   )
-  assert.match(runbook, new RegExp(`Postgres ${PRODUCTION_PG_MAJOR}`))
+  assert.match(runbook, new RegExp(`创建独立项目 \\S+、Postgres ${PRODUCTION_PG_MAJOR}`))
+  assert.match(
+    buildChecks({ expectedMigrations: 1 })[0].sql,
+    new RegExp(`>= ${PRODUCTION_PG_MAJOR * 10000}`),
+  )
 })
 
 test('restore checks compare migrations with the journal and add role checks only on request', () => {

@@ -1,11 +1,17 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { delimiter } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, type Page, test } from '@playwright/test'
 import { switchWorkspace } from '../workspace-switch.ts'
 
 const runFile = promisify(execFile)
+/** 认证错误文案取自文案文件，不在测试里写死 */
+const authError = (locale: 'en' | 'zh', key: string): string =>
+  JSON.parse(
+    readFileSync(new URL(`../../messages/${locale}/auth-errors.json`, import.meta.url), 'utf8'),
+  )[key]
 const PASSWORD = 'correct-horse-battery'
 const copy =
   process.env.SELFHOST_LOCALE === 'zh'
@@ -20,7 +26,7 @@ const copy =
         verificationSent: (email: string) => `已向 ${email} 发送验证链接，请先验证邮箱再登录。`,
         emailVerified: '邮箱已验证',
         continue: '继续',
-        emailNotVerified: '请先验证邮箱，我们已向你发送新的验证链接。',
+        emailNotVerified: authError('zh', 'auth_error_email_not_verified'),
         personal: '个人空间',
         team: '团队空间',
         owner: '你的角色：owner',
@@ -38,8 +44,7 @@ const copy =
           `We sent a verification link to ${email}. Verify your email address, then sign in.`,
         emailVerified: 'Email verified',
         continue: 'Continue',
-        emailNotVerified:
-          'Please verify your email address first. We have sent you a new verification link.',
+        emailNotVerified: authError('en', 'auth_error_email_not_verified'),
         personal: 'Personal workspace',
         team: 'Team workspace',
         owner: 'Your role: owner',

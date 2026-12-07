@@ -250,7 +250,13 @@ export interface PaymentProvider {
   getPayment(payment: PaymentReference): Promise<PaymentSnapshot>
   /**
    * active：远端价格是否仍可售（Stripe 归档的价格为 false）；不提供时按可售处理。
-   * 目录同步从不启用本地价格；本地已上架而远端已归档时停用本地价格。
+   * 同步只在远端可售且套餐启用时启用本地价格。
    */
   syncPlan(input: PlanSyncInput): Promise<{ providerPriceId: string; active?: boolean }>
+  /**
+   * 调价时归档被替换的旧价格（只停用，不删除、不改编号；已有订阅照旧按旧价续费）。
+   * 先读远端状态，已归档就跳过；幂等键由调用方按「旧价:新价:本次运行」生成。
+   * 不提供时由同步在本地切换提交后打印操作提示，请人在支付平台后台手动停用。
+   */
+  archivePrice?(input: { providerPriceId: string; idempotencyKey: string }): Promise<void>
 }

@@ -25,6 +25,7 @@ describe('defineTemplateConfig', () => {
     const config = defineTemplateConfig({ app })
     expect(config).toEqual({ app, ...templateConfigDefaults })
     expect(config.billing.enabled).toBe(true)
+    expect(config.billing.appId).toBeNull()
     expect(config.billing.statementSuffix).toBeNull()
     expect(config.credits.enabled).toBe(true)
     expect(config.credits.dailyEnabled).toBe(false)
@@ -45,6 +46,17 @@ describe('defineTemplateConfig', () => {
       dailyBudgetPerWorkspace: 200,
     })
   })
+
+  it.each(['a0', 'project-12345678'])('accepts the billing app ID %s', (appId) => {
+    expect(defineTemplateConfig({ app, billing: { appId } }).billing.appId).toBe(appId)
+  })
+
+  it.each(['', 'a', '-project', 'a_B', 'Project', 'project-123456789'])(
+    'rejects the invalid billing app ID %j',
+    (appId) => {
+      expect(() => defineTemplateConfig({ app, billing: { appId } })).toThrow(/billing\.appId/)
+    },
+  )
 
   it.each(['GANJIDAY', 'ARCANUMBER', 'AB', 'MY SITE 2'])(
     'accepts the statement suffix %j',

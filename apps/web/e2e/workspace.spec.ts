@@ -7,6 +7,7 @@ import {
   fixtureDb,
   login,
   loginOtp,
+  message,
   seedWorkspaceSeats,
   simulateClientIp,
   verifyInvitation,
@@ -14,6 +15,9 @@ import {
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 import { switchWorkspace } from './workspace-switch.ts'
+
+// 工作区切换器的无障碍名称以这句开头，后面跟当前空间名
+const SWITCH_WORKSPACE = message('app_shell_change_workspace').split(',')[0] ?? ''
 
 test('workspace creation, invitation entry and personal switching obey tenancy flag', async ({
   page,
@@ -45,7 +49,7 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
   await login(page, ownerEmail)
   await expect(page).toHaveURL(APP_URL)
   if (!templateConfig.tenancy.multiTenant) {
-    await expect(page.getByLabel('Switch workspace')).toHaveCount(0)
+    await expect(page.getByLabel(SWITCH_WORKSPACE)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Create team workspace' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Workspace settings' })).toHaveCount(0)
     expect((await page.goto(`${personalUrl.replace(/\/$/, '')}/settings`))?.status()).toBe(404)
@@ -68,7 +72,7 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
       await sql`insert into member (id, organization_id, user_id, role, created_at) values (${randomUUID()}, ${id}, ${owner.id}, 'owner', now())`
       expect((await page.goto(`/app/${slug}/settings`))?.status()).toBe(404)
       await expect(page.getByRole('form', { name: 'Invite member' })).toHaveCount(0)
-      await expect(page.getByLabel('Switch workspace')).toHaveCount(0)
+      await expect(page.getByLabel(SWITCH_WORKSPACE)).toHaveCount(0)
       await page.goto('/account')
       await expect(page.getByRole('button', { name: 'Save profile' })).toBeEnabled()
       await page.screenshot({ path: test.info().outputPath('tenancy-disabled.png') })
@@ -101,7 +105,7 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
     await switchWorkspace(page, 'Personal · Personal workspace')
   else
     await chooseOption(
-      page.getByRole('combobox', { name: 'Switch workspace' }),
+      page.getByRole('combobox', { name: SWITCH_WORKSPACE }),
       'Personal (personal)',
     )
   await expect(page).toHaveURL(personalUrl)
@@ -158,7 +162,7 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
   await transferButton.click()
   const transferDialog = page.getByRole('alertdialog', { name: 'Transfer ownership?' })
   await expect(transferDialog).toContainText(
-    'Transfer ownership to Invited Member? You will become an admin.',
+    message('workspace_transfer_confirm_description').replace('{name}', 'Invited Member'),
   )
   await transferDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(transferDialog).toHaveCount(0)
@@ -189,7 +193,9 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
   const removeButton = oldOwner.getByRole('button', { name: 'Remove', exact: true })
   await removeButton.click()
   const removeDialog = page.getByRole('alertdialog', { name: 'Remove member?' })
-  await expect(removeDialog).toContainText('Remove Workspace Owner from this workspace?')
+  await expect(removeDialog).toContainText(
+    message('workspace_remove_confirm_description').replace('{name}', 'Workspace Owner'),
+  )
   await removeDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(removeDialog).toHaveCount(0)
   await expect(removeButton).toBeFocused()

@@ -46,9 +46,6 @@ const TEMP_TYPE = `res${newId().slice(-8)}`
 const db = createAdminTestDb()
 const migratorDb = createAdminTestDb('migrator')
 const sql = db.$client
-const TEMPLATE_TEXT = defineTemplateConfig({
-  app: { name: 'TestApp', url: APP_URL, supportEmail: 'support@example.test' },
-}).ai.text
 const auth = createAuth({ BETTER_AUTH_SECRET: SECRET, APP_URL }, db, {
   config: defineTemplateConfig({
     app: { name: 'TestApp', url: APP_URL, supportEmail: 'support@example.test' },
@@ -200,8 +197,10 @@ async function chat(
     overage: { maxRatio: 0.2, maxCredits: 50, dailyBudgetPerWorkspace: 200 },
     retryDelay: async () => {},
     languageModelFactory: () => mock,
-    // 模板默认打开文字对话（本项目 template.config.ts 关闭，关闭行为另有用例）
-    textConfig: { ...TEMPLATE_TEXT },
+    // 显式启用文字对话：关掉文字对话的生成项目也要能验证对象对话本身
+    textConfig: defineTemplateConfig({
+      app: { name: 'TestApp', url: 'https://app.test', supportEmail: 'support@example.test' },
+    }).ai.text,
   }
   const response = await handleChatRequest(
     new Request(`${APP_URL}/api/ai/chat`, {

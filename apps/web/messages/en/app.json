@@ -3,7 +3,7 @@
   "app_account_no_access": "This page is unavailable or you don't have access to it.",
   "app_back_to_account": "Back to my account",
   "app_workspace_not_found": "Workspace not found",
-  "app_workspace_no_access": "This workspace does not exist or you do not have access to it.",
+  "app_workspace_no_access": "This workspace doesn't exist or you don't have access.",
   "app_go_workspace": "Go to my workspace",
   "app_personal_workspace": "Personal workspace",
   "app_team_workspace": "Team workspace",

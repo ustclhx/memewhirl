@@ -15,6 +15,8 @@ import {
 import { fixtureDb, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
+test.skip(!templateConfig.ai.text.enabled, 'AI text chat is disabled')
+
 // 对话页切换到 @memewhirl/ui/chat 组件（openspec add-ai-chat-components tasks 4.5）：Markdown 表格与代码块、
 // 代码复制、停止后显示已停止、390px 无横向滚动，浅色与深色截图（与 chat-components/Main、Mobile 副本对照）。
 // 本地没有真实模型：页面的 fetch 被替换为可控的 UI message 流；选择器只用结构与 data 属性，不依赖界面语言。

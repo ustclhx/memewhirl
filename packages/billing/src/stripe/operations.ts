@@ -20,6 +20,7 @@ export type StripeOperations = Required<
     | 'changePlan'
     | 'refund'
     | 'syncPlan'
+    | 'archivePrice'
   >
 >
 
@@ -30,21 +31,28 @@ function priceId(price: PlanPrice): string {
   return price.providerPriceId
 }
 
-function requestOptions(idempotencyKey: string): Stripe.RequestOptions {
-  if (!idempotencyKey.trim() || idempotencyKey.length > 255) {
+function requestOptions(key: string, prefix = ''): Stripe.RequestOptions {
+  const idempotencyKey = `${prefix}${key}`
+  if (!key.trim() || idempotencyKey.length > 255) {
     throw new Error('A nonempty stable idempotency key of at most 255 characters is required')
   }
   return { idempotencyKey }
 }
 
-export async function createStripeCheckout(stripe: Stripe, input: CheckoutInput) {
-  const options = requestOptions(input.idempotencyKey)
-  const metadata = parseStripeMetadata({
+export async function createStripeCheckout(
+  stripe: Stripe,
+  input: CheckoutInput,
+  appId?: string | null,
+) {
+  // 新旧创建参数使用不同键，避免发布或回滚时因同键异参被 Stripe 拒绝。
+  const options = requestOptions(input.idempotencyKey, 'v2:')
+  const association = parseStripeMetadata({
     workspaceId: input.workspaceId,
     planPriceId: input.price.id,
     userId: input.userId,
   })
-  if (!metadata) throw new Error('Checkout source metadata must contain UUIDs')
+  if (!association) throw new Error('Checkout source metadata must contain UUIDs')
+  const metadata = { ...association, ...(appId ? { app: appId } : {}) }
   if ((input.mode === 'subscription') !== (input.price.interval !== null)) {
     throw new Error('Checkout mode must match the price interval')
   }
@@ -64,10 +72,10 @@ export async function createStripeCheckout(stripe: Stripe, input: CheckoutInput)
             customer_email: input.customerEmail,
             ...(input.mode === 'one_time' ? { customer_creation: 'always' as const } : {}),
           }),
-      metadata: { ...metadata },
+      metadata,
       ...(input.mode === 'subscription'
-        ? { subscription_data: { metadata: { ...metadata } } }
-        : { payment_intent_data: { metadata: { ...metadata } } }),
+        ? { subscription_data: { metadata } }
+        : { payment_intent_data: { metadata } }),
     },
     options,
   )
@@ -508,15 +516,35 @@ export async function syncStripePlan(
   return { providerPriceId: price.id, active: price.active }
 }
 
+/**
+ * 调价后归档被替换的旧价格：只停用（active=false），保留编号，已有订阅不受影响。
+ * 先读远端真实状态，已归档就不再写（回滚后再次调价、上次请求被缓存成失败时都按实际状态处理）。
+ */
+async function archiveStripePrice(
+  stripe: Stripe,
+  input: { providerPriceId: string; idempotencyKey: string },
+) {
+  if (!/^price_[A-Za-z0-9_]+$/.test(input.providerPriceId))
+    throw new Error('Expected a Stripe Price ID to archive')
+  const current = await stripe.prices.retrieve(input.providerPriceId)
+  if (!current.active) return
+  await stripe.prices.update(
+    input.providerPriceId,
+    { active: false },
+    requestOptions(input.idempotencyKey),
+  )
+}
+
 /** Compose these operations with retrieval and verification in the next adapter slice. */
 /** statementSuffix / statementPrefix 只用于价格同步新建的订阅商品描述，结账不用 */
 export function createStripeOperations(
   stripe: Stripe,
+  appId?: string | null,
   statementSuffix?: string | null,
   statementPrefix?: string | null,
 ): StripeOperations {
   return {
-    createCheckout: (input) => createStripeCheckout(stripe, input),
+    createCheckout: (input) => createStripeCheckout(stripe, input, appId),
     getPortalUrl: async (customerId, returnUrl) =>
       (await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl }))
         .url,
@@ -525,5 +553,6 @@ export function createStripeOperations(
     changePlan: (subId, newPrice, opts) => changeStripePlan(stripe, subId, newPrice, opts),
     refund: (input) => refundStripePayment(stripe, input),
     syncPlan: (input) => syncStripePlan(stripe, input, statementSuffix, statementPrefix),
+    archivePrice: (input) => archiveStripePrice(stripe, input),
   }
 }

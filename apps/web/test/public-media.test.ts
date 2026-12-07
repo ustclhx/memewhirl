@@ -35,7 +35,8 @@ import {
 } from '../src/features/api-keys/service.ts'
 import { templateConfig } from '../src/server/template-config.ts'
 
-// 这些用例按模板默认覆盖图片、视频两类任务和默认服务商列表（fal、workers-ai）；项目可能只开视频、换了服务商，这里只把这几项换回模板默认
+// 这些用例按模板默认覆盖图片、视频两类任务和默认服务商列表（fal、workers-ai）。衍生项目可能只开视频、
+// 换了服务商（如 MemeWhirl 只开视频、用 fal 和 Replicate），这里只把这几项换回模板默认，生成的项目首次检查即可通过
 vi.mock('../src/server/template-config.ts', async (importOriginal) => {
   const { templateConfig } =
     await importOriginal<typeof import('../src/server/template-config.ts')>()
@@ -44,10 +45,7 @@ vi.mock('../src/server/template-config.ts', async (importOriginal) => {
     templateConfig: {
       ...templateConfig,
       ai: { ...templateConfig.ai, image: true, video: true },
-      // 只替换已启用媒体插件的服务商列表；项目关闭媒体时保持关闭，原有的跳过条件照常生效
-      plugins: templateConfig.plugins.media
-        ? { ...templateConfig.plugins, media: { providers: DEFAULT_MEDIA_PROVIDER_IDS } }
-        : templateConfig.plugins,
+      plugins: { ...templateConfig.plugins, media: { providers: DEFAULT_MEDIA_PROVIDER_IDS } },
     },
   }
 })

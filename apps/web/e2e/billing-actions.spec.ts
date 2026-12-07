@@ -26,7 +26,7 @@ import {
 import { expect, test } from '@playwright/test'
 import { eq } from 'drizzle-orm'
 import { actionDb, actor, offlineProviderTransport } from './billing-actions-helper.ts'
-import { register, simulateClientIp } from './fixtures.ts'
+import { message, register, simulateClientIp } from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -117,10 +117,13 @@ for (const realSubmission of [true, false])
         })
         if (realSubmission) {
           await page.getByRole('link', { name: 'Billing', exact: true }).click()
-          const form = page.getByRole('form', { name: 'Request a refund' })
-          await chooseOption(form.getByRole('combobox', { name: 'Payment', exact: true }), {
-            value: paymentId,
-          })
+          const form = page.getByRole('form', { name: message('refund_section_title') })
+          await chooseOption(
+            form.getByRole('combobox', { name: message('refund_section_payment'), exact: true }),
+            {
+              value: paymentId,
+            },
+          )
           await form
             .getByLabel('Reason', { exact: true })
             .fill('Please return part of this payment')
@@ -128,13 +131,11 @@ for (const realSubmission of [true, false])
           const submission = page.waitForRequest(
             (request) => request.method() === 'POST' && request.url().includes('/_serverFn/'),
           )
-          await form.getByRole('button', { name: 'Submit refund request' }).click()
+          await form.getByRole('button', { name: message('refund_section_submit') }).click()
           const submitted = await submission
           expect(submitted.postData()).toContain(paymentId)
-          await expect(page.getByText('Refund request submitted.', { exact: false })).toBeVisible()
-          await expect(
-            page.getByText('No eligible payments without a pending request.'),
-          ).toBeVisible()
+          await expect(page.getByText(message('refund_section_submitted'))).toBeVisible()
+          await expect(page.getByText(message('refund_section_none'))).toBeVisible()
           const requests = await db
             .select()
             .from(refundRequest)
@@ -347,9 +348,9 @@ test('a legacy subscription can be canceled but cannot resume or mint credits', 
       return { ok: true, result: { status: 'updated' } }
     })
     await page.getByRole('link', { name: 'Billing', exact: true }).click()
-    await page.getByRole('button', { name: 'Cancel at period end' }).click()
-    await expect(page.getByRole('button', { name: 'Cancel at period end' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Resume subscription' })).toHaveCount(0)
+    await page.getByRole('button', { name: message('billing_page_cancel') }).click()
+    await expect(page.getByRole('button', { name: message('billing_page_cancel') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: message('billing_page_resume') })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Offline actions fixture' })).toBeVisible()
     expect((await db.select().from(subscription).where(eq(subscription.id, id)))[0]).toMatchObject({
       status: 'active',

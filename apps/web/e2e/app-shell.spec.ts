@@ -8,6 +8,7 @@ import {
   expectHeadingsWithoutSkips,
   fixtureDb,
   hydrated,
+  message,
   register,
   simulateClientIp,
 } from './fixtures.ts'
@@ -36,7 +37,7 @@ async function newUser(page: Page) {
 const shell = (page: Page) => page.locator('[data-slot="sidebar"]')
 const multiTenant = templateConfig.tenancy.multiTenant
 const nav = (page: Page) =>
-  page.getByRole('navigation', { name: multiTenant ? 'Workspace' : 'My account' })
+  page.getByRole('navigation', { name: multiTenant ? 'Workspace' : message('app_my_account') })
 
 async function noHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -66,12 +67,14 @@ test.describe('sidebar 布局', () => {
     test.setTimeout(180_000)
     const home = (await newUser(page)).replace(/\/$/, '')
     const pages: [string, string][] = [
-      [home, 'Home'],
-      ['/account', 'Account settings'],
+      [home, message('app_shell_nav_home')],
+      ['/account', message('account_title')],
     ]
-    if (templateConfig.plugins.studio) pages.push([`${home}/studio/works`, 'My videos'])
-    if (templateConfig.plugins.media) pages.push([`${home}/tasks`, 'Generation history'])
-    if (templateConfig.billing.enabled) pages.push([`${home}/billing`, 'Billing'])
+    if (templateConfig.plugins.studio)
+      pages.push([`${home}/studio/works`, message('studio_my_works')])
+    if (templateConfig.plugins.media) pages.push([`${home}/tasks`, message('media_tasks_title')])
+    if (templateConfig.billing.enabled)
+      pages.push([`${home}/billing`, message('billing_page_title')])
     for (const [path, heading] of pages) {
       expect((await page.goto(path))?.status()).toBe(200)
       await hydrated(page)
@@ -83,8 +86,10 @@ test.describe('sidebar 布局', () => {
     }
 
     expect((await page.goto('/app/missing-account-page'))?.status()).toBe(404)
-    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Back to my account' })).toHaveAttribute(
+    await expect(
+      page.getByRole('heading', { name: message('marketing_not_found_title') }),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: message('app_back_to_account') })).toHaveAttribute(
       'href',
       '/app',
     )
@@ -98,32 +103,30 @@ test.describe('sidebar 布局', () => {
     const workspaceNav = nav(page)
     await expect(workspaceNav.getByText('Tools', { exact: true })).toBeVisible()
     await expect(workspaceNav.getByText('Settings', { exact: true })).toBeVisible()
-    await expect(workspaceNav.getByRole('link', { name: 'Home' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    await expect(
+      workspaceNav.getByRole('link', { name: message('app_shell_nav_home') }),
+    ).toHaveAttribute('aria-current', 'page')
     if (multiTenant) await expect(page.getByTestId('workspace-name')).toHaveText('Personal')
     else await expect(page.getByTestId('workspace-name')).toHaveCount(0)
     await expect(page.getByTestId('current-user')).toContainText('Shell Tester')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(message('app_shell_nav_home'))
     // 还没有任何通知时不渲染通知块
     await expect(page.getByTestId('notification-unread')).toHaveCount(0)
     // 底部升级与账户入口
-    await expect(page.getByRole('link', { name: 'View credit packs' })).toBeVisible()
+    await expect(page.getByRole('link', { name: message('app_shell_upgrade_cta') })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Account menu: Shell Tester' })).toBeVisible()
 
-    await workspaceNav.getByRole('link', { name: 'Usage' }).click()
+    await workspaceNav.getByRole('link', { name: message('app_usage') }).click()
     await expect(page).toHaveURL(/\/usage$/)
-    await expect(workspaceNav.getByRole('link', { name: 'Usage' })).toHaveAttribute(
+    await expect(workspaceNav.getByRole('link', { name: message('app_usage') })).toHaveAttribute(
       'aria-current',
       'page',
     )
-    await expect(workspaceNav.getByRole('link', { name: 'Home' })).not.toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    await expect(
+      workspaceNav.getByRole('link', { name: message('app_shell_nav_home') }),
+    ).not.toHaveAttribute('aria-current', 'page')
     // 顶部条标题即页面唯一的 h1，正文不再重复「Credit usage」标题
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Usage')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(message('app_usage'))
     await expect(page.getByRole('heading', { name: 'Credit usage' })).toHaveCount(0)
 
     // 内容区：surface-2 圆角面板，与侧边栏之间 8px 外边距
@@ -136,8 +139,8 @@ test.describe('sidebar 布局', () => {
     await expect(shell(page)).toHaveAttribute('data-state', 'collapsed')
     await expect.poll(async () => (await shell(page).boundingBox())?.width).toBe(64)
     // 收起后名称只给读屏，底部升级入口变为图标
-    await expect(page.getByRole('link', { name: 'Buy credits' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'View credit packs' })).toBeHidden()
+    await expect(page.getByRole('link', { name: message('app_shell_upgrade_title') })).toBeVisible()
+    await expect(page.getByRole('link', { name: message('app_shell_upgrade_cta') })).toBeHidden()
 
     // 服务端首屏即按 cookie 输出收起状态（不依赖客户端修正）
     const html = await (await page.request.get(home)).text()
@@ -180,22 +183,25 @@ test.describe('sidebar 布局', () => {
     const drawer = page.getByRole('dialog', { name: 'Navigation' })
     await expect(drawer).toBeVisible()
     if (multiTenant) await expect(drawer.getByTestId('workspace-name')).toHaveText('Personal')
-    else await expect(drawer.getByRole('navigation', { name: 'My account' })).toBeVisible()
+    else
+      await expect(
+        drawer.getByRole('navigation', { name: message('app_my_account') }),
+      ).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
     await expect(menu).toBeFocused()
 
     await menu.click()
     await expect(drawer).toBeVisible()
-    await drawer.getByRole('link', { name: 'Usage' }).click()
+    await drawer.getByRole('link', { name: message('app_usage') }).click()
     await expect(page).toHaveURL(/\/usage$/)
     await expect(drawer).toBeHidden()
     await expect(menu).toBeFocused()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Usage')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(message('app_usage'))
     await noHorizontalScroll(page)
 
     const base = page.url().replace(/\/usage$/, '')
-    const paths: (readonly [string, string])[] = [['billing', 'Billing']]
+    const paths: (readonly [string, string])[] = [['billing', message('billing_page_title')]]
     if (templateConfig.ai.text.enabled) paths.push(['chat', 'Chat'])
     for (const [path, title] of paths) {
       await page.goto(`${base}/${path}`)
@@ -266,8 +272,8 @@ test.describe('sidebar 布局', () => {
     if (templateConfig.billing.enabled)
       pages.push({
         path: `/app/${slug}/billing-return?provider=stripe`,
-        en: 'Checkout',
-        zh: '结账',
+        en: message('billing_return_title', 'en'),
+        zh: message('billing_return_title', 'zh'),
       })
     if (templateConfig.plugins.media) {
       // 任务详情的首屏只需要一条属于本空间的任务行
@@ -333,14 +339,14 @@ test.describe('topbar 布局', () => {
   test('沿用原有顶部布局，没有侧边栏', async ({ page }) => {
     await newUser(page)
     await expect(page.getByTestId('workspace-name')).toHaveText(
-      multiTenant ? 'Personal' : 'My account',
+      multiTenant ? 'Personal' : message('app_my_account'),
     )
     await expect(page.getByTestId('current-user')).toContainText('Shell Tester')
     await expect(shell(page)).toHaveCount(0)
-    await page.getByRole('link', { name: 'Usage' }).click()
+    await page.getByRole('link', { name: message('app_usage') }).click()
     await expect(page).toHaveURL(/\/usage$/)
     await expect(page.getByTestId('workspace-name')).toHaveText(
-      multiTenant ? 'Personal' : 'My account',
+      multiTenant ? 'Personal' : message('app_my_account'),
     )
     await page.setViewportSize({ width: 390, height: 844 })
     await noHorizontalScroll(page)
@@ -357,10 +363,10 @@ test.describe('topbar 布局', () => {
     const base = `/app/${slug}`
     const missing = newId()
     const pages: { path: string; h1: string; status?: number }[] = [
-      { path: base, h1: 'Home' },
+      { path: base, h1: message('app_shell_nav_home') },
       {
         path: `/app/no-such-space-${missing}`,
-        h1: multiTenant ? 'Workspace not found' : 'Page not found',
+        h1: multiTenant ? 'Workspace not found' : message('marketing_not_found_title'),
         status: 404,
       },
     ]
@@ -372,8 +378,11 @@ test.describe('topbar 布局', () => {
       )
     if (templateConfig.billing.enabled)
       pages.push(
-        { path: `${base}/billing-return?provider=stripe`, h1: 'Checkout' },
-        { path: `${base}/billing-return?provider=stripe&canceled=true`, h1: 'Checkout' },
+        { path: `${base}/billing-return?provider=stripe`, h1: message('billing_return_title') },
+        {
+          path: `${base}/billing-return?provider=stripe&canceled=true`,
+          h1: message('billing_return_title'),
+        },
       )
     const sql = fixtureDb()
     try {
@@ -385,7 +394,7 @@ test.describe('topbar 布局', () => {
             ${sql.json({ mode: 'per_call', credits: 2 })},'canceled',${sql.json({ params: {} })},
             'workers-ai',${taskId},now()+interval '2 hours',now())`
         pages.push(
-          { path: `${base}/tasks`, h1: 'Generation history' },
+          { path: `${base}/tasks`, h1: message('media_tasks_title') },
           { path: `${base}/tasks/${taskId}`, h1: 'Task details' },
           { path: `${base}/tasks/${missing}`, h1: 'Task not found', status: 404 },
         )
@@ -403,7 +412,8 @@ test.describe('topbar 布局', () => {
     } finally {
       await sql.end()
     }
-    if (templateConfig.plugins.studio) pages.push({ path: `${base}/studio/works`, h1: 'My videos' })
+    if (templateConfig.plugins.studio)
+      pages.push({ path: `${base}/studio/works`, h1: message('studio_my_works') })
     await expectSingleH1(page, pages)
   })
 })

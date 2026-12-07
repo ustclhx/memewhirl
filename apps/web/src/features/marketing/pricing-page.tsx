@@ -14,6 +14,7 @@ import { type ReactNode, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
+import { pricingPackExpiry, pricingPacksCopy } from '../billing/expiry-copy.ts'
 import { estimatePackVideos, packCreditDetail } from '../billing/pack-copy.ts'
 import { rememberPackClick } from '../billing/pack-intent.ts'
 import { getQueueCopy, type resolveFreeLaneRule } from '../memes/queue-copy.ts'
@@ -76,17 +77,7 @@ export function PricingFacts({ packExpiry }: { packExpiry: number | null }) {
       title: m.pricing_page_fact_monthly_title(),
       desc: m.pricing_page_fact_monthly_desc(),
     },
-    packExpiry === null
-      ? {
-          icon: Package,
-          title: m.pricing_page_fact_pack_title(),
-          desc: m.pricing_page_fact_pack_desc(),
-        }
-      : {
-          icon: Package,
-          title: m.pricing_page_fact_pack_title_expiry(),
-          desc: m.pricing_page_fact_pack_desc_expiry({ count: packExpiry }),
-        },
+    { icon: Package, ...pricingPacksCopy(packExpiry) },
     {
       icon: Plus,
       title: m.pricing_page_fact_stack_title(),
@@ -208,11 +199,7 @@ export function PricingGroups({
                 <GroupHeading
                   id="pricing-packs"
                   title={m.pricing_page_packs()}
-                  desc={
-                    packExpiry === null
-                      ? m.pricing_page_packs_desc()
-                      : m.pricing_page_packs_desc_expiry()
-                  }
+                  desc={pricingPacksCopy(packExpiry).group}
                 />
               </div>
             )}
@@ -379,9 +366,7 @@ function PackRow({ plan, heading: Heading }: { plan: PricingPlan; heading: 'h2' 
         <Heading className="font-display text-heading-lg uppercase">{plan.name}</Heading>
         <p className="text-caption text-muted-foreground">
           {creditDetail && `${creditDetail} · `}
-          {plan.creditExpiryDays === null
-            ? m.pricing_page_pack_permanent()
-            : m.pricing_page_pack_expiry({ count: plan.creditExpiryDays })}
+          {pricingPackExpiry(plan.creditExpiryDays)}
         </p>
         {videos !== null && (
           <p className="text-caption text-muted-foreground">

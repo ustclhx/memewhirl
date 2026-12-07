@@ -214,7 +214,8 @@ export async function startWorkspaceChat(
 ) {
   const { db } = deps
   const textConfig = deps.textConfig ?? templateConfig.ai.text
-  // 站内对话与公开 API 共用入口：文字对话关闭时按不存在处理，路由漏判也不会预扣、调模型
+  // 站内对话与公开补全接口共用这里；文字对话关闭时不进业务处理（路由层已先 404，这里兜住新入口）。
+  // 开关与策略都从 deps.textConfig 注入点取，测试夹具显式启用所需的文字能力
   if (!textConfig.enabled) throw new AppError('NOT_FOUND', 'Not found', { status: 404 })
   if (input.thinking !== undefined && !textConfig.thinking.userToggle)
     throw new AppError('INVALID_REQUEST', 'Thinking toggle is disabled')

@@ -1,4 +1,5 @@
-# 密钥为空，APP_URL 为公开默认值；复制到对应 app 的 .dev.vars 后填写。
+# 本项目需要配置的密钥与变量清单（值为空，APP_URL 为公开默认值）。
+# 本地开发复制 apps/web/.dev.vars.example 为 .dev.vars，不要直接复制本文件。
 APP_URL=https://memewhirl.com
 EMAIL_TRANSPORT=
 EMAIL_FROM=

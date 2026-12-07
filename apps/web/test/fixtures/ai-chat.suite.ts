@@ -35,6 +35,11 @@ import {
   startWorkspaceChat,
 } from '../../src/features/ai/chat.ts'
 
+/** 模板默认的文字对话策略（开启） */
+const TEXT_ENABLED = defineTemplateConfig({
+  app: { name: 'TestApp', url: 'https://app.test', supportEmail: 'support@example.test' },
+}).ai.text
+
 // tasks.md 2.3：POST /api/ai/chat 的三种结算（正常完成、实际少于预扣、实际多于预扣），
 // 以及未配置模型工厂时的 503、余额不足与他人对话的拒绝。模型为 AI SDK 的模拟模型。
 // tasks.md 2.4、2.5：停止接口（同 isolate / 跨 isolate）、出错结算与用量检查点。
@@ -55,9 +60,6 @@ export function registerAiChatSuite(
   /** 本次运行创建的模型 key 前缀，清理时按它删除 */
   const MODEL_KEY_PREFIX = `chat-test-${newId()}-`
   const FAULT_KEY_PREFIX = `acceptance-fault-${MODEL_KEY_PREFIX}`
-  const TEMPLATE_TEXT = defineTemplateConfig({
-    app: { name: 'TestApp', url: APP_URL, supportEmail: 'support@example.test' },
-  }).ai.text
 
   const sql = db.$client
   const auth = createAuth(
@@ -167,9 +169,8 @@ export function registerAiChatSuite(
       }),
       overage: OVERAGE,
       retryDelay: async () => {},
-      // 模板默认打开文字对话；衍生项目可在 template.config.ts 关闭（关闭行为见「文字对话关闭」用例），
-      // 这里固定用模板默认，结算等原有用例不随项目配置变化
-      textConfig: options.textConfig ?? TEMPLATE_TEXT,
+      // 显式启用文字对话：关掉文字对话的生成项目也要能验证对话本身（开关由 text-gate.test.ts 覆盖）
+      textConfig: options.textConfig ?? TEXT_ENABLED,
       ...(options.mock
         ? {
             languageModelFactory:
@@ -626,7 +627,7 @@ export function registerAiChatSuite(
       const { response } = await send(
         me,
         { modelId, text: 'hi' },
-        { mock, textConfig: { ...TEMPLATE_TEXT, enabled: false } },
+        { mock, textConfig: { ...TEXT_ENABLED, enabled: false } },
       )
       expect(response.status).toBe(404)
       expect(mock.doStreamCalls).toHaveLength(0)

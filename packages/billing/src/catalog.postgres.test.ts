@@ -1,26 +1,12 @@
 import { createDb, plan, planPrice } from '@memewhirl/db'
-import { readLocalEnv } from '@memewhirl/db/worktree-env'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { eq, inArray } from 'drizzle-orm'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { seedCatalog, syncCatalog } from './catalog.ts'
+import { isolatedTestDatabaseUrl } from './postgres-test-db.ts'
 import type { PaymentProvider, PlanSyncInput } from './provider.ts'
 
-const url = readLocalEnv('CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE')
-const migrationUrl = readLocalEnv('MIGRATION_DATABASE_URL')
-if (!url || !migrationUrl)
-  throw new Error('Catalog tests require both isolated worktree database URLs')
-const app = new URL(url)
-const migration = new URL(migrationUrl)
-if (
-  app.host !== migration.host ||
-  app.pathname !== migration.pathname ||
-  !(
-    /^\/memewhirl_wt_[a-z0-9_]+$/.test(app.pathname) ||
-    (process.env.CI && app.pathname === '/memewhirl_ci')
-  )
-)
-  throw new Error('Catalog tests require matching isolated memewhirl_wt_* databases')
+const url = isolatedTestDatabaseUrl('Catalog tests')
 const db = createDb({ connectionString: url })
 afterAll(() => db.$client.end())
 function provider(id: 'stripe' | 'paypal') {
@@ -93,7 +79,6 @@ describe('catalog on isolated PostgreSQL', () => {
           .where(inArray(planPrice.planId, catalogIds))
           .orderBy(planPrice.id)
         expect(prices).toHaveLength(6)
-        const initialStates = prices.map((p) => [p.id, p.active])
         const first = prices[0]
         if (!first) throw new Error('Missing seeded price')
         const [historical] = await tx
@@ -107,9 +92,12 @@ describe('catalog on isolated PostgreSQL', () => {
           .returning()
         const stripe = provider('stripe')
         const paypal = provider('paypal')
-        vi.mocked(stripe.syncPlan)
-          .mockImplementationOnce(async (i) => ({ providerPriceId: `mock:stripe:${i.price.id}` }))
-          .mockRejectedValueOnce(new Error('partial failure'))
+        // 只数上架同步：第二条上架同步失败（调价后对同槽位旧价的停用同步不计入）
+        let listings = 0
+        vi.mocked(stripe.syncPlan).mockImplementation(async (i) => {
+          if (i.price.active && ++listings === 2) throw new Error('partial failure')
+          return { providerPriceId: i.providerPriceId ?? `mock:stripe:${i.price.id}` }
+        })
         await expect(syncCatalog(fixture, [stripe, paypal])).rejects.toThrow('partial failure')
         prices = await tx
           .select()
@@ -123,16 +111,20 @@ describe('catalog on isolated PostgreSQL', () => {
         expect(currentPrices.filter((p) => p.providerPriceId.startsWith('unsynced:'))).toHaveLength(
           5,
         )
-        expect(currentPrices.map((p) => [p.id, p.active])).toEqual(initialStates)
+        // 同步成功的那条随即上架，其余仍是停用的占位
+        expect(currentPrices.filter((p) => p.active).map((p) => p.providerPriceId)).toEqual(
+          currentPrices
+            .filter((p) => !p.providerPriceId.startsWith('unsynced:'))
+            .map((p) => p.providerPriceId),
+        )
         await syncCatalog(fixture, [stripe, paypal])
         const before = await tx
           .select()
           .from(planPrice)
           .where(inArray(planPrice.planId, catalogIds))
           .orderBy(planPrice.id)
-        expect(before.filter((p) => p.id !== historical?.id).map((p) => [p.id, p.active])).toEqual(
-          initialStates,
-        )
+        // 全部同步成功后三档积分包在两个渠道都上架
+        expect(before.filter((p) => p.id !== historical?.id).every((p) => p.active)).toBe(true)
         await seedCatalog(fixture)
         await syncCatalog(fixture, [stripe, paypal])
         expect(

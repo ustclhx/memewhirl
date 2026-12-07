@@ -58,9 +58,14 @@ vi.mock('../admin/action.server.ts', () => ({
 vi.mock('./admin-data.ts', () => ({
   listAdminPayments: async () => ({ rows: [] }),
   listAdminPurchases: vi.fn(),
-  listAdminRefunds: vi.fn(),
+  listAdminRefunds: async () => ({ rows: [{ id: 'refund', provider: 'stripe' }] }),
   listAdminSubscriptions: vi.fn(),
-  listAdminWebhooks: vi.fn(),
+  listAdminWebhooks: async () => ({ rows: [{ id: 'event', provider: 'stripe' }] }),
+}))
+vi.mock('./customer-data.ts', async (original) => ({
+  ...(await original<typeof import('./customer-data.ts')>()),
+  customerBilling: async () => ({ summary: 'fixture' }),
+  customerCatalog: async (_db: unknown, providers: unknown) => ({ providers }),
 }))
 vi.mock('@memewhirl/db', async (original) => ({
   ...(await original<typeof import('@memewhirl/db')>()),
@@ -74,11 +79,6 @@ vi.mock('@memewhirl/billing', async (original) => ({
   createBillingDeletionStep: mocks.deletion,
   signupBonusAmount: async () => 0,
   listRefundablePayments: async () => [],
-}))
-vi.mock('./customer-data.ts', async (original) => ({
-  ...(await original<typeof import('./customer-data.ts')>()),
-  customerBilling: async () => ({ summary: 'fixture' }),
-  customerCatalog: async (_db: unknown, providers: unknown) => ({ providers }),
 }))
 vi.mock('../../server/template-config.ts', () => ({
   templateConfig: {
@@ -94,7 +94,12 @@ vi.mock('../marketing/pricing-snapshot.ts', () => ({ pricingSnapshot: {} }))
 import { isCreditPackOffer } from '@memewhirl/billing'
 import { handlePaymentWebhook } from '../../routes/api/billing/webhooks/$provider.ts'
 import { getMarketingPricing } from '../marketing/pricing.functions.ts'
-import { getAdminBilling, replayAdminWebhook } from './admin.functions.ts'
+import {
+  getAdminBilling,
+  getAdminRefunds,
+  getAdminWebhooks,
+  replayAdminWebhook,
+} from './admin.functions.ts'
 import { checkoutCustomer, getCustomerBilling, getPublicPricing } from './customer.functions.ts'
 import { createBillingDeletionSteps as billingDeletionSteps } from './deletion.server.ts'
 import { getCustomerRefunds, requestCustomerRefund } from './refund.functions.ts'
@@ -142,77 +147,6 @@ it('invalid payment configuration leaves marketing prices visible and all provid
   expect(result.prices[0]?.available).toBe(false)
 })
 
-it('production with payments closed still renders the customer billing page with purchases off', async () => {
-  // 生产收款关闭时不设 PAYMENT_MODE：账单页读数据不报 503，渠道全部不可用
-  mocks.env.SENTRY_ENVIRONMENT = 'production'
-  const context = {
-    db: mocks.db,
-    workspace: { id: 'workspace' },
-    member: { role: 'owner' },
-    user: { id: 'user', email: 'owner@example.test' },
-    workspaceReadOnly: false,
-  }
-  const billing = await (
-    getCustomerBilling as unknown as (input: unknown) => Promise<{
-      catalog: { providers: unknown }
-    }>
-  )({ context, data: { slug: 'team' } })
-  expect(billing.catalog.providers).toEqual([
-    { id: 'stripe', available: false },
-    { id: 'paypal', available: false },
-  ])
-  const refunds = await (
-    getCustomerRefunds as unknown as (input: unknown) => Promise<{ payments: unknown[] }>
-  )({ context, data: { slug: 'team' } })
-  expect(refunds.payments).toEqual([])
-  expect(mocks.status).not.toHaveBeenCalled()
-})
-
-const STRIPE_ENV = {
-  PAYMENT_MODE: 'test',
-  STRIPE_SECRET_KEY: 'sk_test_fixture',
-  STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
-}
-const PAYPAL_ENV = {
-  PAYPAL_CLIENT_ID: 'paypal-client-fixture',
-  PAYPAL_CLIENT_SECRET: 'paypal-secret-fixture',
-  PAYPAL_WEBHOOK_ID: 'paypal-webhook-fixture',
-}
-it.each([
-  ['未配置', { SENTRY_ENVIRONMENT: 'production' }, { stripe: false, paypal: false }],
-  ['只配 Stripe', STRIPE_ENV, { stripe: true, paypal: false }],
-  ['两家都配齐', { ...STRIPE_ENV, ...PAYPAL_ENV }, { stripe: true, paypal: true }],
-])('收款配置矩阵（%s）：账单页、公开价格与营销定价的渠道状态一致', async (_case, env, expected) => {
-  Object.assign(mocks.env, env)
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const context = {
-    db: mocks.db,
-    workspace: { id: 'workspace' },
-    member: { role: 'owner' },
-    user: { id: 'user', email: 'owner@example.test' },
-    workspaceReadOnly: false,
-  }
-  const want = [
-    { id: 'stripe', available: expected.stripe },
-    { id: 'paypal', available: expected.paypal },
-  ]
-  const billing = await (
-    getCustomerBilling as unknown as (input: unknown) => Promise<{
-      catalog: { providers: unknown }
-    }>
-  )({ context, data: { slug: 'team' } })
-  expect(billing.catalog.providers).toEqual(want)
-  const publicPricing = await (
-    getPublicPricing as unknown as () => Promise<{ providers: unknown }>
-  )()
-  expect(publicPricing.providers).toEqual(want)
-  const marketing = await (
-    getMarketingPricing as unknown as () => Promise<{ providers: unknown }>
-  )()
-  expect(marketing.providers).toEqual(want)
-  expect(mocks.status).not.toHaveBeenCalled()
-})
-
 it('ordinary auth creates deletion steps without payment configuration, then deletion rejects before writes', async () => {
   const db = mocks.db as unknown as Parameters<typeof billingDeletionSteps>[1]
   const [step] = billingDeletionSteps(mocks.env, db, {
@@ -248,16 +182,6 @@ it('admin billing returns the actual live mode', async () => {
     getAdminBilling as unknown as (input: unknown) => Promise<{ mode: string }>
   )({ context: { db: mocks.db }, data: {} })
   expect(result.mode).toBe('live')
-})
-
-it('payment reads retain HTTP 503 when the runtime rejects configuration', async () => {
-  await expect(
-    (getAdminBilling as unknown as (input: unknown) => Promise<unknown>)({
-      context: { db: mocks.db },
-      data: {},
-    }),
-  ).rejects.toMatchObject({ code: 'BILLING_UNAVAILABLE', status: 503 })
-  expect(mocks.status).toHaveBeenCalledWith(503)
 })
 
 it('missing event capability rejects a webhook before accounting writes', async () => {
@@ -316,3 +240,110 @@ it.each(['events', 'email'] as const)(
     expect(mocks.db.transaction).not.toHaveBeenCalled()
   },
 )
+
+// ---------- 只读页面在支付未配置、部分配置、全部配置时 ----------
+
+type Fn = (input: unknown) => Promise<Record<string, unknown>>
+const call = (fn: unknown, input: unknown = {}) => (fn as Fn)(input)
+const owner = {
+  db: mocks.db,
+  workspace: { id: 'workspace' },
+  member: { role: 'owner' },
+  user: { id: 'user', email: 'owner@example.test' },
+  workspaceReadOnly: false,
+}
+const STRIPE = { STRIPE_SECRET_KEY: 'sk_test_fixture', STRIPE_WEBHOOK_SECRET: 'whsec_fixture' }
+const PAYPAL = {
+  PAYPAL_CLIENT_ID: 'paypal-client',
+  PAYPAL_CLIENT_SECRET: 'paypal-secret',
+  PAYPAL_WEBHOOK_ID: 'paypal-webhook',
+}
+
+it.each([
+  [
+    '未配置（生产收款关闭、不设 PAYMENT_MODE）',
+    { SENTRY_ENVIRONMENT: 'production' },
+    [false, false],
+  ],
+  ['配置无效', { PAYMENT_MODE: 'invalid' }, [false, false]],
+  ['部分配置（只有 Stripe）', { PAYMENT_MODE: 'test', ...STRIPE }, [true, false]],
+  ['全部配置', { PAYMENT_MODE: 'test', ...STRIPE, ...PAYPAL }, [true, true]],
+] as const)(
+  '%s：客户账单页、退款列表与后台三个列表照常返回，不设 503',
+  async (_label, env, available) => {
+    Object.assign(mocks.env, env)
+    const expected = [
+      { id: 'stripe', available: available[0] },
+      { id: 'paypal', available: available[1] },
+    ]
+    const billing = await call(getCustomerBilling, { context: owner, data: { slug: 'team' } })
+    expect(
+      (billing.catalog as { providers: { id: string; available: boolean }[] }).providers.map(
+        ({ id, available }) => ({ id, available }),
+      ),
+    ).toEqual(expected)
+    const refunds = await call(getCustomerRefunds, { context: owner, data: { slug: 'team' } })
+    expect(refunds.payments).toEqual([])
+    // 退款列表照常返回；提交与服务端同一判断：支付未配置或配置无效时不可提交
+    expect(refunds.canSubmit).toBe(!('SENTRY_ENVIRONMENT' in env) && env.PAYMENT_MODE === 'test')
+    const admin = await call(getAdminBilling, { context: { db: mocks.db }, data: { offset: 0 } })
+    expect(
+      (admin.readiness as { id: string; available: boolean }[]).map(({ id, available }) => ({
+        id,
+        available,
+      })),
+    ).toEqual(expected)
+    expect(admin.mode).toBe(available[0] || available[1] ? 'test' : null)
+    const webhooks = await call(getAdminWebhooks, {
+      context: { db: mocks.db },
+      data: { offset: 0 },
+    })
+    expect((webhooks.rows as { replayAvailable: boolean }[])[0]?.replayAvailable).toBe(available[0])
+    const adminRefunds = await call(getAdminRefunds, {
+      context: { db: mocks.db },
+      data: { offset: 0 },
+    })
+    expect((adminRefunds.rows as { providerAvailable: boolean }[])[0]?.providerAvailable).toBe(
+      available[0],
+    )
+    expect(mocks.status).not.toHaveBeenCalled()
+  },
+)
+
+it.each([
+  ['未配置', { SENTRY_ENVIRONMENT: 'production' }, [false, false]],
+  ['只配 Stripe', { PAYMENT_MODE: 'test', ...STRIPE }, [true, false]],
+  ['两家都配齐', { PAYMENT_MODE: 'test', ...STRIPE, ...PAYPAL }, [true, true]],
+] as const)(
+  '收款配置矩阵（%s）：账单页、公开价格与营销定价的渠道状态一致',
+  async (_label, env, available) => {
+    Object.assign(mocks.env, env)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const want = [
+      { id: 'stripe', available: available[0] },
+      { id: 'paypal', available: available[1] },
+    ]
+    const billing = await call(getCustomerBilling, { context: owner, data: { slug: 'team' } })
+    expect((billing.catalog as { providers: unknown }).providers).toEqual(want)
+    expect((await call(getPublicPricing)).providers).toEqual(want)
+    expect((await call(getMarketingPricing)).providers).toEqual(want)
+    expect(mocks.status).not.toHaveBeenCalled()
+  },
+)
+
+it('未配置时写入仍拒绝：结账和退款申请返回原格式并设 503', async () => {
+  mocks.env.SENTRY_ENVIRONMENT = 'production'
+  expect(await call(checkoutCustomer, { context: owner, data: {} })).toEqual({
+    ok: false,
+    error: 'BILLING_UNAVAILABLE',
+  })
+  expect(mocks.status).toHaveBeenCalledWith(503)
+  expect(mocks.checkout).not.toHaveBeenCalled()
+  mocks.status.mockClear()
+  expect(await call(requestCustomerRefund, { context: owner, data: {} })).toEqual({
+    ok: false,
+    error: 'BILLING_UNAVAILABLE',
+  })
+  expect(mocks.status).toHaveBeenCalledWith(503)
+  expect(mocks.refund).not.toHaveBeenCalled()
+})
