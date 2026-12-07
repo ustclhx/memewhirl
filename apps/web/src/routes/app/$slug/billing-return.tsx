@@ -66,7 +66,11 @@ export const Route = createFileRoute('/app/$slug/billing-return')({
 })
 function BillingReturnPage() {
   const mock = Route.useLoaderData()
-  return mock ? <MockCheckout {...mock} /> : <BillingReturn />
+  const search = Route.useSearch()
+  const { slug } = Route.useParams()
+  // 同一路由换了一笔结账时整页重新挂载：到账、确认与提示状态都不沿用上一笔
+  const checkout = `${slug}:${search.provider ?? ''}:${search.providerRef ?? search.token ?? ''}`
+  return mock ? <MockCheckout {...mock} /> : <BillingReturn key={checkout} />
 }
 
 function MockCheckout({ input, order }: MockCheckoutData) {

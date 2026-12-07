@@ -45,7 +45,8 @@ export async function createStripeCheckout(
   appId?: string | null,
 ) {
   // 新旧创建参数使用不同键，避免发布或回滚时因同键异参被 Stripe 拒绝。
-  const options = requestOptions(input.idempotencyKey, 'v2:')
+  // v3：成功回跳地址加了结账编号占位，参数变了，键也随之换版本。
+  const options = requestOptions(input.idempotencyKey, 'v3:')
   const association = parseStripeMetadata({
     workspaceId: input.workspaceId,
     planPriceId: input.price.id,

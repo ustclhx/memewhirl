@@ -66,14 +66,14 @@ export function stripeWebhookProblems(
 }
 
 /**
- * 积分包付款与退款时网站实际读取的 Stripe 资源（snapshots.ts 读结账、付款意向与账单付款，adapter.ts 处理争议时读收费）。
+ * 积分包付款与退款时网站实际读取的 Stripe 资源（snapshots.ts 读结账、付款意向与账单付款，adapter.ts 处理争议时读收费，退款时读退款列表；Stripe 把收费与退款归同一项读权限）。
  * 受限密钥缺读权限时付款通知处理失败、积分不到账；逐项用 limit=1 的只读请求探测。写权限无法无副作用地探测，不在此列。
  * 目录加入付费订阅时，snapshots.ts 还会读 subscriptions 与 subscription_schedules，届时把它们加入本表。
  */
 export const STRIPE_READ_PROBES = [
   { path: 'checkout/sessions', resource: 'Checkout Sessions' },
   { path: 'payment_intents', resource: 'Payment Intents' },
-  { path: 'charges', resource: 'Charges' },
+  { path: 'charges', resource: 'Charges and Refunds' },
   { path: 'invoices', resource: 'Invoices' },
   { path: 'invoice_payments', resource: 'Invoices (invoice payments)' },
 ] as const
