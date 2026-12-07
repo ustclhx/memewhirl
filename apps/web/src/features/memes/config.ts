@@ -99,7 +99,7 @@ export const memes: readonly MemePublic[] = [
       faq: [
         {
           q: 'What does the sway look like?',
-          a: 'The person or character stays in place, swaying side to side with relaxed, swinging arms. People and toy figures sometimes turn halfway around.',
+          a: 'The person or character stays in place, swaying side to side with relaxed, swinging arms.',
         },
         {
           q: 'What pictures work?',
