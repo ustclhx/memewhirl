@@ -1,6 +1,6 @@
 import type { MemePublic } from './types.ts'
 
-// 第一版两个梗（openspec add-meme-generator-v1）。顺序即首页和生成页的展示顺序。
+// 梗配置（openspec add-meme-generator-v1）。顺序即首页和生成页的展示顺序。
 // 示例与卡片图只用虚构或卡通形象；正式上线前换成项目自己的示例，保留 AI GENERATED 标注。
 const peopleFaq = {
   q: 'Can I use a photo of a person?',
@@ -80,6 +80,49 @@ export const memes: readonly MemePublic[] = [
       title: ['MAKE THEM', 'HUG'],
       line: 'Make a hug video from one picture of two.',
       image: '/memes/hug/card.jpg',
+    },
+  },
+  {
+    id: 'sway',
+    slug: 'ai-sway-dance',
+    name: 'Sway',
+    credits: 8,
+    card: {
+      line: 'Make a side-to-side sway video from one full-body picture.',
+      image: '/memes/sway/card.jpg',
+    },
+    landing: {
+      title: 'AI Sway Dance Generator',
+      h1: ['AI SWAY', 'DANCE'],
+      intro:
+        'Turn one full-body picture into a short, silent side-to-side sway video. Works with one person, a cartoon, a toy figure, or a pet.',
+      faq: [
+        {
+          q: 'What does the sway look like?',
+          a: 'The person or character stays in place, swaying side to side with relaxed, swinging arms.',
+        },
+        {
+          q: 'What pictures work?',
+          a: "Show one person or character with the whole body in the frame: a photo of yourself, a cartoon or drawing, a toy figure, or a pet. If it's a photo of a real person, they must be 18+ and agree.",
+        },
+        peopleFaq,
+        {
+          q: 'Does the video have music?',
+          a: 'No. Videos are silent, so you can add your own sound when you post.',
+        },
+      ],
+    },
+    example: {
+      video: '/memes/sway/example.mp4',
+      poster: '/memes/sway/poster.jpg',
+      width: 512,
+      height: 910,
+    },
+    og: {
+      tag: 'AI SWAY',
+      title: ['MAKE IT', 'SWAY'],
+      line: 'Make a side-to-side sway video from one full-body picture.',
+      image: '/memes/sway/card.jpg',
     },
   },
 ]

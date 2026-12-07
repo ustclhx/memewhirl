@@ -44,7 +44,7 @@ web 变量 `SEARCH_INDEXING` 决定整站是否允许搜索引擎收录（`apps/
 - 服务器拒收，返回错误码 `GENERATION_CLOSED`（HTTP 503），在预扣积分、免费次数、建任务、调用模型和图片审核之前，不产生费用。Server Function `submitMeme`、`declareFileUpload`、`completeFileUpload` 的第一个中间件就是这项检查，先于会话、插件与文件绑定检查和输入校验；HTTP 上传声明与确认（`POST /api/files/uploads`、`POST /api/files/<id>/complete`，确认会调用 Workers AI 图片审核）在鉴权之前拒收。媒体插件的通用提交入口（`POST /api/ai/tasks`、`/app/<空间>/media/new`、`/api/v1/tasks`）与 studio 入口本就对所有人返回 404，不受开关影响。
 - jobs 不排出梗队列（事件队列的 `meme.queue.drain` 照常确认、每分钟任务直接返回），媒体执行器不读任务、不提交模型、不调 Workers AI、不结算，正常结束而不当作失败重试。
 - 媒体回调（`/api/webhooks/media/<provider>`）与任务取消接口不加拦截：它们只作用于已有任务，首发前生产没有任务。已签发的上传直传签名有效期 600 秒，首发前生产从未签发过。
-- 页面写明「Video generation isn't live yet.」及注册赠送说明：生成页 `/create` 表单顶部提示，上传、使用权确认与生成按钮不可用；首页与两个梗落地页的生成入口照常链到生成页，入口下方显示同一句说明（首页这一行代替原来的注册赠送说明）。
+- 页面写明「Video generation isn't live yet.」及注册赠送说明：生成页 `/create` 表单顶部提示，上传、使用权确认与生成按钮不可用；首页与各梗落地页的生成入口照常链到生成页，入口下方显示同一句说明（首页这一行代替原来的注册赠送说明）。
 
 生产首发保持 `closed`。正式开放须经项目负责人同意：把 web 的 `env.production.vars.MEME_GENERATION` 与 jobs 的 `env.production.define.__MEME_GENERATION__` 一起改为 `open` 合并发布，核对首页、梗落地页与 `/create` 不再显示暂未开放的说明，再用真实账号上传一张图片并生成一次，确认任务完成、积分按价扣除。
 

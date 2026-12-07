@@ -111,7 +111,7 @@ APP_VERSION 使用同一个完整提交 SHA，CI 已负责注入并上传 source
 
 首发英文稿已由 Gemini 4 Neon 按实际界面复审。第 4 号合并请求提供 Dance、Hug 的卡片、落地页、问答与分享图文字。第 7 号把两款梗的选图说明和 Hug 分享图更新为现行授权政策：允许使用有权使用且入镜成年人均同意的照片。首发稿采用复审建议，在 Dance 卡片写明需要全身图，在 Hug 卡片写明两个对象须在同一张图里。所选梗暂时无法生成时，页面会说明此次未扣积分，可以换梗或稍后再试。
 
-发布负责人可在私有验收记录 查看原始意见。`copy-review-config.md` 对应第 4 号，`copy-review-pr7-photo-consent.md` 对应第 7 号，`copy-review-release.md` 对应两个梗的最终公开配置和生成暂不可用提示。
+发布负责人可在私有验收记录 查看原始意见。`copy-review-config.md` 对应第 4 号，`copy-review-pr7-photo-consent.md` 对应第 7 号，`copy-review-release.md` 对应两个梗的最终公开配置和生成暂不可用提示。之后新增的 Sway 梗（卡片、落地页、问答、分享图和「我的视频」名称）原始意见见 `copy-review-sway.md`。
 
 ## 页面与语言
 
