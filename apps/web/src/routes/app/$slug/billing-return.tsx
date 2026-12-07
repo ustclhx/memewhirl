@@ -9,15 +9,16 @@ import { useEffect, useState } from 'react'
 import { TopbarPageTitle } from '../../../features/app-shell/bar.tsx'
 import {
   confirmCustomerCheckout,
-  getCustomerBilling,
+  getCheckoutReceipt,
   getMockCheckout,
   payMockCheckout,
 } from '../../../features/billing/customer.functions.ts'
 import {
   RETURN_POLL_MS,
-  RETURN_STOP_MS,
+  RETURN_SLOW_MS,
   type ReturnStatus,
   returnStatus,
+  shouldPoll,
 } from '../../../features/billing/return-status.ts'
 import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
@@ -163,7 +164,13 @@ function BillingReturn() {
       {search.canceled === 'true' ? (
         <p>{m.billing_return_canceled()}</p>
       ) : !canConfirm || confirmed ? (
-        <PaymentStatus slug={slug} />
+        search.provider &&
+        providerRef &&
+        (search.provider === 'stripe' || search.provider === 'paypal') ? (
+          <PaymentStatus slug={slug} provider={search.provider} providerRef={providerRef} />
+        ) : (
+          <p>{m.billing_return_pending()}</p>
+        )
       ) : (
         <p>{m.billing_return_pending()}</p>
       )}
@@ -180,32 +187,47 @@ function BillingReturn() {
   )
 }
 
-/** 按账单数据确认付款是否到账；慢的时候讲清楚钱不会丢、不用重复付款、可以先离开和多久没到找谁。 */
-function PaymentStatus({ slug }: { slug: string }) {
-  const [status, setStatus] = useState<ReturnStatus>('checking')
+/** 按本次结账编号确认是否入账；慢的时候讲清楚不用重复付款、离开也会到账、多久没到找谁。 */
+function PaymentStatus({
+  slug,
+  provider,
+  providerRef,
+}: {
+  slug: string
+  provider: 'stripe' | 'paypal'
+  providerRef: string
+}) {
+  const [received, setReceived] = useState(false)
+  const [slow, setSlow] = useState(false)
   useEffect(() => {
     const openedAt = Date.now()
     let stopped = false
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let pollTimer: ReturnType<typeof setTimeout> | undefined
+    // 慢提示单独计时，不等卡住的请求返回
+    const slowTimer = setTimeout(() => setSlow(true), RETURN_SLOW_MS)
     async function check() {
-      let payments: readonly { paidAt: string | Date }[] = []
+      if (stopped || !shouldPoll(openedAt, Date.now())) return
       try {
-        payments = (await getCustomerBilling({ data: { slug } })).payments
+        const result = await getCheckoutReceipt({ data: { slug, provider, providerRef } })
+        if (stopped) return
+        if (result.received) {
+          setReceived(true)
+          clearTimeout(slowTimer)
+          return
+        }
       } catch {
         // 读取失败不打断等待，下一轮再查
       }
-      if (stopped) return
-      const next = returnStatus(payments, openedAt, Date.now())
-      setStatus(next)
-      if (next !== 'received' && Date.now() - openedAt < RETURN_STOP_MS)
-        timer = setTimeout(() => void check(), RETURN_POLL_MS)
+      if (!stopped) pollTimer = setTimeout(() => void check(), RETURN_POLL_MS)
     }
     void check()
     return () => {
       stopped = true
-      if (timer) clearTimeout(timer)
+      clearTimeout(slowTimer)
+      if (pollTimer) clearTimeout(pollTimer)
     }
-  }, [slug])
+  }, [slug, provider, providerRef])
+  const status: ReturnStatus = returnStatus(received, 0, slow ? RETURN_SLOW_MS : 0)
   if (status === 'received') return <p role="status">{m.billing_return_received()}</p>
   if (status === 'checking') return <p role="status">{m.billing_return_checking()}</p>
   const email = templateConfig.app.supportEmail

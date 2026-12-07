@@ -66,20 +66,16 @@ export function stripeWebhookProblems(
 }
 
 /**
- * 网站处理付款、退款、争议时会读的 Stripe 资源（packages/billing/src/stripe/snapshots.ts、adapter.ts、operations.ts）。
+ * 积分包付款与退款时网站实际读取的 Stripe 资源（snapshots.ts 读结账、付款意向与账单付款，adapter.ts 处理争议时读收费）。
  * 受限密钥缺读权限时付款通知处理失败、积分不到账；逐项用 limit=1 的只读请求探测。写权限无法无副作用地探测，不在此列。
+ * 目录加入付费订阅时，snapshots.ts 还会读 subscriptions 与 subscription_schedules，届时把它们加入本表。
  */
 export const STRIPE_READ_PROBES = [
   { path: 'checkout/sessions', resource: 'Checkout Sessions' },
   { path: 'payment_intents', resource: 'Payment Intents' },
   { path: 'charges', resource: 'Charges' },
-  { path: 'refunds', resource: 'Refunds' },
-  { path: 'disputes', resource: 'Disputes' },
   { path: 'invoices', resource: 'Invoices' },
   { path: 'invoice_payments', resource: 'Invoices (invoice payments)' },
-  { path: 'customers', resource: 'Customers' },
-  { path: 'prices', resource: 'Prices' },
-  { path: 'events', resource: 'Events' },
 ] as const
 
 export interface StripeProbeResult {
@@ -105,7 +101,7 @@ async function main() {
   if (!secretKey || !appUrl) throw new Error('STRIPE_SECRET_KEY and APP_URL are required')
   if (!/^(sk|rk)_live_/.test(secretKey)) throw new Error('A live-mode Stripe key is required')
   const response = await fetch('https://api.stripe.com/v1/webhook_endpoints?limit=100', {
-    headers: { authorization: `Bearer ${secretKey}` },
+    headers: { authorization: `Bearer ${secretKey}`, 'stripe-version': STRIPE_API_VERSION },
   })
   const body = (await response.json()) as {
     data?: StripeWebhookEndpointView[]
@@ -122,7 +118,7 @@ async function main() {
   const probes: StripeProbeResult[] = []
   for (const probe of STRIPE_READ_PROBES) {
     const res = await fetch(`https://api.stripe.com/v1/${probe.path}?limit=1`, {
-      headers: { authorization: `Bearer ${secretKey}` },
+      headers: { authorization: `Bearer ${secretKey}`, 'stripe-version': STRIPE_API_VERSION },
     })
     const json = (await res.json()) as { error?: { message?: string } }
     probes.push({ resource: probe.resource, status: res.status, message: json.error?.message })

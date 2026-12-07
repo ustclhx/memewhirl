@@ -1,3 +1,4 @@
+import type { PaymentProviderId } from '@memewhirl/billing'
 import {
   type CreditPageInput,
   getCreditBalance,
@@ -10,6 +11,7 @@ import {
   payment,
   plan,
   planPrice,
+  purchase,
   refundRequest,
   scoped,
   subscription,
@@ -192,4 +194,18 @@ export async function customerUsage(
         }
       : null,
   }
+}
+
+/** 本空间某次结账（平台订单或结账编号）是否已入账；退款后仍算到过账 */
+export async function checkoutReceived(
+  db: Database,
+  workspaceId: string,
+  provider: PaymentProviderId,
+  providerRef: string,
+) {
+  const [row] = await scoped(db, workspaceId).select(purchase, {
+    fields: { status: purchase.status },
+    where: sql`${purchase.provider} = ${provider} and ${purchase.providerOrderId} = ${providerRef}`,
+  })
+  return row?.status === 'paid' || row?.status === 'refunded'
 }
