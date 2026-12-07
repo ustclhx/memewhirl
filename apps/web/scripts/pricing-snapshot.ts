@@ -4,6 +4,7 @@ import type { Plugin } from 'vite'
 import { CREDIT_PACKS } from '../../../packages/billing/src/catalog.ts'
 import type { PricingCatalog } from '../src/features/marketing/pricing-data.ts'
 import { readPricingCatalog } from '../src/features/marketing/pricing-read.ts'
+import { templateConfig } from '../src/server/template-config.ts'
 
 /** CI 无数据库时使用项目积分包目录，展示价格不作为结账凭据。 */
 export function defaultPricingCatalog(): PricingCatalog {
@@ -18,7 +19,7 @@ export function defaultPricingCatalog(): PricingCatalog {
       features: plan.features,
     })),
     prices: CREDIT_PACKS.flatMap((plan) =>
-      (['stripe', 'paypal'] as const).flatMap((provider) =>
+      templateConfig.billing.providers.flatMap((provider) =>
         plan.prices.map((price) => ({
           ...price,
           id: `catalog:${plan.key}:${provider}:${price.interval}`,

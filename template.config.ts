@@ -29,7 +29,9 @@ export default defineTemplateConfig({
     appId: 'memewhirl',
     // 订阅付款卡账单上的站名（只用于 Stripe 新建的订阅商品）：多个站共用一个 Stripe 账户时设成本站名，如 'GANJIDAY'；独立账户保持 null
     statementSuffix: null,
-    providers: ['stripe', 'paypal'], // 结账页展示顺序
+    // 结账页展示顺序。PayPal 商家账户受限期间不提供 PayPal（定价页、账单页不出现，服务端拒绝建单）；
+    // 接入代码与凭据保留，解除限制后加回 'paypal' 再发布
+    providers: ['stripe'],
     currency: 'usd',
     signupBonusCredits: 15, // 用户领取时触发邮箱验证，验证完成后发放
     pastDueGraceDays: 7, // past_due 期间保留权益的天数

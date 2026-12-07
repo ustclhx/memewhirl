@@ -403,7 +403,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 ### 本地与预发模拟收款
 
-预发在 Web 和 Jobs 的 `env.staging.vars` 配置 `BILLING_MOCK="enabled"`。本地开发可在 Web、Jobs 各自的 `.dev.vars` 加同一项后重启。模板的 `billing.providers` 继续填 `['stripe', 'paypal']`。
+预发在 Web 和 Jobs 的 `env.staging.vars` 配置 `BILLING_MOCK="enabled"`。本地开发可在 Web、Jobs 各自的 `.dev.vars` 加同一项后重启。`billing.providers` 预发与生产共用；MemeWhirl 目前只填 `['stripe']`（PayPal 商家账户受限，见 template.config.ts 注释），预发也随之只模拟 Stripe。
 
 首次为本地或预发环境上架模拟收款报价时，确认数据库连接指向该环境后，运行 `pnpm billing:seed --enable-new-prices`。已上架积分包本次新增的报价会立即启用。直接运行 `pnpm billing:seed` 时，新增报价默认停用。两种命令都会保留已有积分包和报价的上下架状态；渠道同步（`billing:sync`）会启用积分包已上架、平台仍可售的报价，调价时停用同槽位的旧价。目录初始化只写数据库，模拟收款需在对应部署单独开启。
 
@@ -431,7 +431,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 - [ ] 核对根配置的 `billing.appId`。同一 Stripe 账户下的各项目使用不同标识，上线后保持固定。
 - [x] 在生产 web **和** jobs 配置 `SENTRY_ENVIRONMENT=production`、`PAYMENT_MODE=live`；staging 继续 `PAYMENT_MODE=test`，不修改 staging secrets。生产配置由上线任务单独建立。
 - [ ] 分别为两个 Worker 配置生产 `STRIPE_SECRET_KEY`（优先有足够业务权限的 `rk_live_`）与 `STRIPE_WEBHOOK_SECRET`。密钥通过 Wrangler secrets 安全写入，不写模板、Git、PR 或日志。
-- [ ] 在 Stripe live 环境登记 `https://<生产域名>/api/billing/webhooks/stripe`，订阅 §2 的事件并匹配固定 API 版本；取此 live endpoint 的 signing secret。不要复用 test endpoint 或本地 `stripe listen` secret；签名不通过或事件模式错配都会拒绝入账。
+- [ ] 在 Stripe live 环境登记 `https://<生产域名>/api/billing/webhooks/stripe`，订阅 §2 的事件并匹配固定 API 版本 `2026-09-30.endive`；后台新建只能选账户默认等少数版本，选不到时用接口建（`POST /v1/webhook_endpoints` 带 `api_version`）。取此 live endpoint 的 signing secret，开收款前跑 `pnpm billing:check-stripe-webhook`（`STRIPE_SECRET_KEY`、`APP_URL`，只读）确认端点唯一、版本一致、事件齐全。不要复用 test endpoint 或本地 `stripe listen` secret；签名不通过或事件模式错配都会拒绝入账。
 - [ ] 在 PayPal live 应用取得生产 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET`，登记 `https://<生产域名>/api/billing/webhooks/paypal` 并订阅 §2 所需事件，将此 live webhook ID 配到两个 Worker 的 `PAYPAL_WEBHOOK_ID`。Sandbox 应用、账号、ID 与当前验收 runbook 保持独立。
 - [ ] 上线负责人完成受控真实付款、订阅、退款、回调和 Jobs 对账验收，核对后台 live 标识、账务幂等和积分。回滚到已验证部署；已有 live 账务的数据库不能直接切回 test。
 

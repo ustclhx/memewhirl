@@ -179,9 +179,9 @@
         // 整站收录开关（apps/web/src/features/seo/indexing.ts）：正式开放收录前保持 off，开放时改为 on 再发布
         "SEARCH_INDEXING": "off",
         // 真实视频生成开关（@memewhirl/config 的 meme-generation）：生产只认 open 才开放，漏设或其他值一律关闭；
-        // 首发保持 closed（服务器拒收生成与上传、页面写明暂未开放），开放时改为 open 再发布。
+        // 已开放（项目负责人同意）。关闭已开放的站不能只改回 closed，见 production-neon §1c。
         // 须与 apps/jobs/wrangler.jsonc 生产段的 __MEME_GENERATION__ 一致，发布前只接受 open 或 closed（check-wrangler-envs）
-        "MEME_GENERATION": "closed",
+        "MEME_GENERATION": "open",
         // 生产 Turnstile 站点 memewhirl-production（只允许 memewhirl.com），站点公钥是公开值
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGicWrURJMguCMZi",
         "AI_TEXT_EGRESS": "direct",
