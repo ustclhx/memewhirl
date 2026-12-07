@@ -6,6 +6,7 @@ const endpoint = (overrides = {}) => ({
   id: 'we_ok',
   url: 'https://app.example/api/billing/webhooks/stripe',
   status: 'enabled',
+  livemode: true,
   api_version: '2026-09-30.endive',
   enabled_events: [...REQUIRED_STRIPE_EVENTS],
   ...overrides,
@@ -38,4 +39,8 @@ test('rejects a missing endpoint, missing events and duplicates', () => {
     /missing events checkout\.session\.completed/,
   )
   assert.match(check([endpoint(), endpoint({ id: 'we_2' })])[0], /2 enabled endpoints/)
+})
+
+test('rejects endpoints listed with a test-mode key', () => {
+  assert.match(check([endpoint({ livemode: false })])[0], /test-mode endpoints/)
 })

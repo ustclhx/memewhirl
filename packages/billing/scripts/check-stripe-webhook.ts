@@ -28,6 +28,7 @@ export interface StripeWebhookEndpointView {
   readonly id: string
   readonly url: string
   readonly status: string
+  readonly livemode: boolean
   readonly api_version: string | null
   readonly enabled_events: readonly string[]
 }
@@ -37,6 +38,9 @@ export function stripeWebhookProblems(
   appUrl: string,
   apiVersion: string = STRIPE_API_VERSION,
 ): string[] {
+  // 测试模式密钥只列出测试端点，同一网址的测试端点不能代替正式端点
+  if (endpoints.some((endpoint) => !endpoint.livemode))
+    return ['Stripe returned test-mode endpoints: use the live-mode key (sk_live_/rk_live_)']
   const url = new URL(STRIPE_WEBHOOK_PATH, appUrl).href
   const enabled = endpoints.filter(
     (endpoint) => endpoint.url === url && endpoint.status === 'enabled',
@@ -66,17 +70,22 @@ async function main() {
   const secretKey = process.env.STRIPE_SECRET_KEY
   const appUrl = process.env.APP_URL
   if (!secretKey || !appUrl) throw new Error('STRIPE_SECRET_KEY and APP_URL are required')
+  if (!/^(sk|rk)_live_/.test(secretKey)) throw new Error('A live-mode Stripe key is required')
   const response = await fetch('https://api.stripe.com/v1/webhook_endpoints?limit=100', {
     headers: { authorization: `Bearer ${secretKey}` },
   })
   const body = (await response.json()) as {
     data?: StripeWebhookEndpointView[]
+    has_more?: boolean
     error?: { message?: string }
   }
   if (!response.ok || !body.data)
     throw new Error(
       `Stripe webhook endpoint list failed: ${body.error?.message ?? response.status}`,
     )
+  // 一页 100 个仍未读完时不下结论，避免漏看后面的重复端点
+  if (body.has_more)
+    throw new Error('More than 100 Stripe webhook endpoints: clean up unused endpoints first')
   const problems = stripeWebhookProblems(body.data, appUrl)
   if (problems.length) {
     for (const problem of problems) console.error(problem)
