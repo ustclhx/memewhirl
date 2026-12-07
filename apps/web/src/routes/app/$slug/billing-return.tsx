@@ -9,9 +9,17 @@ import { useEffect, useState } from 'react'
 import { TopbarPageTitle } from '../../../features/app-shell/bar.tsx'
 import {
   confirmCustomerCheckout,
+  getCheckoutReceipt,
   getMockCheckout,
   payMockCheckout,
 } from '../../../features/billing/customer.functions.ts'
+import {
+  RETURN_POLL_MS,
+  RETURN_SLOW_MS,
+  type ReturnStatus,
+  returnStatus,
+  shouldPoll,
+} from '../../../features/billing/return-status.ts'
 import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { documentTitle } from '../../../features/seo/document-title.ts'
@@ -58,7 +66,11 @@ export const Route = createFileRoute('/app/$slug/billing-return')({
 })
 function BillingReturnPage() {
   const mock = Route.useLoaderData()
-  return mock ? <MockCheckout {...mock} /> : <BillingReturn />
+  const search = Route.useSearch()
+  const { slug } = Route.useParams()
+  // 同一路由换了一笔结账时整页重新挂载：到账、确认与提示状态都不沿用上一笔
+  const checkout = `${slug}:${search.provider ?? ''}:${search.providerRef ?? search.token ?? ''}`
+  return mock ? <MockCheckout {...mock} /> : <BillingReturn key={checkout} />
 }
 
 function MockCheckout({ input, order }: MockCheckoutData) {
@@ -153,7 +165,19 @@ function BillingReturn() {
     <div className="grid gap-4">
       {/* 侧边栏布局下标题在顶部条 h1（staticData.shellPageTitle），顶部布局下这里是页面 h1（设计规范 §6） */}
       <TopbarPageTitle>{m.billing_return_title()}</TopbarPageTitle>
-      <p>{search.canceled === 'true' ? m.billing_return_canceled() : m.billing_return_pending()}</p>
+      {search.canceled === 'true' ? (
+        <p>{m.billing_return_canceled()}</p>
+      ) : !canConfirm || confirmed ? (
+        search.provider &&
+        providerRef &&
+        (search.provider === 'stripe' || search.provider === 'paypal') ? (
+          <PaymentStatus slug={slug} provider={search.provider} providerRef={providerRef} />
+        ) : (
+          <p>{m.billing_return_pending()}</p>
+        )
+      ) : (
+        <p>{m.billing_return_pending()}</p>
+      )}
       {canConfirm && (
         <Button disabled={!ready || busy || confirmed} onClick={() => void confirm()}>
           {m.billing_return_confirm()}
@@ -164,5 +188,61 @@ function BillingReturn() {
         {m.billing_return_back()}
       </Link>
     </div>
+  )
+}
+
+/** 按本次结账编号确认是否入账；慢的时候讲清楚不用重复付款、离开也会到账、多久没到找谁。 */
+function PaymentStatus({
+  slug,
+  provider,
+  providerRef,
+}: {
+  slug: string
+  provider: 'stripe' | 'paypal'
+  providerRef: string
+}) {
+  const [received, setReceived] = useState(false)
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const openedAt = Date.now()
+    let stopped = false
+    let pollTimer: ReturnType<typeof setTimeout> | undefined
+    // 慢提示单独计时，不等卡住的请求返回
+    const slowTimer = setTimeout(() => setSlow(true), RETURN_SLOW_MS)
+    async function check() {
+      if (stopped || !shouldPoll(openedAt, Date.now())) return
+      try {
+        const result = await getCheckoutReceipt({ data: { slug, provider, providerRef } })
+        if (stopped) return
+        if (result.received) {
+          setReceived(true)
+          clearTimeout(slowTimer)
+          return
+        }
+      } catch {
+        // 读取失败不打断等待，下一轮再查
+      }
+      if (!stopped) pollTimer = setTimeout(() => void check(), RETURN_POLL_MS)
+    }
+    void check()
+    return () => {
+      stopped = true
+      clearTimeout(slowTimer)
+      if (pollTimer) clearTimeout(pollTimer)
+    }
+  }, [slug, provider, providerRef])
+  const status: ReturnStatus = returnStatus(received, 0, slow ? RETURN_SLOW_MS : 0)
+  if (status === 'received') return <p role="status">{m.billing_return_received()}</p>
+  if (status === 'checking') return <p role="status">{m.billing_return_checking()}</p>
+  const email = templateConfig.app.supportEmail
+  const [before, after = ''] = m.billing_return_slow({ email }).split(email)
+  return (
+    <p role="status">
+      {before}
+      <a className="underline" href={`mailto:${email}`}>
+        {email}
+      </a>
+      {after}
+    </p>
   )
 }

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { REQUIRED_STRIPE_EVENTS, stripeWebhookProblems } from './check-stripe-webhook.ts'
+import {
+  REQUIRED_STRIPE_EVENTS,
+  STRIPE_READ_PROBES,
+  stripeKeyProblems,
+  stripeWebhookProblems,
+} from './check-stripe-webhook.ts'
 
 const endpoint = (overrides = {}) => ({
   id: 'we_ok',
@@ -43,4 +48,16 @@ test('rejects a missing endpoint, missing events and duplicates', () => {
 
 test('rejects endpoints listed with a test-mode key', () => {
   assert.match(check([endpoint({ livemode: false })])[0], /test-mode endpoints/)
+})
+
+test('flags every resource the key cannot read', () => {
+  const ok = STRIPE_READ_PROBES.map((probe) => ({ resource: probe.resource, status: 200 }))
+  assert.deepEqual(stripeKeyProblems(ok), [])
+  const problems = stripeKeyProblems([
+    ...ok.filter((r) => r.resource !== 'Invoices'),
+    { resource: 'Invoices', status: 403, message: 'Permission denied' },
+  ])
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /cannot read Invoices: grant Invoices Read/)
+  assert.ok(STRIPE_READ_PROBES.some((probe) => probe.path === 'invoice_payments'))
 })

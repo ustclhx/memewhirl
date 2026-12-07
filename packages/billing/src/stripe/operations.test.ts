@@ -192,7 +192,7 @@ describe('Stripe checkout and transport', () => {
       })
       const request = mock.requests[0]
       expect(request?.headers.get('stripe-version')).toBe(STRIPE_API_VERSION)
-      expect(request?.headers.get('idempotency-key')).toBe(`v2:${input.idempotencyKey}`)
+      expect(request?.headers.get('idempotency-key')).toBe(`v3:${input.idempotencyKey}`)
       expect(request?.body.get('mode')).toBe(mode === 'one_time' ? 'payment' : mode)
       expect(request?.body.get('managed_payments[enabled]')).toBe('false')
       expect(request?.body.get('adaptive_pricing[enabled]')).toBe('false')
@@ -214,6 +214,7 @@ describe('Stripe checkout and transport', () => {
     const oldKey = `checkout:${workspaceId}:checkout-intent`
     const sessions = new Map([
       [oldKey, { id: 'cs_old_version', url: 'https://checkout.stripe.com/old' }],
+      [`v2:${oldKey}`, { id: 'cs_v2_version', url: 'https://checkout.stripe.com/v2' }],
     ])
     const requests: Array<{ key: string | null; body: string }> = []
     const fetchFn: typeof fetch = async (input, init) => {
@@ -238,7 +239,7 @@ describe('Stripe checkout and transport', () => {
     expect(first.providerRef).toBe('cs_new_version')
     expect(await operations.createCheckout(input)).toEqual(first)
     expect(requests).toHaveLength(2)
-    expect(requests[0]?.key).toBe(`v2:${oldKey}`)
+    expect(requests[0]?.key).toBe(`v3:${oldKey}`)
     expect(requests[1]).toEqual(requests[0])
   })
 

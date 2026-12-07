@@ -4,7 +4,7 @@ import { isMain } from '../../../scripts/lib/is-main.mjs'
 import { STRIPE_API_VERSION } from '../src/stripe/client.ts'
 
 /**
- * 只读核对 Stripe 通知端点（pnpm billing:check-stripe-webhook）：开收款前、换端点或换签名密钥后各跑一次。
+ * 只读核对 Stripe 通知端点与密钥读权限（pnpm billing:check-stripe-webhook）：开收款前、换端点或换签名密钥后各跑一次。
  * 网站只认代码锁定的 STRIPE_API_VERSION 生成的事件，端点版本不一致时每条付款通知都被拒收（HTTP 500）、积分不到账。
  * Stripe 后台新建端点只能选账户默认等少数版本，锁定版本常常要用接口建（docs/05-billing.md §9）。
  * 读 STRIPE_SECRET_KEY（受限密钥需 Webhook Endpoints 读）与 APP_URL，只读不写；有问题时逐条打印并以 1 退出。
@@ -65,6 +65,35 @@ export function stripeWebhookProblems(
   return problems
 }
 
+/**
+ * 积分包付款与退款时网站实际读取的 Stripe 资源（snapshots.ts 读结账、付款意向与账单付款，adapter.ts 处理争议时读收费，退款时读退款列表；Stripe 把收费与退款归同一项读权限）。
+ * 受限密钥缺读权限时付款通知处理失败、积分不到账；逐项用 limit=1 的只读请求探测。写权限无法无副作用地探测，不在此列。
+ * 目录加入付费订阅时，snapshots.ts 还会读 subscriptions 与 subscription_schedules，届时把它们加入本表。
+ */
+export const STRIPE_READ_PROBES = [
+  { path: 'checkout/sessions', resource: 'Checkout Sessions' },
+  { path: 'payment_intents', resource: 'Payment Intents' },
+  { path: 'charges', resource: 'Charges and Refunds' },
+  { path: 'invoices', resource: 'Invoices' },
+  { path: 'invoice_payments', resource: 'Invoices (invoice payments)' },
+] as const
+
+export interface StripeProbeResult {
+  readonly resource: string
+  readonly status: number
+  readonly message?: string
+}
+
+export function stripeKeyProblems(results: readonly StripeProbeResult[]): string[] {
+  return results
+    .filter((result) => result.status !== 200)
+    .map((result) =>
+      result.status === 401 || result.status === 403
+        ? `Stripe key cannot read ${result.resource}: grant ${result.resource} Read on the restricted key`
+        : `Stripe read check for ${result.resource} failed (${result.status}): ${result.message ?? 'unknown error'}`,
+    )
+}
+
 async function main() {
   redactConsoleOutput()
   const secretKey = process.env.STRIPE_SECRET_KEY
@@ -72,7 +101,7 @@ async function main() {
   if (!secretKey || !appUrl) throw new Error('STRIPE_SECRET_KEY and APP_URL are required')
   if (!/^(sk|rk)_live_/.test(secretKey)) throw new Error('A live-mode Stripe key is required')
   const response = await fetch('https://api.stripe.com/v1/webhook_endpoints?limit=100', {
-    headers: { authorization: `Bearer ${secretKey}` },
+    headers: { authorization: `Bearer ${secretKey}`, 'stripe-version': STRIPE_API_VERSION },
   })
   const body = (await response.json()) as {
     data?: StripeWebhookEndpointView[]
@@ -86,13 +115,21 @@ async function main() {
   // 一页 100 个仍未读完时不下结论，避免漏看后面的重复端点
   if (body.has_more)
     throw new Error('More than 100 Stripe webhook endpoints: clean up unused endpoints first')
-  const problems = stripeWebhookProblems(body.data, appUrl)
+  const probes: StripeProbeResult[] = []
+  for (const probe of STRIPE_READ_PROBES) {
+    const res = await fetch(`https://api.stripe.com/v1/${probe.path}?limit=1`, {
+      headers: { authorization: `Bearer ${secretKey}`, 'stripe-version': STRIPE_API_VERSION },
+    })
+    const json = (await res.json()) as { error?: { message?: string } }
+    probes.push({ resource: probe.resource, status: res.status, message: json.error?.message })
+  }
+  const problems = [...stripeWebhookProblems(body.data, appUrl), ...stripeKeyProblems(probes)]
   if (problems.length) {
     for (const problem of problems) console.error(problem)
     process.exitCode = 1
     return
   }
-  console.log(`Stripe webhook endpoint OK (${STRIPE_API_VERSION})`)
+  console.log(`Stripe webhook endpoint and key read permissions OK (${STRIPE_API_VERSION})`)
 }
 
 if (isMain(import.meta.url)) await main()
