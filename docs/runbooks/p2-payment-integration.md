@@ -19,7 +19,7 @@ cp .env.example .env.local
 chmod 600 .env.local
 ```
 
-根目录 [.env.example](../../.env.example) 只含键和空占位符；`.env.local` 已被 `.gitignore` 忽略。填写五个支付变量，保留 `BILLING_SYNC_MODE=test`。无需 Stripe publishable key：当前结账使用服务端创建的托管 Checkout。PayPal 买家密码只用于沙箱登录，不填入 Worker 配置。Webhook secret / ID 必须对应实际接收 URL：本地 Stripe CLI listener 的 secret 与 staging endpoint 的 secret 不能混用。
+根目录 [.env.example](../../.env.example) 只含键和空占位符；`.env.local` 已被 `.gitignore` 忽略。按用途填写：价格同步（`billing:sync`）只要 `BILLING_SYNC_MODE=test`、`STRIPE_SECRET_KEY` 和启用了 PayPal 时的 PayPal 两项；本地 Worker 运行时要启用渠道的全部运行时变量（Stripe 两项、PayPal 三项）；预发部署预检按 `scripts/staging` 核对两个预发 Worker 的密钥名称（目前仍要求 Stripe 两项和 PayPal 三项，与是否暂停 PayPal 无关）。无需 Stripe publishable key：当前结账使用服务端创建的托管 Checkout。PayPal 买家密码只用于沙箱登录，不填入 Worker 配置。Webhook secret / ID 必须对应实际接收 URL：本地 Stripe CLI listener 的 secret 与 staging endpoint 的 secret 不能混用。
 
 `pnpm billing:seed`、`pnpm billing:sync` 自动读取根目录 `.env.local`，进程环境优先；数据库连接未填写时回退到 `.env.worktree`。同步 staging 前必须明确填写或注入目标 staging 的 app 连接，核对库名后再执行。每个 Orca worktree 单独创建自己的 `.env.local`；该文件不通过 `项目维护约定` 自动复制，避免把 staging 数据库连接带入开发分支。数据库和端口继续由 `.env.worktree` 隔离。
 

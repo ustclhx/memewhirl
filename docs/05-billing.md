@@ -408,7 +408,11 @@ MemeWhirl 预发不开模拟收款：收款接 Stripe「MemeWhirl 沙盒」（�
 
 首次为本地环境上架模拟收款报价时，确认数据库连接指向该环境后，运行 `pnpm billing:seed --enable-new-prices`。已上架积分包本次新增的报价会立即启用。直接运行 `pnpm billing:seed` 时，新增报价默认停用。两种命令都会保留已有积分包和报价的上下架状态；渠道同步（`billing:sync`）会启用积分包已上架、平台仍可售的报价，调价时停用同槽位的旧价。目录初始化只写数据库，模拟收款需在对应部署单独开启。
 
-预发换沙盒或换价格时：用沙盒密钥对预发 app 库运行 `BILLING_SYNC_MODE=test pnpm billing:sync`（只同步 `billing.providers` 启用的渠道，现在应报 3 条 Stripe 映射，PayPal 映射保持原状），再核对三档在售报价的 Stripe 映射都是沙盒里的 `price_`。验收：同一账号先后打开两个积分包结账页、都用测试卡 4242 付款，核对两笔购买都 `paid`、各发 100 积分，`billing_customer` 只有一行，两次结账完成通知里的客户相同（`apps/web/e2e-live/stripe-acceptance.spec.ts` 的连续结账用例，`STAGING_URL` 加只读库连接串可直接跑）。
+预发调价（同一个沙盒）：用沙盒密钥、显式指定预发 app 库运行 `BILLING_SYNC_MODE=test STRIPE_SECRET_KEY=<沙盒 sk_test_> CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=<预发 app 连接> pnpm billing:sync`（不显式指定会回退到本地库）。只同步 `billing.providers` 启用的渠道，现在应报 3 条 Stripe 映射，PayPal 映射保持原状；核对三档在售报价的 Stripe 映射都是沙盒里的 `price_`。
+
+换到另一个沙盒或 Stripe 账户：库里已有的 Stripe 价格映射属于旧沙盒，同步会用新密钥查旧价格、查不到就退出。不要在原库上直接重跑；改用新的独立测试库，或先单独迁移并逐条核对历史映射后再同步。
+
+预发连续结账验收：预发注册有真实人机验证，无头浏览器的自动注册用例过不去，用浏览器人工走：用一个还没有 Stripe 客户的测试账号登录预发，先后打开两个 100 积分包结账页（都在付款前打开），再分别用测试卡 4242 付款；核对两笔购买都 `paid`、各发 100 积分，`billing_customer` 只有一行，两次结账完成通知里的客户相同（判定条件同 `apps/web/e2e-live/stripe-acceptance.spec.ts` 的连续结账用例）。
 
 两个渠道都能用已启用的报价进入站内模拟收银页，无需支付平台密钥或价格同步。选择 **Simulate payment** 后由服务端构造签名事件，进入现有 Webhook 入账与通知流程。确认时会重新核对商品和价格；两者任一下架，订单保持待付款，页面提示无法购买。选择 **Cancel** 可返回账单页。
 
