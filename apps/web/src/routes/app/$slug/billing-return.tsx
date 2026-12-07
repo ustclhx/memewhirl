@@ -39,7 +39,11 @@ export const Route = createFileRoute('/app/$slug/billing-return')({
   loaderDeps: ({ search }) => ({ mockOrder: search.mockOrder, provider: search.provider }),
   loader: async ({ deps, params }): Promise<MockCheckoutData | null> => {
     if (!deps.mockOrder) return null
-    if (deps.provider !== 'stripe' && deps.provider !== 'paypal') throw featureNotFound()
+    if (
+      (deps.provider !== 'stripe' && deps.provider !== 'paypal') ||
+      !templateConfig.billing.providers.includes(deps.provider)
+    )
+      throw featureNotFound()
     const data: MockCheckoutData['input'] = {
       slug: params.slug,
       provider: deps.provider,
@@ -119,9 +123,10 @@ function BillingReturn() {
   const [message, setMessage] = useState('')
   useEffect(() => setReady(true), [])
   const providerRef = search.providerRef ?? search.token
-  // PayPal 订阅回跳也携带 token，但只有一次性订单需要 capture。
+  // PayPal 订阅回跳也携带 token，但只有一次性订单需要 capture；未启用 PayPal 时不提供确认（服务端也会拒绝）。
   const canConfirm =
     search.provider === 'paypal' &&
+    templateConfig.billing.providers.includes('paypal') &&
     search.canceled !== 'true' &&
     search.subscription_id === undefined &&
     Boolean(providerRef)

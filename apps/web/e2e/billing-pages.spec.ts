@@ -59,7 +59,12 @@ test('billing and usage require a fresh authenticated workspace session', async 
   await expect(page).toHaveURL(/\/login/)
 })
 
-test('PayPal return offers capture only for an uncanceled order', async ({ page }) => {
+// 未启用 PayPal（billing.providers 不含 paypal）时，任何 PayPal 回跳都不提供确认
+const paypalEnabled = templateConfig.billing.providers.includes('paypal')
+
+test('PayPal return offers capture only for an uncanceled order of an enabled PayPal', async ({
+  page,
+}) => {
   await simulateClientIp(page)
   await stubTurnstile(page)
   await register(page, `billing-return-${randomUUID()}@example.com`)
@@ -84,7 +89,7 @@ test('PayPal return offers capture only for an uncanceled order', async ({ page 
       await hydrated(page)
       // 侧边栏布局下本页没有导航项，标题经 AppShellBar 进入顶部条 h1
       await expectPageTitle(page, message('billing_return_title'))
-      if (canConfirm) await expect(confirmPayment).toBeEnabled()
+      if (canConfirm && paypalEnabled) await expect(confirmPayment).toBeEnabled()
       else await expect(confirmPayment).toHaveCount(0)
     })
   }

@@ -46,7 +46,7 @@ web 变量 `SEARCH_INDEXING` 决定整站是否允许搜索引擎收录（`apps/
 - 媒体回调（`/api/webhooks/media/<provider>`）与任务取消接口不加拦截：它们只作用于已有任务，首发前生产没有任务。已签发的上传直传签名有效期 600 秒，首发前生产从未签发过。
 - 页面写明「Video generation isn't live yet.」及注册赠送说明：生成页 `/create` 表单顶部提示，上传、使用权确认与生成按钮不可用；首页与各梗落地页的生成入口照常链到生成页，入口下方显示同一句说明（首页这一行代替原来的注册赠送说明）。
 
-生产首发保持 `closed`。正式开放须经项目负责人同意：把 web 的 `env.production.vars.MEME_GENERATION` 与 jobs 的 `env.production.define.__MEME_GENERATION__` 一起改为 `open` 合并发布，核对首页、梗落地页与 `/create` 不再显示暂未开放的说明，再用真实账号上传一张图片并生成一次，确认任务完成、积分按价扣除。
+生产首发时为 `closed`，现已经项目负责人同意开放（两处均为 `open`）。开放步骤（留作参照）：把 web 的 `env.production.vars.MEME_GENERATION` 与 jobs 的 `env.production.define.__MEME_GENERATION__` 一起改为 `open` 合并发布，核对首页、梗落地页与 `/create` 不再显示暂未开放的说明，再用真实账号上传一张图片并生成一次，确认任务完成、积分按价扣除。
 
 ## 2. 受限角色与凭据
 

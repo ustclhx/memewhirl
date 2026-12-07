@@ -36,7 +36,7 @@
 - [ ] google OAuth 应用：登记新域名的回调 URL
 - [ ] Turnstile 站点与 TURNSTILE_SITE_KEY
 - [ ] stripe 账号与 Webhook（先测试 / 沙箱）
-- [ ] paypal 账号与 Webhook（先测试 / 沙箱）
+- [ ] paypal 账号与 Webhook（先测试 / 沙箱）。生产凭据已配；商家账户受限，template.config.ts 的 billing.providers 暂只留 stripe，解除后加回
 - [ ] AI Gateway 与 AI_GATEWAY_ID（开启鉴权，在 Provider Keys 保存所用文本服务商的密钥）；后台登记模型与价格
 - [ ] Workflow：memewhirl-ai-media（定义在 jobs，web 的 script_name 指向 jobs）
 - [ ] R2：配置 FILES 桶 CORS 与仅授权该桶的 S3 令牌；R2_FILES_BUCKET 必须与绑定桶名一致
