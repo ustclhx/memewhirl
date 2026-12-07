@@ -411,7 +411,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 
 价格页和常见问题按运行时设置 `meme.freeLaneRule` 显示优先排队说明。排队页可直接复用 `apps/web/src/features/memes/queue-copy.ts` 的 `getQueueCopy`。默认规则按有效付款判断，全额退款或拒付的购买不计入；切换为 `no_purchased_credits_in_hold` 时，仅使用购买积分生成的视频优先。设置缺失或读取失败时使用默认规则。
 
-要在非生产环境恢复支付平台测试，移除两端的 `BILLING_MOCK`，按该环境的支付模式配置相应凭据与已同步价格。生产构建在编译时禁用模拟收款，更改运行时变量也无法开启。仅标记为 `development`、`staging` 或 `smoke` 的构建，在显式配置 `PAYMENT_MODE=test` 时允许模拟收款。监控标签不参与开关判断。生产、未构建或未知目标，以及缺少测试支付模式时，请求开启模拟会使支付入口返回 503。生产 Web 和 Jobs 配置要求 `SENTRY_ENVIRONMENT=production`，禁设 `BILLING_MOCK`、`PAYMENT_MODE`。发布在迁移前检查实际部署配置和 Worker 密钥名称，自托管发布检查展开后的 Compose 配置。
+要在非生产环境恢复支付平台测试，移除两端的 `BILLING_MOCK`，按该环境的支付模式配置相应凭据与已同步价格。生产构建在编译时禁用模拟收款，更改运行时变量也无法开启。仅标记为 `development`、`staging` 或 `smoke` 的构建，在显式配置 `PAYMENT_MODE=test` 时允许模拟收款。监控标签不参与开关判断。生产、未构建或未知目标，以及缺少测试支付模式时，请求开启模拟会使支付入口返回 503。生产 Web 和 Jobs 配置要求 `SENTRY_ENVIRONMENT=production`，禁设 `BILLING_MOCK`；`PAYMENT_MODE` 只能不设（收款关闭）或为 `live`。发布在迁移前检查实际部署配置和 Worker 密钥名称，自托管发布检查展开后的 Compose 配置。
 
 ### 支付平台模式
 
