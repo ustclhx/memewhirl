@@ -69,7 +69,8 @@ export const getCustomerRefunds = createServerFn({ method: 'GET' })
     return {
       contactEmail: context.user.email,
       windowDays: templateConfig.billing.refundWindowDays,
-      // 提交与 options() 同一判断：支付未配置或配置无效（生产收款关闭）时提交按 503 拒绝，入口先关掉
+      // 与提交时 options() 同一判断：整体收款不可用（支付未配置或配置无效）时提交按 503 拒绝，入口先关掉；
+      // 单个渠道没配不关——退款在后台审批时才向渠道执行
       canSubmit: paymentRuntimeOrNull(() => paymentRuntime(context.db)) !== null,
       payments: payments.slice(0, 100).map((p) => ({
         id: p.id,

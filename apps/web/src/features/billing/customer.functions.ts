@@ -199,19 +199,33 @@ export const manageCustomerSubscription = createServerFn({ method: 'POST' })
       return { status: 'updated' }
     }),
   )
-/** 回跳页查询本次结账是否已入账：只按本空间、平台与结账编号查，返回是否到账，不带其他账务信息 */
+/** 付款回跳页查询这一笔是否已入账：只按本空间、平台与结账或订阅编号查，只返回是否到账；团队成员也能查 */
 export const getCheckoutReceipt = createServerFn({ method: 'GET' })
   .middleware([withBilling, withWorkspace])
-  .inputValidator(workspace.extend({ provider, providerRef: z.string().min(1).max(255) }))
+  .inputValidator(
+    // Stripe 只收结账编号；PayPal 收订单（token）或订阅编号
+    z.discriminatedUnion('provider', [
+      workspace.extend({ provider: z.literal('stripe'), providerRef: z.string().min(1).max(255) }),
+      workspace.extend({
+        provider: z.literal('paypal'),
+        providerRef: z.string().min(1).max(255).optional(),
+        subscriptionId: z.string().min(1).max(255).optional(),
+      }),
+    ]),
+  )
   .handler(async ({ context, data }) => ({
     received: await checkoutReceived(
       context.db,
       context.workspace.id,
-      data.provider,
-      data.providerRef,
+      data.provider === 'stripe'
+        ? { provider: 'stripe', providerRef: data.providerRef }
+        : {
+            provider: 'paypal',
+            ...(data.providerRef ? { providerRef: data.providerRef } : {}),
+            ...(data.subscriptionId ? { subscriptionId: data.subscriptionId } : {}),
+          },
     ),
   }))
-
 export const confirmCustomerCheckout = createServerFn({ method: 'POST' })
   .middleware([withBilling, withWorkspace, withRealSession])
   .inputValidator(workspace.extend({ provider, providerRef: z.string().min(1).max(255) }))
