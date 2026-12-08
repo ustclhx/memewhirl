@@ -40,8 +40,12 @@ const go = (url: string) => {
 const inserted = () => elements.filter((element) => element.src)
 const queue = () => browser.pvuv?.q ?? []
 
+/** <html> 上的属性（服务端按国家标记欧盟、欧洲经济区和英国访客） */
+let htmlAttributes = new Set<string>()
+
 beforeEach(() => {
   elements = []
+  htmlAttributes = new Set()
   browser = { location: new URL('https://a.example/') }
   nav = { userAgent: 'Mozilla/5.0 (Macintosh)', doNotTrack: null }
   vi.stubGlobal('window', browser)
@@ -59,6 +63,7 @@ beforeEach(() => {
   vi.stubGlobal('document', {
     referrer: '',
     cookie: '',
+    documentElement: { hasAttribute: (name: string) => htmlAttributes.has(name) },
     getElementById: (id: string) => elements.find((element) => element.id === id) ?? null,
     createElement: () => ({
       attrs: {},
@@ -147,6 +152,13 @@ describe('startPvuv', () => {
         },
       },
     ])
+  })
+
+  it('欧盟、欧洲经济区和英国访客（<html data-no-first-touch>）加 data-cookieless="always"，不看浏览器时区', async () => {
+    htmlAttributes.add('data-no-first-touch')
+    render('/', single)
+    expect(await startPvuv('/')).toBe(true)
+    expect(inserted()[0]?.attrs['data-cookieless']).toBe('always')
   })
 
   it('多站按访问域名选择 site，带 www. 与端口的域名同样命中', async () => {

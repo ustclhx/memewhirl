@@ -301,12 +301,14 @@ function walk(
   }
   if (value === null || typeof value === 'number' || typeof value === 'boolean') return value
   if (typeof value === 'string') {
+    // 点击摘要「选择器|元素文字」只留选择器：已登录访客在公开页页头的余额等个人内容会出现在元素文字里
+    const text = path === 'p.ck[].s' ? (value.split('|', 1)[0] as string) : value
     if (path === 'p.form') {
-      const form = rewriteFormName(value, ctx.options)
+      const form = rewriteFormName(text, ctx.options)
       if (form !== null) return form
     }
-    if (looksLikeAddress(value, ctx.hosts)) throw soft ? DROP_FIELD : DROP_EVENT
-    return value
+    if (looksLikeAddress(text, ctx.hosts)) throw soft ? DROP_FIELD : DROP_EVENT
+    return text
   }
   if (Array.isArray(value))
     return value.map((item) => walk(item, `${path}[]`, soft, ctx, depth + 1) ?? null)

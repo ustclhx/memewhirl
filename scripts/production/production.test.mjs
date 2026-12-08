@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { projectOptions, wranglerConfig } from '../create-project.mjs'
 import { checkRelease } from './check-release.mjs'
 import {
   checkEnvs,
@@ -582,6 +583,22 @@ test('pvuv vars: PVUV_SITES must parse, PVUV_SITE must be one id, staging and pr
   assert.equal(web.env.staging.vars.PVUV_SITE, '')
   assert.equal(web.env.staging.vars.PVUV_SITES, '')
   assert.deepEqual(checkEnvs('web', web), [])
+})
+
+test('create-project 不把本站的 pvuv site 带进新项目', () => {
+  const source = readFileSync(
+    fileURLToPath(new URL('../../apps/web/wrangler.jsonc', import.meta.url)),
+    'utf8',
+  )
+  assert.match(source, /"PVUV_SITES"\s*:\s*"memewhirl\.com=/)
+  const generated = wranglerConfig(
+    source,
+    projectOptions({ name: 'other-site', domain: 'other.example' }),
+    'web',
+  )
+  const values = [...generated.matchAll(/"PVUV_SITES?"\s*:\s*"([^"]*)"/g)].map((match) => match[1])
+  assert.ok(values.length >= 4)
+  assert.deepEqual(new Set(values), new Set(['']))
 })
 
 test('UI_PREVIEW opens /dev/ui in development and staging only (add-ui-design-system D6)', () => {

@@ -1,5 +1,6 @@
 import { templateConfig } from '../../server/template-config.ts'
 import { APP_AREA_PREFIXES } from '../i18n/app-area.ts'
+import { FIRST_TOUCH_DISABLED_ATTRIBUTE } from './first-touch-region.ts'
 import type { PvuvHeadConfig } from './pvuv.ts'
 import {
   PVUV_KEPT_QUERY_PARAMS,
@@ -55,6 +56,10 @@ export function insertPvuvScript(config: PvuvHeadConfig, site: string, id: strin
   script.setAttribute('data-site', site)
   script.setAttribute('data-api', config.api)
   script.setAttribute('data-exclude', config.exclude)
+  // 欧盟、欧洲经济区和英国访客（服务端按国家标记，与 memewhirl_ft 同一判断）一律不写 Cookie 与本地存储；
+  // f.js 自己只按浏览器时区判断，时区不在名单里时仍会写
+  if (document.documentElement.hasAttribute(FIRST_TOUCH_DISABLED_ATTRIBUTE))
+    script.setAttribute('data-cookieless', 'always')
   document.head.appendChild(script)
   return true
 }
