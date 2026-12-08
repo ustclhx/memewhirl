@@ -183,15 +183,25 @@ function localePrefixLength(segments: readonly string[], locales?: readonly stri
   return LOCALE_LIKE.test(first) ? 1 : 0
 }
 
+/** 路径属于应用区时返回其前缀（不区分大小写） */
+function appAreaPrefix(
+  pathname: string,
+  options: Pick<PvuvRewriteOptions, 'appAreaPrefixes'>,
+): string | undefined {
+  const lower = (pathname.startsWith('/') ? pathname : `/${pathname}`).toLowerCase()
+  return (options.appAreaPrefixes ?? PVUV_APP_AREA_PREFIXES).find(
+    (prefix) => lower === prefix || lower.startsWith(`${prefix}/`),
+  )
+}
+
 /** 路径脱敏（只处理 pathname，不含查询串与 hash；匹配不区分大小写） */
 export function rewritePvuvPath(
   pathname: string,
   options: Pick<PvuvRewriteOptions, 'tokenPaths' | 'locales' | 'appAreaPrefixes'> = {},
 ): string {
   const path = pathname.startsWith('/') ? pathname : `/${pathname}`
-  const lower = path.toLowerCase()
-  for (const prefix of options.appAreaPrefixes ?? PVUV_APP_AREA_PREFIXES)
-    if (lower === prefix || lower.startsWith(`${prefix}/`)) return prefix
+  const area = appAreaPrefix(path, options)
+  if (area) return area
   const segments = path.split('/')
   // 先按原路径匹配令牌模式，再允许跳过一段语言前缀
   for (const skip of new Set([0, localePrefixLength(segments, options.locales)])) {
@@ -258,7 +268,9 @@ export function rewritePvuvUrl(value: unknown, options: PvuvRewriteOptions): str
     url.host === base.host ||
     (options.hosts ?? []).some((host) => host.toLowerCase() === url.hostname.toLowerCase())
   if (!own) return relative ? null : url.origin
-  const path = `${rewritePvuvPath(url.pathname, options)}${keptQuery(url.searchParams, options)}`
+  // 应用区只留前缀，查询参数（含 utm_*）一律不带
+  const query = appAreaPrefix(url.pathname, options) ? '' : keptQuery(url.searchParams, options)
+  const path = `${rewritePvuvPath(url.pathname, options)}${query}`
   return relative ? path : `${url.origin}${path}`
 }
 

@@ -162,11 +162,13 @@ describe('rewritePvuvReport', () => {
     expect(rewritePvuvReport('[]', options)).toBeNull()
   })
 
-  it('应用区、账户与后台带查询串的地址作为 referrer 时只留前缀', () => {
+  it('应用区、账户与后台带查询串（含 utm_*）的地址作为 referrer 时只留前缀', () => {
     for (const path of [
       `/app/personal/billing-return?provider=paypal&token=${FAKE}`,
       `/admin/users?q=someone%40example.com&id=${FAKE_ID}`,
       `/account?tab=security#${FAKE}`,
+      // 应用区不保留推广参数
+      `/app/personal/studio/works?utm_source=${FAKE}&utm_campaign=x`,
     ]) {
       const out = rewritePvuvReport(
         JSON.stringify(event({ u: `${origin}/`, r: `${origin}${path}` })),

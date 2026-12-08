@@ -576,28 +576,40 @@ test('pvuv vars: PVUV_SITES must parse, PVUV_SITE must be one id, staging and pr
     checkEnvs('web', config({ PVUV_SITE: 'a b' }, {})).join(),
     /env\.staging PVUV_SITE "a b" is not a valid site id/,
   )
-  // 本项目：生产只统计 memewhirl.com，不设兜底；staging 不统计
+  // 本仓库配置：staging 不统计，生产不设兜底（映射值由 growth:provision 写入，生成的新项目为空，这里不写死）
   const web = wrangler('web')
   assert.equal(web.env.production.vars.PVUV_SITE, '')
-  assert.equal(web.env.production.vars.PVUV_SITES, 'memewhirl.com=gggWN5cg')
   assert.equal(web.env.staging.vars.PVUV_SITE, '')
   assert.equal(web.env.staging.vars.PVUV_SITES, '')
   assert.deepEqual(checkEnvs('web', web), [])
 })
 
-test('create-project 不把本站的 pvuv site 带进新项目', () => {
-  const source = readFileSync(
-    fileURLToPath(new URL('../../apps/web/wrangler.jsonc', import.meta.url)),
-    'utf8',
+test('create-project 不把来源项目的 pvuv site 带进新项目（单站与多站）', () => {
+  const source = JSON.stringify(
+    {
+      env: {
+        staging: {
+          vars: { APP_URL: 'https://staging.source.example', PVUV_SITE: '', PVUV_SITES: '' },
+        },
+        production: {
+          vars: {
+            APP_URL: 'https://source.example',
+            PVUV_SITE: 'site_fallback',
+            PVUV_SITES: 'source.example=site_a,www.other.example=site_b',
+          },
+        },
+      },
+    },
+    null,
+    2,
   )
-  assert.match(source, /"PVUV_SITES"\s*:\s*"memewhirl\.com=/)
   const generated = wranglerConfig(
     source,
     projectOptions({ name: 'other-site', domain: 'other.example' }),
     'web',
   )
   const values = [...generated.matchAll(/"PVUV_SITES?"\s*:\s*"([^"]*)"/g)].map((match) => match[1])
-  assert.ok(values.length >= 4)
+  assert.equal(values.length, 4)
   assert.deepEqual(new Set(values), new Set(['']))
 })
 

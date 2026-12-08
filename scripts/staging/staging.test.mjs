@@ -636,11 +636,8 @@ test('gate expectations for pvuv follow the env vars and turn off only with anal
   assert.deepEqual(await expected("features: { analytics: 'posthog' }"), on)
   assert.deepEqual(await expected('features: { blog: true }'), on)
   assert.deepEqual(await expected('features: { analytics: false }'), ['', ''])
-  // 本项目：生产门禁核对 memewhirl.com 的 site，staging 不统计
-  const site = (environment) => {
-    const { pvuvSite, pvuvSites } = expectedFromWrangler(environment)
-    return [pvuvSite, pvuvSites]
-  }
-  assert.deepEqual(site('staging'), ['', ''])
-  assert.deepEqual(site('production'), ['', 'memewhirl.com=gggWN5cg'])
+  // 本仓库配置：staging 不统计，生产不设兜底（映射值不写死，生成的新项目为空）
+  const staging = expectedFromWrangler('staging')
+  assert.deepEqual([staging.pvuvSite, staging.pvuvSites], ['', ''])
+  assert.equal(expectedFromWrangler('production').pvuvSite, '')
 })
