@@ -12,7 +12,7 @@ import reviewed from './legal-translations.json'
  * - 配置的每种语言都有每一页（与内容集合一样只看 `<语言>/<页>.mdx`），章节数与英文相同，不带模板底稿标记；
  * - legal-translations.json 记录每份译文核对时英文原文的指纹（服务条款还含 en/memes.json 的三条举报处置承诺）。
  *   英文或举报承诺一改，指纹对不上就报错：按新英文核对、改好译文后，把报错里的新指纹写回该文件。
- * - 非英文页的站内链接带该语言前缀（应用区除外），否则启用多语言后会跳回英文页。
+ * 站内链接在源文件里一律不带语言前缀，构建时按页面语言加（src/features/marketing/content-links.ts）。
  */
 const legalRoot = fileURLToPath(new URL('../content/legal', import.meta.url))
 const DRAFT_MARKERS = [
@@ -20,12 +20,24 @@ const DRAFT_MARKERS = [
   /template (?:example|sample|draft)/i,
   /reviewed by a lawyer/i,
 ]
-const APP_AREA = /^\/(?:app|account|admin|api)(?:\/|$)/
 
 const read = (locale: string, file: string) => readFileSync(join(legalRoot, locale, file), 'utf8')
 const sections = (text: string) => text.split('\n').filter((line) => line.startsWith('## ')).length
-const pages = readdirSync(join(legalRoot, 'en')).filter((file) => file.endsWith('.mdx'))
+// 与内容集合 legalPages 的 include 一致：每个语言目录下直接放的 .mdx 文件
+const mdxIn = (locale: string) =>
+  existsSync(join(legalRoot, locale))
+    ? readdirSync(join(legalRoot, locale), { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.mdx'))
+        .map((entry) => entry.name)
+        .sort()
+    : []
+const localeDirs = readdirSync(legalRoot, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+const pages = mdxIn('en')
 const translations = templateConfig.i18n.locales.filter((locale) => locale !== 'en')
+const recordedFor = (locale: string) =>
+  (reviewed as Record<string, Record<string, string>>)[locale] ?? {}
 
 /** 译文依据的英文来源：页面原文，服务条款另含经占位符插入的举报处置承诺 */
 function sourceFingerprint(file: string): string {
@@ -40,35 +52,35 @@ function sourceFingerprint(file: string): string {
 }
 
 describe('法律页译文', () => {
-  it('配置了英文以外的语言', () => {
+  it('配置了英文以外的语言，英文有法律页', () => {
     expect(translations.length).toBeGreaterThan(0)
+    expect(pages.length).toBeGreaterThan(0)
+  })
+
+  it.each(translations)('%s：页面与英文一一对应，核对记录也一一对应', (locale) => {
+    expect(mdxIn(locale), `${locale} 的法律页`).toEqual(pages)
+    expect(Object.keys(recordedFor(locale)).sort(), `legal-translations.json 的 ${locale}`).toEqual(
+      pages,
+    )
+  })
+
+  it('核对记录只含配置的语言', () => {
+    expect(Object.keys(reviewed).sort()).toEqual([...translations].sort())
   })
 
   for (const locale of translations)
-    it.each(pages)(`${locale}/%s：有译文、章节数与英文相同、按当前英文核对过`, (file) => {
-      expect(existsSync(join(legalRoot, locale, file)), `缺少 ${locale}/${file}`).toBe(true)
+    it.each(pages)(`${locale}/%s：章节数与英文相同、按当前英文核对过`, (file) => {
       const text = read(locale, file)
       expect(sections(text), `${locale}/${file} 章节数`).toBe(sections(read('en', file)))
-      const recorded = (reviewed as Record<string, Record<string, string>>)[locale]?.[file]
       expect(
-        recorded,
+        recordedFor(locale)[file],
         `英文 ${file} 已变化：按新英文核对 ${locale}/${file} 后，把 scripts/legal-translations.json 的 ${locale}.${file} 改为 ${sourceFingerprint(file)}`,
       ).toBe(sourceFingerprint(file))
     })
 
-  for (const locale of translations)
-    it.each(pages)(`${locale}/%s：站内链接带 /${locale} 前缀（应用区除外）`, (file) => {
-      const links = [...read(locale, file).matchAll(/\]\((\/[^)\s]*)\)/g)].map(
-        (match) => match[1] ?? '',
-      )
-      for (const link of links)
-        if (!APP_AREA.test(link))
-          expect(link, `${locale}/${file}`).toMatch(new RegExp(`^/${locale}(?:/|$)`))
-    })
-
-  it.each(['en', ...translations])('%s：不带模板底稿标记', (locale) => {
-    for (const file of pages)
-      if (existsSync(join(legalRoot, locale, file)))
+  it('任何语言目录的法律页都不带模板底稿标记', () => {
+    for (const locale of localeDirs)
+      for (const file of mdxIn(locale))
         for (const marker of DRAFT_MARKERS)
           expect(read(locale, file), `${locale}/${file}`).not.toMatch(marker)
   })
