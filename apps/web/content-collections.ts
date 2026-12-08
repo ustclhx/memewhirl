@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { z } from 'zod'
 import templateConfig from '../../template.config.ts'
 import reportMessages from './messages/en/memes.json'
+import { localizeContentLinks } from './src/features/marketing/content-links.ts'
 import { remarkGfmTable } from './src/features/marketing/remark-gfm-table.ts'
 import { contentParents, sitePathPattern } from './src/features/seo/content-parents.ts'
 
@@ -43,7 +44,14 @@ async function renderMdx(context: CompileContext, document: { _meta: Meta; conte
   const code = await compileMDX(context, document, { remarkPlugins: [remarkGfmTable] })
   const scope = { React, ReactDOM, _jsx_runtime: jsxRuntime }
   const Component = new Function(...Object.keys(scope), code)(...Object.values(scope)).default
-  return renderToStaticMarkup(React.createElement(Component, { components: mdxComponents }))
+  const html = renderToStaticMarkup(React.createElement(Component, { components: mdxComponents }))
+  // 源文件写不带语言前缀的站内地址，这里按页面语言加前缀（content-links.ts）
+  return localizeContentLinks(
+    html,
+    localeAndSlug(document._meta).locale,
+    templateConfig.i18n,
+    templateConfig.seo.linking.sites,
+  )
 }
 
 /** 搜索索引用的纯文本：去掉标签并合并空白 */
