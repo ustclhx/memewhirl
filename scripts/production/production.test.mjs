@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { projectOptions, wranglerConfig } from '../create-project.mjs'
 import { checkRelease } from './check-release.mjs'
 import {
   checkEnvs,
@@ -575,13 +576,41 @@ test('pvuv vars: PVUV_SITES must parse, PVUV_SITE must be one id, staging and pr
     checkEnvs('web', config({ PVUV_SITE: 'a b' }, {})).join(),
     /env\.staging PVUV_SITE "a b" is not a valid site id/,
   )
-  // 模板自己的 wrangler 两个环境都为空值
+  // 本仓库配置：staging 不统计，生产不设兜底（映射值由 growth:provision 写入，生成的新项目为空，这里不写死）
   const web = wrangler('web')
-  for (const environment of ['staging', 'production']) {
-    assert.equal(web.env[environment].vars.PVUV_SITE, '')
-    assert.equal(web.env[environment].vars.PVUV_SITES, '')
-  }
+  assert.equal(web.env.production.vars.PVUV_SITE, '')
+  assert.equal(web.env.staging.vars.PVUV_SITE, '')
+  assert.equal(web.env.staging.vars.PVUV_SITES, '')
   assert.deepEqual(checkEnvs('web', web), [])
+})
+
+test('create-project 不把来源项目的 pvuv site 带进新项目（单站与多站）', () => {
+  const source = JSON.stringify(
+    {
+      env: {
+        staging: {
+          vars: { APP_URL: 'https://staging.source.example', PVUV_SITE: '', PVUV_SITES: '' },
+        },
+        production: {
+          vars: {
+            APP_URL: 'https://source.example',
+            PVUV_SITE: 'site_fallback',
+            PVUV_SITES: 'source.example=site_a,www.other.example=site_b',
+          },
+        },
+      },
+    },
+    null,
+    2,
+  )
+  const generated = wranglerConfig(
+    source,
+    projectOptions({ name: 'other-site', domain: 'other.example' }),
+    'web',
+  )
+  const values = [...generated.matchAll(/"PVUV_SITES?"\s*:\s*"([^"]*)"/g)].map((match) => match[1])
+  assert.equal(values.length, 4)
+  assert.deepEqual(new Set(values), new Set(['']))
 })
 
 test('UI_PREVIEW opens /dev/ui in development and staging only (add-ui-design-system D6)', () => {

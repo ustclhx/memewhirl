@@ -584,7 +584,7 @@ function assignRateLimitIds(source, nextId) {
 }
 
 // 仅在配置语义位置改 Worker / Queue 名；资源 ID 清空，避免新项目复用模板的 staging / production。
-function wranglerConfig(source, options, app) {
+export function wranglerConfig(source, options, app) {
   let result = source
     .replace(
       /("(?:name|script_name|queue|dead_letter_queue|bucket_name)"\s*:\s*")([^"\n]+)"/g,
@@ -607,6 +607,8 @@ function wranglerConfig(source, options, app) {
     )
     // 多站映射指向具体域名，新项目一律清空（--analytics off 时也随之移除）。
     .replace(/("PLAUSIBLE_SITES"\s*:\s*")[^"]*"/g, '$1"')
+    // pvuv site id 同样属于来源项目自己的域名，新项目清空，需要时用 growth:provision 建站写入
+    .replace(/("PVUV_SITES?"\s*:\s*")[^"]*"/g, '$1"')
     // 模板生产自定义域名与真实 Turnstile 站点 key 不能被新项目复用；部署前按新项目配置（测试 key 1x… 保留）
     .replace(/("TURNSTILE_SITE_KEY"\s*:\s*")0x[^"]*"/g, '$1"')
     .replace(/("pattern"\s*:\s*")[^"]+"/g, '$1configure-production-domain.invalid"')
@@ -1175,6 +1177,7 @@ export async function createProject(input, source = root) {
               .replace(/^APP_DOMAIN=.*$/m, `APP_DOMAIN=${new URL(options.url).hostname}`)
               .replace(/^APP_URL=.*$/m, `APP_URL=${options.url}`)
               .replace(/^PLAUSIBLE_SITES=.*$/m, 'PLAUSIBLE_SITES=')
+              .replace(/^PVUV_SITES?=.*$/gm, (line) => line.replace(/=.*/, '='))
               .replace(/^ACME_EMAIL=.*$/m, `ACME_EMAIL=${options.supportEmail}`)
             for (const provider of ['google', 'github']) {
               if (!options.oauth.includes(provider))

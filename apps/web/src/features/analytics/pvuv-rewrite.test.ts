@@ -162,11 +162,13 @@ describe('rewritePvuvReport', () => {
     expect(rewritePvuvReport('[]', options)).toBeNull()
   })
 
-  it('应用区、账户与后台带查询串的地址作为 referrer 时只留前缀', () => {
+  it('应用区、账户与后台带查询串（含 utm_*）的地址作为 referrer 时只留前缀', () => {
     for (const path of [
       `/app/personal/billing-return?provider=paypal&token=${FAKE}`,
       `/admin/users?q=someone%40example.com&id=${FAKE_ID}`,
       `/account?tab=security#${FAKE}`,
+      // 应用区不保留推广参数
+      `/app/personal/studio/works?utm_source=${FAKE}&utm_campaign=x`,
     ]) {
       const out = rewritePvuvReport(
         JSON.stringify(event({ u: `${origin}/`, r: `${origin}${path}` })),
@@ -205,7 +207,28 @@ describe('rewritePvuvReport', () => {
     })
   })
 
-  it('f.js 的指标字段（时长、点击摘要、错误、Web Vitals、信号）原样保留', () => {
+  it('点击摘要去掉元素文字，只留选择器（页头余额等个人内容不外发）', () => {
+    const body = JSON.stringify(
+      event({
+        e: 'page_leave',
+        u: `${origin}/pricing`,
+        p: {
+          ck: [
+            { s: 'a.inline-flex|120 credits', n: 1 },
+            { s: '#buy', n: 2 },
+          ],
+        },
+      }),
+    )
+    const out = rewritePvuvReport(body, options) as string
+    expect(out).not.toContain('120')
+    expect(JSON.parse(out).p.ck).toEqual([
+      { s: 'a.inline-flex', n: 1 },
+      { s: '#buy', n: 2 },
+    ])
+  })
+
+  it('f.js 的指标字段（时长、点击摘要选择器、错误、Web Vitals、信号）原样保留', () => {
     const body = JSON.stringify(
       event({
         e: 'page_leave',
@@ -216,7 +239,7 @@ describe('rewritePvuvReport', () => {
         wv: { lcp: 900, cls: 0.01 },
         x: { x1: 1, x5: 'America/Argentina/Buenos_Aires' },
         p: {
-          ck: [{ s: 'a.nav|Pricing', n: 2 }],
+          ck: [{ s: 'a.nav', n: 2 }],
           err: [{ m: 'TypeError: x is undefined (client.js:12)', n: 1 }],
           mm: [1, 2, 3],
         },
@@ -282,7 +305,7 @@ describe('rewritePvuvReport', () => {
     ).toBeNull()
   })
 
-  it('软字段（错误、点击摘要、表单标识）出现地址类值时只删该字段，事件保留', () => {
+  it('软字段（错误、表单标识）出现地址类值时只删该字段，事件保留；点击摘要的文字整段去掉', () => {
     const drops: string[] = []
     const out = rewritePvuvReport(
       JSON.stringify(
@@ -308,8 +331,8 @@ describe('rewritePvuvReport', () => {
     expect(out).not.toContain(FAKE)
     expect(JSON.parse(out)).toMatchObject({ e: 'page_leave', d: 1200, p: { mm: [1, 2] } })
     expect(JSON.parse(out).p).not.toHaveProperty('err')
-    expect(JSON.parse(out).p).not.toHaveProperty('ck')
-    expect(drops).toEqual(['field:p.err', 'field:p.ck', 'field:p.form'])
+    expect(JSON.parse(out).p.ck).toEqual([{ s: 'a.link', n: 1 }])
+    expect(drops).toEqual(['field:p.err', 'field:p.form'])
   })
 
   it('表单标识 form@<路径> 的路径按地址脱敏', () => {
