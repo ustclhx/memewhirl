@@ -152,5 +152,10 @@ export default defineTemplateConfig({
     newsletter: false,
     guides: false,
   },
-  analytics: { plausibleDomain: '', plausibleHost: '', plausibleSites: '' },
+  analytics: {
+    pvuvSites: 'memewhirl.com=gggWN5cg',
+    plausibleDomain: '',
+    plausibleHost: '',
+    plausibleSites: '',
+  },
 })

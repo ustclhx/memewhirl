@@ -174,7 +174,7 @@
         "PLAUSIBLE_HOST": "https://stats.ganjiday.com",
         // pvuv 的公开 site id，可由 `pnpm growth:provision --only pvuv --write-config` 写入
         "PVUV_SITE": "",
-        "PVUV_SITES": "",
+        "PVUV_SITES": "memewhirl.com=gggWN5cg",
         "APP_URL": "https://memewhirl.com",
         // 整站收录开关（apps/web/src/features/seo/indexing.ts）：正式开放收录前保持 off，开放时改为 on 再发布
         "SEARCH_INDEXING": "off",
