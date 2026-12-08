@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -23,17 +23,21 @@ const DRAFT_MARKERS = [
 
 const read = (locale: string, file: string) => readFileSync(join(legalRoot, locale, file), 'utf8')
 const sections = (text: string) => text.split('\n').filter((line) => line.startsWith('## ')).length
-// 与内容集合 legalPages 的 include 一致：每个语言目录下直接放的 .mdx 文件
+// 与内容集合 legalPages 一致：tinyglobby 的 `*/*.mdx`、只收文件，不收以点开头的名字，跟随符号链接
+const visible = (name: string) => !name.startsWith('.')
+const isFile = (path: string) => existsSync(path) && statSync(path).isFile()
+const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory()
 const mdxIn = (locale: string) =>
-  existsSync(join(legalRoot, locale))
-    ? readdirSync(join(legalRoot, locale), { withFileTypes: true })
-        .filter((entry) => entry.isFile() && entry.name.endsWith('.mdx'))
-        .map((entry) => entry.name)
+  isDir(join(legalRoot, locale))
+    ? readdirSync(join(legalRoot, locale))
+        .filter(
+          (name) => visible(name) && name.endsWith('.mdx') && isFile(join(legalRoot, locale, name)),
+        )
         .sort()
     : []
-const localeDirs = readdirSync(legalRoot, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
+const localeDirs = readdirSync(legalRoot).filter(
+  (name) => visible(name) && isDir(join(legalRoot, name)),
+)
 const pages = mdxIn('en')
 const translations = templateConfig.i18n.locales.filter((locale) => locale !== 'en')
 const recordedFor = (locale: string) =>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { localizeContentLinks } from './content-links.ts'
 
-const i18n = { locales: ['en', 'zh'], defaultLocale: 'en' }
+const i18n = { enabled: true, locales: ['en', 'zh'], defaultLocale: 'en' }
 const html = [
   '<a href="/pricing">a</a>',
   '<a title="t" href="/legal/refund#review">b</a>',
@@ -33,6 +33,22 @@ describe('localizeContentLinks', () => {
 
   it('默认语言不加前缀；中文为默认语言时中文页也不加', () => {
     expect(localizeContentLinks(html, 'en', i18n)).toBe(html)
-    expect(localizeContentLinks(html, 'zh', { locales: ['zh'], defaultLocale: 'zh' })).toBe(html)
+    expect(
+      localizeContentLinks(html, 'zh', { enabled: true, locales: ['zh'], defaultLocale: 'zh' }),
+    ).toBe(html)
+  })
+
+  it('关闭多语言时不加前缀，即使站点设置要求所有语言带前缀', () => {
+    const site = { hosts: ['cn.example'], locales: ['zh'], defaultLocale: null }
+    expect(
+      localizeContentLinks(html, 'zh', { enabled: false, locales: ['zh'], defaultLocale: 'zh' }, [
+        site,
+      ]),
+    ).toBe(html)
+    expect(
+      localizeContentLinks(html, 'zh', { enabled: true, locales: ['zh'], defaultLocale: 'zh' }, [
+        site,
+      ]),
+    ).toContain('href="/zh/pricing"')
   })
 })
