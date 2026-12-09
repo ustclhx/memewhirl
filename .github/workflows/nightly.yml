@@ -2,9 +2,24 @@ name: Nightly
 
 on:
   schedule:
-    # 每周一次，自托管 Node 检查不挡合并：UTC 周六 19:00 = 北京时间周日 03:00。
-    - cron: '0 19 * * 6'
+    # UTC 19:00 = 北京时间次日 03:00。仓库变量 NIGHTLY_FREQUENCY 决定用哪一条（各 job 的 if）：
+    # 不设或 daily 时每天一次；weekly 时只在第二条（北京时间周一 03:00）运行。另一条触发时全部 job 跳过，不计分钟。
+    - cron: '0 19 * * *'
+    - cron: '0 19 * * 0'
+  # 衍生项目合并模板同步（template-sync 会更新 .template-base.json）后跑一次；模板仓库没有这个文件，不会触发。
+  push:
+    branches: [main]
+    paths: ['.template-base.json']
+  # 失败后优先在原运行上「Re-run failed jobs」（gh run rerun <id> --failed），只重跑失败的 job。
+  # 需要在新提交上只跑部分 job 时，手动触发并在 jobs 里填逗号分隔的 job 名（不留空格），默认 all。
+  # 只跑部分 job 的手动运行只用来验证修复，不算一次完整的 Nightly（docs/ci.md §7）。
   workflow_dispatch:
+    inputs:
+      jobs:
+        description: 'Comma-separated jobs to run (e2e-full,pvuv-fjs-check,node-web,node-jobs,node-build) or all'
+        type: string
+        required: false
+        default: all
 
 permissions:
   contents: read
@@ -14,102 +29,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 两套 e2e 定义在可复用 workflow 里，大版本发版前私有仓库的 Mac 调用同一份（docs/ci.md §8）。
   e2e-full:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    # 各 e2e 步骤的结果（success / failure / skipped；前置步骤失败导致未运行时为空），供 notify-failure 写明哪一步失败。
-    outputs:
-      full: ${{ steps.full.outcome }}
-      subject-chat: ${{ steps.subject-chat.outcome }}
-      chat-disconnect: ${{ steps.chat-disconnect.outcome }}
-      agents: ${{ steps.agents.outcome }}
-    # 服务与连接配置沿用 ci.yml/e2e-smoke；全量夹具要求独立库使用 memewhirl_wt_ 前缀。
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: memewhirl_wt_nightly
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d memewhirl_wt_nightly"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
-    env:
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: postgres://app:app@localhost:5432/memewhirl_wt_nightly
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED: postgres://app:app@localhost:5432/memewhirl_wt_nightly
-      MIGRATION_DATABASE_URL: postgres://migrator:migrator@localhost:5432/memewhirl_wt_nightly
-      WRANGLER_SEND_METRICS: 'false'
-      PLAYWRIGHT_HTML_OPEN: never
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-local-tests
-        with:
-          database: memewhirl_wt_nightly
-      # loadEnv('worktree') 和 readLocalEnv 均需读到夹具连接；只写 runner 内的临时数据库。
-      - name: Prepare isolated e2e fixtures
-        run: |
-          cat > .env.worktree <<'VARS'
-          DATABASE_URL=postgres://app:app@localhost:5432/memewhirl_wt_nightly
-          MIGRATION_DATABASE_URL=postgres://migrator:migrator@localhost:5432/memewhirl_wt_nightly
-          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://app:app@localhost:5432/memewhirl_wt_nightly
-          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED=postgres://app:app@localhost:5432/memewhirl_wt_nightly
-          VARS
-      - run: pnpm build
-      # 沿用默认配置的全部离线用例，不选用 Stripe/AI 联通配置，也不增加测试 retry。
-      - name: Run full local e2e
-        id: full
-        run: pnpm --filter @memewhirl/web test:e2e --reporter=github,html
-      # 嵌入式 SubjectChat（add-ai-chat-components 5.2）：独立 dev 配置登记测试对象类型，默认配置忽略该用例。
-      # 前一步失败时仍运行，两份报告都保留。
-      # 以下各 e2e 步骤都写各自子目录（默认配置的输出在 test-results/、playwright-report/ 根），
-      # 只能排在全量步骤之后：Playwright 运行前会清空自己的输出目录。
-      - name: Run embedded subject chat e2e
-        id: subject-chat
-        if: success() || failure()
-        run: pnpm --filter @memewhirl/web exec playwright test -c playwright.subject-chat.config.ts --reporter=github,html --output test-results/subject-chat
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/subject-chat
-      # 对话断连与 hold 回收（docs/06-ai.md「对话断连回归用例」）：独立 Vite 配置注入脚本化模型；本地实测约 2 分钟。
-      - name: Run chat disconnect e2e
-        id: chat-disconnect
-        if: success() || failure()
-        run: pnpm --filter @memewhirl/web exec playwright test -c playwright.disconnect.config.ts --reporter=github,html --output test-results/chat-disconnect
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/chat-disconnect
-      # Agents 插件（docs/06-ai.md「本地浏览器验收」）：按插件解析结果判断启用，与生成插件注册文件同一逻辑；
-      # 衍生项目未启用 agents 时跳过。本地实测约 2 分钟（含首次编译），放在本 job 内，不另起 runner。
-      - name: Decide agents coverage
-        id: agents-scope
-        if: success() || failure()
-        run: |
-          enabled=$(node --input-type=module -e "import { generatePlugins } from './scripts/plugins/plugins.mjs'; const { plugins } = await generatePlugins({ write: false, notify: () => {} }); console.log(plugins.some(({ manifest }) => manifest.id === 'agents'))")
-          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
-          if [ "$enabled" != true ]; then
-            echo "未启用 agents 插件，跳过 agents e2e" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Run agents e2e
-        id: agents
-        if: (success() || failure()) && steps.agents-scope.outputs.enabled == 'true'
-        run: pnpm --filter @memewhirl/web exec playwright test -c playwright.agents.config.ts --reporter=github,html --output test-results/agents
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/agents
-      - uses: actions/upload-artifact@v6
-        if: failure()
-        with:
-          name: playwright-full-report-and-traces
-          path: |
-            apps/web/playwright-report/
-            apps/web/test-results/
-          retention-days: 14
-          if-no-files-found: ignore
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',e2e-full,'))
+    uses: ./.github/workflows/e2e-full.yml
 
+  # 本项目单空间（multiTenant=false），不跑 e2e-multi-tenant；衍生项目没有生成器验证矩阵，不跑 create-project-verify。
+
+  # pvuv f.js 巡检（scripts/check-pvuv-fjs.mjs，docs/runbooks/pvuv-fjs.md）：只读下载公开的 f.js 核对固定哈希与传输方式，
+  # 不需要凭据。只是报警：真正的保护是 apps/web/src/features/analytics/pvuv-transport.ts；变化时经 notify-failure 开 issue。
+  # 不放进 CI 的合并检查：结果随 pvuv 发版变化，与 PR 无关。写法与 xuanxue-saas 的同名 job 一致。
   pvuv-fjs-check:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',pvuv-fjs-check,'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # reason 供 notify-failure 区分原因：changed（内容变化）、download（重试后仍下载失败）、error（脚本异常）。
@@ -144,9 +81,12 @@ jobs:
           echo "::error::pvuv f.js 巡检失败（reason=$REASON，退出码 $EXIT_CODE），见 docs/runbooks/pvuv-fjs.md"
           exit 1
 
-  # 每周并行验证自托管 Node 目标，各 job 使用独立的临时 Postgres 和 Valkey。
+  # 本项目不在 CI 跑 Node 目标，随 Nightly 并行验证自托管 Node 目标，各 job 使用独立的临时 Postgres 和 Valkey。
   node-web:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',node-web,'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services: &node-services
@@ -186,7 +126,10 @@ jobs:
         run: pnpm --filter @memewhirl/web test:node
 
   node-jobs:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',node-jobs,'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services: *node-services
@@ -202,7 +145,10 @@ jobs:
         run: pnpm --filter @memewhirl/jobs test:node:integration
 
   node-build:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || (vars.NIGHTLY_FREQUENCY == 'weekly') == (github.event.schedule == '0 19 * * 0')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',node-build,'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services: *node-services
@@ -285,7 +231,7 @@ jobs:
             printf '\npvuv-fjs-check（reason=%s）：%s\n' "${PVUV_REASON:-unknown}" "$pvuv_note" >> "$body_file"
           fi
           if [ "$(gh label list --limit 1000 --json name --jq 'any(.name == "nightly-failure")')" != true ]; then
-            gh label create nightly-failure --color B60205 --description 'Weekly verification failure'
+            gh label create nightly-failure --color B60205 --description 'Nightly verification failure'
           fi
           issue_number=$(gh issue list --state open --label nightly-failure --limit 1 --json number --jq '.[0].number // empty')
           if [ -n "$issue_number" ]; then

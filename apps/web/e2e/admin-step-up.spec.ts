@@ -2,8 +2,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test'
 import { fulfillWithStripeAvailable, requestData } from './billing-actions-helper.ts'
 import {
+  adminMessage,
   authEmailCount,
   fixtureDb,
+  openAdminTab,
+  openRefundDetails,
   PASSWORD,
   register,
   simulateClientIp,
@@ -74,11 +77,9 @@ test('部分退款：填写金额后被要求验证，邮箱验证码通过后�
     // 客户端导航进入：页面数据经 Server Function 读取，服务端渲染不被替换
     await page.goto('/admin')
     await hydrated(page)
-    await page
-      .getByRole('navigation')
-      .getByRole('link', { name: 'Refund reviews', exact: true })
-      .click()
-    const card = page.getByRole('article', { name: `Refund ${requestId}` })
+    await openAdminTab(page, 'admin_nav_orders', 'admin_refund_reviews')
+    const panel = await openRefundDetails(page, admin.email)
+    const card = panel.getByRole('article', { name: `Refund ${requestId}` })
     await expect(card.getByRole('button', { name: 'Approve full refund' })).toBeEnabled()
     await card.getByLabel('Review note').fill('Partial refund after step-up')
     await card.getByLabel('Partial amount (USD cents)').fill('321')
@@ -107,12 +108,15 @@ test('部分退款：填写金额后被要求验证，邮箱验证码通过后�
       approvedAmount: 321,
       reviewNote: 'Partial refund after step-up',
     })
-    // 离线环境没有支付平台：重试越过了重新验证，止于退款服务的平台检查
-    await expect(card).toContainText('BILLING_UNAVAILABLE')
+    // 离线环境没有支付平台：重试越过了重新验证，止于退款服务的平台检查（页面按错误码显示说明，不显示内部码）
+    await expect(card).toContainText(adminMessage('admin_refund_error_unavailable'))
     await expect(card.getByLabel('Partial amount (USD cents)')).toHaveValue('321')
     const [verified] =
       await sql`select meta->>'method' as method from audit_log where actor_user_id=${admin.userId} and action='admin.step_up.verified'`
     expect(verified?.method).toBe('email_otp')
+    // 详情面板是模态的，页面其余部分对读屏隐藏：关掉面板再看顶部的验证状态
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
     await expect(
       page.getByRole('status').filter({ hasText: /^Verified, \d+ min left$/ }),
     ).toBeVisible()
@@ -175,7 +179,12 @@ test('MCP 发起积分调整：打开确认链接、验证后确认，余额变�
 
     // 导航上的待确认数量与列表
     await page.goto('/admin/confirmations')
-    await expect(page.getByRole('link', { name: /^Confirmations\s*\d+$/ })).toBeVisible()
+    // 「开发者」栏目的页内标签「待本人确认」带数量
+    await expect(
+      page.getByRole('link', {
+        name: new RegExp(`^${adminMessage('admin_confirm_nav')}\\s*\\d+$`),
+      }),
+    ).toBeVisible()
     const row = page
       .getByRole('row')
       .filter({ has: page.locator(`a[href="/admin/confirm/${confirmationId}"]`) })
@@ -183,7 +192,26 @@ test('MCP 发起积分调整：打开确认链接、验证后确认，余额变�
     await expect(row).toContainText('credits.adjust')
     await expect(row).toContainText(/\d+ min left/)
 
-    await page.goto(new URL(String(requested.confirmUrl)).pathname)
+    // 从列表点进详情：详情地址不在列表地址之下，仍归「开发者」栏目与「待本人确认」标签
+    await hydrated(page)
+    await row.locator(`a[href="/admin/confirm/${confirmationId}"]`).first().click()
+    await expect(page).toHaveURL(new URL(String(requested.confirmUrl)).pathname)
+    await expect(
+      page
+        .getByRole('navigation', { name: adminMessage('admin_admin_sections'), exact: true })
+        .getByRole('link', { name: new RegExp(`^${adminMessage('admin_nav_developer')}`) }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(
+      page
+        .getByRole('navigation', {
+          name: adminMessage('admin_nav_tabs').replace(
+            '{section}',
+            adminMessage('admin_nav_developer'),
+          ),
+          exact: true,
+        })
+        .getByRole('link', { name: new RegExp(`^${adminMessage('admin_confirm_nav')}`) }),
+    ).toHaveAttribute('aria-current', 'page')
     await expect(
       page.getByRole('heading', { name: 'Confirm an AI-requested action' }),
     ).toBeVisible()

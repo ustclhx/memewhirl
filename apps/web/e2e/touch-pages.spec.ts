@@ -17,7 +17,14 @@ import {
 } from '../../../plugins/studio/test/works-fixtures.ts'
 import templateConfig from '../../../template.config.ts'
 import { actor } from './billing-actions-helper.ts'
-import { fixtureDb, grantStepUp, hydrated, register, simulateClientIp } from './fixtures.ts'
+import {
+  adminMessage,
+  fixtureDb,
+  grantStepUp,
+  hydrated,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { expectNoTouchHitOverlap } from './touch-hit.ts'
 import { stubTurnstile } from './turnstile.ts'
 import { changeWorkspaceName } from './workspace-switch.ts'
@@ -440,9 +447,8 @@ async function signIn(page: Page) {
     )
 }
 
-/** 后台布局的退出按钮在水合后才可用 */
-const adminHydrated = (page: Page) =>
-  expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled({ timeout: 30_000 })
+/** 后台页面水合完成（手机上退出按钮在导航抽屉里，不能用它判断） */
+const adminHydrated = (page: Page) => hydrated(page)
 
 // ---- 页面 ----
 
@@ -488,17 +494,21 @@ const cases: PageCase[] = [
       packLinks: page.getByRole('link', { name: /^Buy (100|300|750) credits$/ }),
     }),
   },
-  // 5.8 后台在手机上折行排开的导航项
+  // 5.8 后台在手机上的导航：菜单按钮与抽屉里的栏目（admin-charts-console 5.3）
   {
     name: 'admin-nav',
     devices: ['mobile'],
+    fixed: true,
     async open(page) {
       await signIn(page)
       await page.goto('/admin')
-      await adminHydrated(page)
+      await hydrated(page)
+      await page.getByRole('button', { name: adminMessage('admin_nav_open'), exact: true }).click()
     },
     measure: (page) => ({
-      adminNav: page.getByRole('navigation', { name: 'Admin sections' }).getByRole('link'),
+      adminNav: page
+        .getByRole('navigation', { name: adminMessage('admin_admin_sections'), exact: true })
+        .getByRole('link'),
     }),
   },
   // 5.8 推荐追问药丸按钮（/dev/ui 的业务组件示例）
@@ -749,14 +759,14 @@ const cases: PageCase[] = [
   {
     name: 'admin-fallback-mapping',
     devices: ['mobile', 'desktop'],
-    // 只截主模型这一节：worktree 库里多次运行累积的图片模型会让整页高达十万像素以上，设计师读不出尺寸（收尾 PR 重截）。
+    // 只截主模型这一节（编辑页一页一个模型，节内即编辑卡）。
     // session 在 beforeAll 中写入，用 getter 在用例运行时取
     get section() {
       return `#model-${session.imageModel.id}`
     },
     async open(page) {
       await signIn(page)
-      await page.goto(`/admin/models?kind=image#model-${session.imageModel.id}`)
+      await page.goto(`/admin/models/${session.imageModel.id}`)
       await adminHydrated(page)
       const section = page.locator(`#model-${session.imageModel.id}`)
       await expect(section).toBeVisible()

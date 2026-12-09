@@ -89,5 +89,7 @@
   "marketing_error_title": "出了点问题",
   "marketing_error_body": "页面暂时无法加载，请稍后重试。",
   "marketing_error_retry": "重试",
-  "marketing_hero_bonus": "符合条件的新账号验证邮箱后可领取 {count} 免费积分。"
+  "marketing_hero_bonus": "符合条件的新账号验证邮箱后可领取 {count} 免费积分。",
+  "marketing_unavailable_title": "服务暂时不可用",
+  "marketing_unavailable_body": "暂时连不上数据库，请稍后重试。"
 }

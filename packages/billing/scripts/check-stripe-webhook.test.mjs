@@ -133,3 +133,7 @@ test('实际核对：缺密钥或不是正式模式密钥时不发请求', async
   )
   assert.equal(stripe.requests.length, 0)
 })
+
+test('MemeWhirl 只卖积分包：不探测 Subscriptions（订阅与订阅计划都归这一项，正式密钥没有该权限）', () => {
+  assert.ok(STRIPE_READ_PROBES.every((probe) => probe.resource !== 'Subscriptions'))
+})

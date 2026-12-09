@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { m } from '@web/paraglide/messages.js'
-import { baseLocale, overwriteGetLocale } from '@web/paraglide/runtime.js'
+import { m } from '@web/paraglide-admin/messages.js'
+import { baseLocale, overwriteGetLocale } from '@web/paraglide-admin/runtime.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultTerm, sortTokens, tokenTerms } from './api-tokens.ts'
 import type { ApiTokensData } from './api-tokens-page.tsx'
@@ -24,7 +24,11 @@ vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ invalidate: api.i
 // 生成器会把应用名改成项目名；期望的 MCP 服务名由这里的名称推导，不写死
 const APP_NAME = vi.hoisted(() => 'memewhirl')
 vi.mock('@web/server/template-config.ts', () => ({
-  templateConfig: { app: { name: APP_NAME }, plugins: { 'admin-mcp': {} } },
+  templateConfig: {
+    app: { name: APP_NAME },
+    admin: { timeZone: 'UTC' },
+    plugins: { 'admin-mcp': {} },
+  },
 }))
 
 const now = new Date('2026-11-25T00:00:00Z')

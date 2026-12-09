@@ -291,7 +291,7 @@ pnpm --filter @memewhirl/web test:e2e:smoke
 
 ### 夜间全量测试
 
-`.github/workflows/nightly.yml`（Actions 中的 **Nightly**）每周六 19:00 UTC（北京时间周日 03:00）运行，也支持手动触发。两种入口都只在 `main` 运行。五项检查独立执行。
+`.github/workflows/nightly.yml`（Actions 中的 **Nightly**）只在 `main` 运行：定时触发（本项目设仓库变量 `NIGHTLY_FREQUENCY=weekly`，北京时间每周一 03:00）、合并模板同步后自动一次，也支持手动触发。频率、同步后运行与只重跑失败项见 [CI 规范 §7](ci.md#7-nightly)；`e2e-full` 定义在可复用的 `e2e-full.yml`。五项检查独立执行，互不阻塞：
 
 - `e2e-full` 使用临时 Postgres 17 运行默认离线浏览器测试，再运行嵌入式对话、对话断连以及已启用的 agents 插件专项。各项配置见 [CI 规范 §6](ci.md#6-e2e-配置一览)。
 - `pvuv-fjs-check` 运行 `node scripts/check-pvuv-fjs.mjs`，只读下载 pvuv 的 `f.js`，核对固定的 SHA-256 与传输方式，不需要凭据。变化时按 [pvuv f.js 巡检](runbooks/pvuv-fjs.md) 核对后更新哈希。
@@ -301,7 +301,7 @@ pnpm --filter @memewhirl/web test:e2e:smoke
 
 任何一项失败、超时或被取消时，`notify-failure` 汇总未通过的检查、各自的状态、运行日期和 Actions 链接，创建带 `nightly-failure` 标签的 issue。已有开放的同标签 issue 时，通知追加到该 issue。
 
-从通知链接进入 **Actions → Nightly**，查看对应 job 的步骤日志。`e2e-full` 的浏览器测试失败时，可下载 `playwright-full-report-and-traces` 查看已生成的报告与 trace，保留 14 天。超时或取消时可能来不及上传报告，可从日志里的最后一步查起。Node 检查看相应测试或构建步骤的日志，`pvuv-fjs-check` 按通知中的失败原因排查。
+从通知链接进入 **Actions → Nightly**，查看对应 job 的步骤日志。`e2e-full` 的浏览器测试失败时，可下载 `playwright-full-report-and-traces` 查看已生成的报告与 trace，保留 14 天；先判断是界面或行为变化造成的过时断言，还是真实功能缺陷，修正断言或业务实现，不删除有效用例或增加 retry 掩盖失败。超时或取消时可能来不及上传报告，可从日志里的最后一步查起。Node 检查看相应测试或构建步骤的日志，`pvuv-fjs-check` 按通知中的失败原因排查。
 
 **阶段二私有 PG 迁移**：CI 可运行 `cloudflared access tcp`（需要 §2 的公网主机名 + Access 备选方式）在本地开转发端口，再执行迁移；或通过 SSH 在生产服务器上执行迁移。
 

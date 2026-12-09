@@ -1,3 +1,4 @@
+import chartsCss from '@memewhirl/ui/charts.css?url'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { documentTitle } from '../../features/seo/document-title.ts'
 import { UiPreviewPage } from '../../features/ui-preview/preview-page.tsx'
@@ -16,6 +17,8 @@ export const Route = createFileRoute('/dev/ui')({
       { title: documentTitle(m.ui_preview_title()) },
       { name: 'robots', content: 'noindex, nofollow' },
     ],
+    // 图表样式只在用到图表的页面引入（@memewhirl/ui/charts，不进公开页）
+    links: [{ rel: 'stylesheet', href: chartsCss }],
   }),
   component: UiPreviewPage,
 })

@@ -22,13 +22,26 @@ import {
   filtersToSearch,
   offsetOfPage,
 } from '../../features/admin/list.ts'
+import { IdCell } from '../../features/admin/list-cells.tsx'
 import { AdminPage, adminTableLabels, formatDateTime, Panel } from '../../features/admin/ui.tsx'
-import { feedbackReasonLabel } from '../../features/ai/chat-extras.tsx'
-import { FEEDBACK_REASONS, FEEDBACK_SHARED_PRIOR_MESSAGES } from '../../features/ai/feedback.ts'
-import { m } from '../../paraglide/messages.js'
+import {
+  FEEDBACK_REASONS,
+  FEEDBACK_SHARED_PRIOR_MESSAGES,
+  type FeedbackReason,
+} from '../../features/ai/feedback.ts'
+import { m } from '../../paraglide-admin/messages.js'
 import { templateConfig } from '../../server/template-config.ts'
 
 const filters = ['rating', 'reason', 'shared', 'model', 'subjectType', 'from', 'to'] as const
+
+// 点踩原因的后台文字（与对话页的原因选项同一组原因码）
+const reasonLabels: Record<FeedbackReason, () => string> = {
+  inaccurate: () => m.subject_chat_feedback_reason_inaccurate(),
+  incomplete: () => m.subject_chat_feedback_reason_incomplete(),
+  no_source: () => m.subject_chat_feedback_reason_no_source(),
+  too_long: () => m.subject_chat_feedback_reason_too_long(),
+}
+const feedbackReasonLabel = (reason: FeedbackReason) => reasonLabels[reason]()
 
 export const Route = createFileRoute('/admin/feedback')({
   beforeLoad: () => {
@@ -196,8 +209,18 @@ function FeedbackAdmin() {
           rows={data.rows}
           getRowId={(row) => row.id}
           columns={[
-            { id: 'at', header: m.admin_time_utc(), cell: (row) => formatDateTime(row.createdAt) },
-            { id: 'space', header: m.admin_workspace(), cell: (row) => row.workspaceId },
+            {
+              id: 'at',
+              header: m.admin_list_time(),
+              className: 'whitespace-nowrap',
+              cell: (row) => formatDateTime(row.createdAt),
+            },
+            {
+              id: 'space',
+              header: m.admin_workspace(),
+              hideOnMobile: true,
+              cell: (row) => <IdCell ids={[row.workspaceId]} />,
+            },
             { id: 'model', header: m.admin_feedback_model(), cell: (row) => row.modelKey ?? '—' },
             {
               id: 'subject',

@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { fixtureDb, grantStepUp, hydrated, register, simulateClientIp } from './fixtures.ts'
+import {
+  adminMessage,
+  fixtureDb,
+  grantStepUp,
+  hydrated,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test('管理员通过统一导航补发、收回指定批次，账务页保留空间筛选', async ({ page }) => {
@@ -49,7 +56,7 @@ test('管理员通过统一导航补发、收回指定批次，账务页保留�
     await revoke.click()
     await dialog.getByRole('button', { name: 'Revoke batch', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(row).toContainText('revoked')
+    await expect(row).toContainText(adminMessage('admin_label_credit_batch_revoked'))
     await expect(row).toContainText('25 / 0')
     const [audit] =
       await sql`select count(*)::int as count from audit_log where workspace_id=${workspace.id} and action='credits.adjust'`
@@ -59,9 +66,12 @@ test('管理员通过统一导航补发、收回指定批次，账务页保留�
       ['/admin/billing/purchases', 'One-time purchases'],
       ['/admin/billing/webhooks', 'Webhook events'],
     ] as const) {
-      await page.goto(`${path}?workspaceId=${workspace.id}`)
+      // 账务列表的筛选框是搜索框 q（admin-charts-console 1.4），填空间编号即按空间筛选
+      await page.goto(`${path}?q=${workspace.id}`)
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
-      await expect(page.getByLabel('Workspace ID', { exact: true })).toHaveValue(workspace.id)
+      await expect(page.getByLabel(adminMessage('admin_list_search'), { exact: true })).toHaveValue(
+        workspace.id,
+      )
     }
   } finally {
     await sql.end()

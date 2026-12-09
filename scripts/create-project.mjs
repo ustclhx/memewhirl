@@ -18,6 +18,7 @@ import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { isPlaceholderId } from './deploy/resources-lib.mjs'
 import { isMain } from './lib/is-main.mjs'
+import { scopePrefixes } from './lib/scope-prefixes.mjs'
 import { loadProjectPlugins, prunePluginBindings } from './plugins/project-plugins.mjs'
 import { configCall, staticCollection } from './plugins/static-config.mjs'
 import { parseJsonc } from './production/check-wrangler-envs.mjs'
@@ -48,6 +49,8 @@ const excluded = new Set([
   '.content-collections',
   'project.inlang',
   'paraglide',
+  'admin.inlang',
+  'paraglide-admin',
   'playwright-report',
   'test-results',
   'image-artifacts',
@@ -107,6 +110,9 @@ const templateOnly = new Set([
   'scripts/lib/template-identifiers.test.mjs',
   '.github/workflows/template-release.yml',
   '.github/workflows/template-release-checks.yml',
+  // 模板发版闸门（读 Nightly 与 Mac 的结果），衍生项目不发模板版本
+  'scripts/ci/nightly-gate.mjs',
+  'scripts/ci/nightly-gate.test.mjs',
 ])
 const templateOnlyDirectories = [
   ['docs', 'runbooks', 'evidence'].join('/'),
@@ -788,7 +794,7 @@ export function setupChecklist(options) {
     options.target === 'selfhost' ? selfhostChecklist(options) : cloudflareChecklist(options)
   if (options.marketing)
     checklist.resources.push(
-      '发布前请替换法律页顶部的模板声明并由法律专业人士审阅。app.supportEmail 必须是可收信的真实地址。',
+      '法律页（apps/web/content/legal/）使用默认内容，发布前请按本站实际情况核对正文与更新日期（必要时请法律专业人士审阅），并确保 app.supportEmail 为可收信的真实地址（会直接显示在法律页中）。',
     )
   return { ...checklist, plugins: pluginChecklist(options) }
 }
@@ -897,12 +903,12 @@ async function replacements(source, packageName, options, app) {
   }
   // 数据库 / Orca 命名与隔离检查必须同步改名。
   const scope = pairs.find(([from]) => from.startsWith('@'))?.[0].slice(1, -1)
-  if (scope)
-    pairs.push(
-      [`${scope}-`, `${options.name}-`],
-      [`${scope}_`, `${options.name.replaceAll('-', '_')}_`],
-      [`${scope.toUpperCase()}_`, `${options.name.replaceAll('-', '_').toUpperCase()}_`],
-    )
+  if (scope) {
+    const targets = scopePrefixes(options.name)
+    scopePrefixes(scope).forEach((prefix, i) => {
+      pairs.push([prefix.join(''), targets[i].join('')])
+    })
+  }
   const map = new Map(pairs.filter(([from]) => from))
   const pattern = [...map.keys()]
     .sort((a, b) => b.length - a.length)
