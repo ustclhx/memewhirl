@@ -35,7 +35,7 @@ import {
 } from '../../features/admin/takedown-reports.functions.ts'
 import { AdminPage, adminTableLabels, Field, formatDateTime } from '../../features/admin/ui.tsx'
 import { documentTitle } from '../../features/seo/document-title.ts'
-import { m } from '../../paraglide/messages.js'
+import { m } from '../../paraglide-admin/messages.js'
 
 type Report = Awaited<ReturnType<typeof listAdminTakedownReports>>['rows'][number]
 type Decision = Exclude<Report['status'], 'open'>
@@ -75,8 +75,14 @@ function reportSearch(search: Record<string, unknown>) {
 export const Route = createFileRoute('/admin/takedown-reports')({
   validateSearch: reportSearch,
   loaderDeps: ({ search }) => search,
+  // 标题经 import() 取：beforeLoad 与 head 不拆包，静态导入后台文案会进所有页面的水合脚本
+  beforeLoad: async ({ context }) => ({
+    title: (await import('../../features/admin/takedown-titles.ts')).takedownReportsTitle(
+      context.admin.locale,
+    ),
+  }),
   loader: ({ deps }) => listAdminTakedownReports({ data: deps }),
-  head: () => ({ meta: [{ title: documentTitle(m.admin_takedown_title()) }] }),
+  head: ({ match }) => ({ meta: [{ title: documentTitle(match.context.title) }] }),
   component: TakedownReports,
 })
 

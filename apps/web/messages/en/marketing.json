@@ -116,5 +116,7 @@
         "countPlural=other": "Eligible new accounts get {count} free credits after email verification."
       }
     }
-  ]
+  ],
+  "marketing_unavailable_title": "Temporarily unavailable",
+  "marketing_unavailable_body": "We can’t reach the database right now. Please try again in a moment."
 }

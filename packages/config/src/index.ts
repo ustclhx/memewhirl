@@ -36,6 +36,7 @@ export * from './media.ts'
 export { type NodeEnv, nodeEnvSchema, nodeEnvSchemaFor, nodeSecretNames } from './node-schema.ts'
 export {
   definePlugin,
+  PLUGIN_ADMIN_MESSAGES_DIR,
   PLUGIN_BINDING_KINDS,
   PLUGIN_BINDING_METHODS,
   PLUGIN_ENTRY_KINDS,

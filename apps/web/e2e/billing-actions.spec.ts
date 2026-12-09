@@ -26,7 +26,14 @@ import {
 import { expect, test } from '@playwright/test'
 import { eq } from 'drizzle-orm'
 import { actionDb, actor, offlineProviderTransport } from './billing-actions-helper.ts'
-import { message, register, simulateClientIp } from './fixtures.ts'
+import {
+  adminMessage,
+  message,
+  openAdminTab,
+  openRefundDetails,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { chooseOption } from './select.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -203,15 +210,25 @@ for (const realSubmission of [true, false])
           })
           return { ok: true, status: saved.status }
         })
-        await page
-          .getByRole('navigation', { name: 'Admin sections' })
-          .getByRole('link', { name: 'Refund reviews', exact: true })
-          .click()
-        const article = page.getByRole('article', { name: `Refund ${request.id}`, exact: true })
+        await openAdminTab(page, 'admin_nav_orders', 'admin_refund_reviews')
+        const panel = await openRefundDetails(page, email)
+        const article = panel.getByRole('article', { name: `Refund ${request.id}`, exact: true })
         await article.getByLabel('Review note').fill('Partial review offline')
         await article.getByLabel('Partial amount (USD cents)').fill('400')
         await article.getByRole('button', { name: 'Approve partial refund' }).click()
-        await expect(article.getByText('Status: approved', { exact: false })).toBeVisible()
+        // 结果提示与卡片上的状态都显示文字，不显示状态值 approved
+        await expect(article.getByRole('status')).toHaveText(
+          adminMessage('admin_refund_action_done').replace(
+            '{status}',
+            adminMessage('admin_refund_status_approved'),
+          ),
+        )
+        // 详情里的状态一项正好是「Approved」文字（区分大小写，不是状态值 approved）
+        await expect(
+          panel
+            .getByRole('definition')
+            .filter({ hasText: adminMessage('admin_refund_status_approved') }),
+        ).toHaveText([adminMessage('admin_refund_status_approved')])
         expect(calls).toEqual([
           {
             providerPaymentId: paymentId,

@@ -16,14 +16,9 @@
       "Generation failed": 1
     },
     "apps/web/e2e/admin-audit-metrics.spec.ts": {
-      "Apply": 1,
-      "Audit log": 3,
-      "Business metrics": 2,
-      "Next": 1,
-      "To (UTC)": 1
+      "Next": 1
     },
     "apps/web/e2e/admin-billing.spec.ts": {
-      "Billing administration": 3,
       "Refund reviews": 2,
       "Reject refund": 2,
       "Review note": 2
@@ -39,29 +34,24 @@
       "Revoke batch": 2,
       "Revoke the remaining credits?": 1,
       "Subscriptions": 1,
-      "Webhook events": 1,
-      "Workspace ID": 1
+      "Webhook events": 1
     },
     "apps/web/e2e/admin-model-params.spec.ts": {
-      "Create model": 3,
       "Credits per call": 1,
       "Image": 1,
       "Insert reference template": 2,
       "Key": 1,
-      "Kind": 2,
-      "New model": 4,
+      "New model": 2,
       "Parameters schema (JSON)": 4,
       "Plan tags (comma separated)": 1,
       "Provider": 3,
       "Provider model ID": 1,
       "Reference image": 1,
       "Save changes": 1,
-      "Saved.": 1,
       "Sort": 1,
       "Video": 1
     },
     "apps/web/e2e/admin-models.spec.ts": {
-      "AI models": 3,
       "Apply": 2,
       "Charge on": 1,
       "Copy model": 1,
@@ -76,7 +66,6 @@
       "Key descending": 1,
       "Max input tokens": 1,
       "Max output tokens": 1,
-      "Model type": 2,
       "New model": 2,
       "Order models": 1,
       "Parameters schema (JSON)": 5,
@@ -86,7 +75,6 @@
       "Provider": 1,
       "Provider model ID": 1,
       "Save changes": 2,
-      "Saved.": 1,
       "Text": 1
     },
     "apps/web/e2e/admin-plans.spec.ts": {
@@ -114,12 +102,10 @@
       "Confirm and run": 2,
       "Confirm it's you": 2,
       "Confirmation not found": 1,
-      "Confirmations": 1,
       "Credit balance": 1,
       "Done.": 1,
       "Email code": 2,
       "Partial amount (USD cents)": 2,
-      "Refund reviews": 1,
       "Review note": 1,
       "Send code": 1,
       "Sign out": 1,
@@ -295,13 +281,11 @@
       "Verification failed": 1
     },
     "apps/web/e2e/billing-actions.spec.ts": {
-      "Admin sections": 1,
       "Approve partial refund": 1,
       "Billing": 2,
       "Contact email": 1,
       "Partial amount (USD cents)": 1,
       "Reason": 1,
-      "Refund reviews": 1,
       "Retry approved refund API": 2,
       "Review note": 1
     },
@@ -487,27 +471,24 @@
       "Verify and continue": 1
     },
     "apps/web/e2e/staging-acceptance/models.ts": {
-      "Add fallback model": 1,
       "AI models": 1,
+      "Add fallback model": 1,
       "Charge on": 1,
       "Create model": 1,
       "Credits per call": 3,
-      "Enabled": 1,
       "Input credits / 1k": 2,
       "Key": 1,
-      "Kind": 1,
       "Max input tokens": 1,
       "Max output tokens": 1,
       "Minimum charge": 1,
       "Multipliers (JSON, optional)": 1,
-      "New model": 2,
+      "New model": 1,
       "Output credits / 1k": 1,
       "Parameters schema (JSON)": 1,
       "Plan tags (comma separated)": 1,
       "Pricing mode": 1,
       "Prompt": 1,
       "Provider model ID": 1,
-      "Saved.": 2,
       "Sort": 1,
       "Supports tool calls": 1
     },
@@ -568,7 +549,6 @@
       "Account menu: ": 1,
       "Add fallback model": 1,
       "Add mapping": 1,
-      "Admin sections": 1,
       "All chats": 1,
       "Approve": 1,
       "Billing period": 1,
@@ -580,7 +560,6 @@
       "Prompt": 2,
       "Recent notifications": 1,
       "Remove mapping": 2,
-      "Sign out": 1,
       "Sign up": 1,
       "Works under review": 2
     },
@@ -719,7 +698,6 @@
     "apps/web/src/features/seo/seo.test.tsx": {
       "Draft": 2,
       "Shared": 2,
-      "Terms": 1,
       "服务条款": 1
     },
     "apps/web/src/features/settings/account-sections.test.tsx": {
@@ -743,9 +721,6 @@
     "apps/web/src/node/share-card-renderer.test.tsx": {
       "Report": 1
     },
-    "apps/web/src/server/cloudflare/env.test.ts": {
-      "AI": 1
-    },
     "apps/web/src/server/cloudflare/security-entry.test.ts": {
       "Denied": 1
     },
@@ -754,11 +729,6 @@
     },
     "apps/web/src/server/sentry.test.ts": {
       "Denied": 1
-    },
-    "apps/web/test/admin-billing.test.ts": {
-      "一次性购买": 1,
-      "订阅": 1,
-      "退款审核": 1
     },
     "apps/web/test/admin-mcp.test.ts": {
       "Update model ": 1,
@@ -879,9 +849,6 @@
     },
     "packages/config/src/node.test.ts": {
       "Tool": 1
-    },
-    "packages/config/src/plugins.test.ts": {
-      "AI": 2
     },
     "packages/config/src/template.test.ts": {
       "Open": 2,
@@ -1185,10 +1152,10 @@
     "packages/ui/test/radio-group.test.tsx": {
       "举报": 2,
       "侵犯版权": 2,
-      "最新": 1,
       "原因": 1,
       "排序": 1,
       "暴力血腥": 3,
+      "最新": 1,
       "色情低俗": 4
     },
     "packages/ui/test/reader.test.tsx": {
@@ -1225,7 +1192,6 @@
       "点击收起": 1,
       "空间设置": 2,
       "设置": 2,
-      "账单": 4,
       "项目": 1
     },
     "packages/ui/test/ssr.test.tsx": {

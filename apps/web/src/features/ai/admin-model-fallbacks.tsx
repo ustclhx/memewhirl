@@ -7,7 +7,8 @@ import {
 } from '@memewhirl/ai/client'
 import { Button, cn, Input, Select, SelectContent, SelectItem, SelectTrigger } from '@memewhirl/ui'
 import { useId, useMemo } from 'react'
-import { m } from '../../paraglide/messages.js'
+import { m } from '../../paraglide-admin/messages.js'
+import { modelKindLabel } from '../admin/labels.ts'
 
 type Kind = 'text' | 'image' | 'video'
 
@@ -215,7 +216,8 @@ export function FallbacksEditor({
       })}
       {!hasCandidates && value.length === 0 ? (
         <p className="text-muted-foreground text-body">
-          {m.admin_no_fallback_candidates({ kind })}
+          {/* 类型名嵌在句中：英文用小写 */}
+          {m.admin_no_fallback_candidates({ kind: modelKindLabel(kind).text.toLowerCase() })}
         </p>
       ) : (
         <Button

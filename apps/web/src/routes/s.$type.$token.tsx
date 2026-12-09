@@ -22,7 +22,20 @@ export const Route = createFileRoute('/s/$type/$token')({
   head: ({ loaderData }) =>
     loaderData?.status === 'ok'
       ? {
-          meta: [{ title: documentTitle(loaderData.title) }, ...loaderData.meta],
+          // 网页标题和分享标题用同一个结果，长标题都不加站名
+          meta: (() => {
+            const title = documentTitle(loaderData.title)
+            return [
+              { title },
+              ...loaderData.meta.map((m) =>
+                'property' in m && m.property === 'og:title'
+                  ? { ...m, content: title }
+                  : 'name' in m && m.name === 'twitter:title'
+                    ? { ...m, content: title }
+                    : m,
+              ),
+            ]
+          })(),
         }
       : { meta: [noindex] },
   component: SharePageRoute,

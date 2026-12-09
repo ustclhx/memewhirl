@@ -9,7 +9,8 @@
     "./bulk-job": "./src/bulk-job.ts",
     "./fx": "./src/fx.ts",
     "./log": "./src/log.ts",
-    "./meme-network": "./src/meme-network.ts"
+    "./meme-network": "./src/meme-network.ts",
+    "./lastmod": "./src/lastmod.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

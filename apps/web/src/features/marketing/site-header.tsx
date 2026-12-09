@@ -19,6 +19,12 @@ const menuLink = 'flex h-11 items-center rounded-lg px-3 font-semibold text-body
 // 注册赠送只在积分开启且配置了数额时提示；数额读模板配置，与发放一致
 const signupBonus = templateConfig.credits.enabled ? templateConfig.billing.signupBonusCredits : 0
 
+// 「我的视频」进工作室作品页；关掉工作室插件时该路由不存在，改进应用首页。
+// 断言成核心路由 /app/$slug：两者参数相同，去掉插件时类型检查也能通过（check:without-plugins）。
+const myVideosTo = (
+  templateConfig.plugins.studio ? '/app/$slug/studio/works' : '/app/$slug'
+) as '/app/$slug'
+
 /**
  * 已登录访客的积分与个人空间：只在客户端有登录信号（home-locale.ts）时读取，
  * 匿名访客和爬虫不触发查库，预渲染页面保持静态（Neon 成本基线）。
@@ -84,7 +90,7 @@ function AccountButton({
       className={cn('h-11 rounded-full px-6 font-semibold transition-none', className)}
     >
       {account ? (
-        <Link to="/app/$slug/studio/works" params={{ slug: account.workspaceSlug }}>
+        <Link to={myVideosTo} params={{ slug: account.workspaceSlug }}>
           {m.memes_my_videos()}
         </Link>
       ) : (

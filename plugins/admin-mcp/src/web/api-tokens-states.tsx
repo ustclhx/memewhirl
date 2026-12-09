@@ -1,7 +1,7 @@
 import { Button } from '@memewhirl/ui'
 import { CircleAlert } from '@memewhirl/ui/icons'
 import { AdminPage } from '@web/features/admin/ui.tsx'
-import { m } from '@web/paraglide/messages.js'
+import { m } from '@web/paraglide-admin/messages.js'
 
 export function ApiTokensError({ onRetry }: { onRetry: () => void }) {
   return (

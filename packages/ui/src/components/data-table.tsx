@@ -6,8 +6,10 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table'
+import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { type FormEvent, type ReactNode, useId, useMemo } from 'react'
 import { touchHitClass, useSize } from '../lib/size-context.tsx'
+import { useMoreOnRight } from '../lib/use-more-on-right.ts'
 import { cn } from '../lib/utils.ts'
 import { Button } from './button.tsx'
 import { Checkbox } from './checkbox.tsx'
@@ -31,6 +33,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from './select.tsx'
  * 行选择（add-media-studio 4.1 确认的组件变更）：传 `selection` 时首列为复选框，表头复选框全选 / 取消本页
  * （部分选中显示短横），有选中行时表格上方出现「已选 N 项」操作栏，批量按钮由调用方经 `actions` 传入。
  * 选择状态由调用方持有（受控），换页或筛选后是否保留由调用方决定；不传 `selection` 时外观与行为不变。
+ *
+ * 排序、工具条与窄屏列（admin-charts-console design 决策 8）：列声明 `sortKey` 后表头是排序按钮，点击由
+ * `onSortChange` 交给调用方写进地址参数（如 `sort=paidAt.desc`，见 parse / formatDataTableSort）并由服务端排序；
+ * 同一列再点切换升降序，换列从降序开始。`toolbarActions` 放在筛选行右侧（如「导出表格」）。列声明
+ * `hideOnMobile` 时窄于 md 的屏幕隐藏该列（编号等次要列）。表头不换行，列多时整表横向滚动。
+ *
+ * 窄屏卡片（设计师 2026-12-09）：传 `mobileCard` 时窄于 md 的屏幕不显示表格，每行换成调用方给的卡片（通常是
+ * `DataTableCard` 两行摘要、整张可点开详情），不再横向滑动；行选择只在表格里出现。
  */
 
 const features = tableFeatures({ rowPaginationFeature })
@@ -40,6 +50,39 @@ export interface DataTableColumn<TRow> {
   readonly header: ReactNode
   readonly cell: (row: TRow) => ReactNode
   readonly className?: string
+  /** 可排序列的排序键（与 `sort.key` 及服务端排序参数一致） */
+  readonly sortKey?: string
+  /** 窄屏（< md）隐藏该列 */
+  readonly hideOnMobile?: boolean
+}
+
+export interface DataTableSort {
+  readonly key: string
+  readonly direction: 'asc' | 'desc'
+}
+
+/** 地址参数 `<键>.<asc|desc>` → 排序；键不在允许列表或格式不对时为 null（用服务端默认排序） */
+export function parseDataTableSort(
+  value: string | undefined | null,
+  keys: readonly string[],
+): DataTableSort | null {
+  const match = /^([\w-]+)\.(asc|desc)$/.exec(value ?? '')
+  if (!match || !keys.includes(match[1] as string)) return null
+  return { key: match[1] as string, direction: match[2] as 'asc' | 'desc' }
+}
+
+/** 排序 → 地址参数 `<键>.<asc|desc>` */
+export function formatDataTableSort(sort: DataTableSort): string {
+  return `${sort.key}.${sort.direction}`
+}
+
+/** 点击表头后的排序：同一列切换升降序，换列从降序开始（时间、金额通常先看最新、最大） */
+export function nextDataTableSort(
+  current: DataTableSort | null | undefined,
+  key: string,
+): DataTableSort {
+  if (current?.key === key) return { key, direction: current.direction === 'desc' ? 'asc' : 'desc' }
+  return { key, direction: 'desc' }
 }
 
 export interface DataTableFilter {
@@ -70,6 +113,17 @@ export interface DataTableLabels {
   readonly resetFilters: string
   readonly filters: string
   readonly pagination: string
+  /** 窄屏卡片上方的排序控件（表头被卡片取代时用）；不传则窄屏没有排序入口 */
+  readonly sort?: DataTableSortLabels
+}
+
+export interface DataTableSortLabels {
+  /** 排序列选择框的标签，如「排序」 */
+  readonly label: string
+  /** 没有指定排序（服务端默认顺序）时选择框的占位文字 */
+  readonly placeholder: string
+  readonly ascending: string
+  readonly descending: string
 }
 
 export interface DataTableSelectionLabels<TRow> {
@@ -110,6 +164,19 @@ export interface DataTableProps<TRow extends RowData> {
   readonly labels: DataTableLabels
   /** 可选的行选择与批量操作栏；不传时没有复选框列 */
   readonly selection?: DataTableSelection<TRow>
+  /** 当前排序（服务端已按它排好）；null 表示服务端默认顺序 */
+  readonly sort?: DataTableSort | null
+  /** 点击可排序列的表头；调用方写入地址参数并回到第一页 */
+  readonly onSortChange?: (sort: DataTableSort) => void
+  /**
+   * 点行的非交互区域时调用（如打开详情）。键盘与读屏仍走行内链接，这里只补鼠标与触屏的整行点击；
+   * 点到行内的链接、按钮、输入框或复选框时不触发
+   */
+  readonly onRowClick?: (row: TRow) => void
+  /** 工具条右侧的额外按钮，如「导出表格」 */
+  readonly toolbarActions?: ReactNode
+  /** 窄屏（< md）时每行显示的卡片；传了就不在窄屏显示表格 */
+  readonly mobileCard?: (row: TRow) => ReactNode
   readonly className?: string
 }
 
@@ -179,18 +246,34 @@ export function DataTable<TRow extends RowData>(props: DataTableProps<TRow>) {
   }
   // 选择列：触屏上复选框点击区域扩到 44×44（行高足够，横向距下一列内容 ≥ 24，不盖住缩略图；add-ui-touch-targets 5.8）
   const selectCell = cn('w-10 align-middle', cellPadding)
+  const mobileHidden = (spec: DataTableColumn<TRow> | undefined) =>
+    spec?.hideOnMobile ? 'max-md:hidden' : undefined
+  // 右侧还有列没露出时右缘渐隐，提示可以横滑（与图表留存表同一做法）
+  const [scrollRef, moreOnRight] = useMoreOnRight<HTMLDivElement>(rows.length > 0)
 
   return (
     <div data-slot="data-table" className={cn('flex flex-col gap-3', props.className)}>
-      {props.filters?.length ? (
-        <DataTableFilters
-          // 筛选值变化（导航）后重新挂载，输入框显示新的值
-          key={JSON.stringify(props.filterValues ?? {})}
-          filters={props.filters}
-          values={props.filterValues ?? {}}
-          labels={labels}
-          onChange={props.onFiltersChange}
-        />
+      {props.filters?.length || props.toolbarActions ? (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          {props.filters?.length ? (
+            <DataTableFilters
+              // 筛选值变化（导航）后重新挂载，输入框显示新的值
+              key={JSON.stringify(props.filterValues ?? {})}
+              filters={props.filters}
+              values={props.filterValues ?? {}}
+              labels={labels}
+              onChange={props.onFiltersChange}
+            />
+          ) : null}
+          {props.toolbarActions ? (
+            <div
+              data-slot="data-table-toolbar"
+              className="ml-auto flex flex-wrap items-center gap-2"
+            >
+              {props.toolbarActions}
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {selection && selection.selected.size > 0 ? (
         <div
@@ -214,93 +297,161 @@ export function DataTable<TRow extends RowData>(props: DataTableProps<TRow>) {
           </Button>
         </div>
       ) : null}
-      <div className="overflow-x-auto rounded-xl border">
-        <table aria-label={props.label} className={cn('w-full caption-bottom', size.type.body)}>
-          {/* 模板改动（tasks 4.4 余项）：表头底色由 bg-muted/50 改为 Fluid 交互 token bg-hover */}
-          <thead className="bg-hover">
-            {table.getHeaderGroups().map((group) => (
-              <tr key={group.id} className="border-b">
-                {selection ? (
-                  <th scope="col" className={selectCell}>
-                    <Checkbox
-                      aria-label={selection.labels.selectAll}
-                      checked={allSelected}
-                      indeterminate={selectedOnPage.length > 0 && !allSelected}
-                      disabled={selectable.length === 0}
-                      onCheckedChange={toggleAll}
-                      className={cn('align-middle', touchHitClass)}
-                    />
-                  </th>
-                ) : null}
-                {group.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    scope="col"
-                    className={cn(
-                      'text-left align-middle font-medium text-muted-foreground',
-                      cellPadding,
-                      specById.get(header.column.id)?.className,
-                    )}
-                  >
-                    {header.isPlaceholder ? null : specById.get(header.column.id)?.header}
-                  </th>
-                ))}
-              </tr>
-            ))}
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={specs.length + (selection ? 1 : 0)}
-                  className="h-16 px-3 text-center text-muted-foreground"
-                >
-                  {labels.empty}
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => {
-                const isSelected = selection?.selected.has(row.id) ?? false
-                const canSelect = selection?.canSelect?.(row.original) ?? true
-                return (
-                  <tr
-                    key={row.id}
-                    data-selected={isSelected ? '' : undefined}
-                    className={cn(
-                      'border-b transition-colors duration-80 last:border-0 hover:bg-hover',
-                      isSelected && 'bg-secondary',
-                    )}
-                  >
-                    {selection ? (
-                      <td className={selectCell}>
-                        {canSelect ? (
-                          <Checkbox
-                            aria-label={selection.labels.selectRow(row.original)}
-                            checked={isSelected}
-                            onCheckedChange={(checked) => toggleRow(row.id, checked)}
-                            className={cn('align-middle', touchHitClass)}
-                          />
-                        ) : null}
-                      </td>
-                    ) : null}
-                    {row.getAllCells().map((cell) => (
-                      <td
-                        key={cell.id}
+      {props.mobileCard && props.onSortChange && labels.sort ? (
+        <MobileSort
+          columns={specs}
+          sort={props.sort ?? null}
+          labels={labels.sort}
+          onSortChange={props.onSortChange}
+        />
+      ) : null}
+      {props.mobileCard ? (
+        <ul
+          aria-label={props.label}
+          data-slot="data-table-cards"
+          className={cn('divide-y rounded-xl border md:hidden', size.type.body)}
+        >
+          {props.rows.length === 0 ? (
+            <li className="h-16 content-center px-3 text-center text-muted-foreground">
+              {labels.empty}
+            </li>
+          ) : (
+            props.rows.map((row) => <li key={getRowId(row)}>{props.mobileCard?.(row)}</li>)
+          )}
+        </ul>
+      ) : null}
+      <div
+        data-slot="data-table-scroll"
+        data-more={moreOnRight ? '' : undefined}
+        className={cn(
+          'relative min-w-0',
+          props.mobileCard && 'max-md:hidden',
+          'data-more:after:pointer-events-none data-more:after:absolute data-more:after:inset-y-px data-more:after:right-px data-more:after:w-10 data-more:after:rounded-r-xl data-more:after:bg-linear-to-r data-more:after:from-transparent data-more:after:to-background',
+        )}
+      >
+        <div ref={scrollRef} className="overflow-x-auto rounded-xl border">
+          <table aria-label={props.label} className={cn('w-full caption-bottom', size.type.body)}>
+            {/* 模板改动（tasks 4.4 余项）：表头底色由 bg-muted/50 改为 Fluid 交互 token bg-hover */}
+            <thead className="bg-hover">
+              {table.getHeaderGroups().map((group) => (
+                <tr key={group.id} className="border-b">
+                  {selection ? (
+                    <th scope="col" className={selectCell}>
+                      <Checkbox
+                        aria-label={selection.labels.selectAll}
+                        checked={allSelected}
+                        indeterminate={selectedOnPage.length > 0 && !allSelected}
+                        disabled={selectable.length === 0}
+                        onCheckedChange={toggleAll}
+                        className={cn('align-middle', touchHitClass)}
+                      />
+                    </th>
+                  ) : null}
+                  {group.headers.map((header) => {
+                    const spec = specById.get(header.column.id)
+                    const sortKey = spec?.sortKey
+                    const sorted =
+                      sortKey && props.sort?.key === sortKey ? props.sort.direction : null
+                    return (
+                      <th
+                        key={header.id}
+                        scope="col"
+                        aria-sort={
+                          sorted === 'asc'
+                            ? 'ascending'
+                            : sorted === 'desc'
+                              ? 'descending'
+                              : undefined
+                        }
                         className={cn(
-                          'align-middle',
+                          'whitespace-nowrap text-left align-middle font-medium text-muted-foreground',
                           cellPadding,
-                          specById.get(cell.column.id)?.className,
+                          spec?.className,
+                          mobileHidden(spec),
                         )}
                       >
-                        {specById.get(cell.column.id)?.cell(row.original)}
-                      </td>
-                    ))}
-                  </tr>
-                )
-              })
-            )}
-          </tbody>
-        </table>
+                        {header.isPlaceholder ? null : sortKey && props.onSortChange ? (
+                          <SortButton
+                            sorted={sorted}
+                            onClick={() =>
+                              props.onSortChange?.(nextDataTableSort(props.sort, sortKey))
+                            }
+                          >
+                            {spec?.header}
+                          </SortButton>
+                        ) : (
+                          spec?.header
+                        )}
+                      </th>
+                    )
+                  })}
+                </tr>
+              ))}
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={specs.length + (selection ? 1 : 0)}
+                    className="h-16 px-3 text-center text-muted-foreground"
+                  >
+                    {labels.empty}
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row) => {
+                  const isSelected = selection?.selected.has(row.id) ?? false
+                  const canSelect = selection?.canSelect?.(row.original) ?? true
+                  return (
+                    <tr
+                      key={row.id}
+                      data-selected={isSelected ? '' : undefined}
+                      onClick={
+                        props.onRowClick
+                          ? (event) => {
+                              if (isInteractiveTarget(event.target, event.currentTarget)) return
+                              props.onRowClick?.(row.original)
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        'border-b transition-colors duration-80 last:border-0 hover:bg-hover',
+                        isSelected && 'bg-secondary',
+                        props.onRowClick && 'cursor-pointer',
+                      )}
+                    >
+                      {selection ? (
+                        <td className={selectCell}>
+                          {canSelect ? (
+                            <Checkbox
+                              aria-label={selection.labels.selectRow(row.original)}
+                              checked={isSelected}
+                              onCheckedChange={(checked) => toggleRow(row.id, checked)}
+                              className={cn('align-middle', touchHitClass)}
+                            />
+                          ) : null}
+                        </td>
+                      ) : null}
+                      {row.getAllCells().map((cell) => (
+                        <td
+                          key={cell.id}
+                          className={cn(
+                            'align-middle',
+                            cellPadding,
+                            specById.get(cell.column.id)?.className,
+                            mobileHidden(specById.get(cell.column.id)),
+                          )}
+                        >
+                          {specById.get(cell.column.id)?.cell(row.original)}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
       <nav
         aria-label={labels.pagination}
@@ -330,6 +481,105 @@ export function DataTable<TRow extends RowData>(props: DataTableProps<TRow>) {
   )
 }
 
+/**
+ * 窄屏卡片上方的排序：选择排序列（选项来自声明了 sortKey 的列，用列标题作名称）与方向，和桌面表头排序
+ * 同一个 sort 参数、同一套服务端排序；换列沿用当前方向，没有排序时从降序开始
+ */
+function MobileSort<TRow>(props: {
+  readonly columns: readonly DataTableColumn<TRow>[]
+  readonly sort: DataTableSort | null
+  readonly labels: DataTableSortLabels
+  readonly onSortChange: (sort: DataTableSort) => void
+}) {
+  const id = useId()
+  const options = props.columns.flatMap((spec) =>
+    spec.sortKey && typeof spec.header === 'string'
+      ? [{ value: spec.sortKey, label: spec.header }]
+      : [],
+  )
+  if (!options.length) return null
+  const { sort, labels } = props
+  const current = options.find((option) => option.value === sort?.key)
+  const ascending = sort?.direction === 'asc'
+  const Icon = ascending ? ArrowUp : ArrowDown
+  return (
+    <div data-slot="data-table-mobile-sort" className="flex items-end gap-2 md:hidden">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Label htmlFor={id}>{labels.label}</Label>
+        <Select
+          value={current?.value ?? ''}
+          onValueChange={(key) => props.onSortChange({ key, direction: sort?.direction ?? 'desc' })}
+        >
+          <SelectTrigger
+            id={id}
+            className="w-full"
+            placeholder={labels.placeholder}
+            valueLabel={current?.label}
+          />
+          <SelectContent>
+            {options.map((option, index) => (
+              <SelectItem key={option.value} index={index} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={!current}
+        onClick={() =>
+          current &&
+          props.onSortChange({ key: current.value, direction: ascending ? 'desc' : 'asc' })
+        }
+      >
+        <Icon aria-hidden="true" className="size-4" />
+        {ascending ? labels.ascending : labels.descending}
+      </Button>
+    </div>
+  )
+}
+
+const INTERACTIVE =
+  'a, button, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"], [role="combobox"]'
+
+/**
+ * 不当作整行点击的情况：点击落在行内可交互元素上（链接、按钮、复选框等），由它自己处理；
+ * 或点击目标根本不在这一行的 DOM 里（单元格里经 portal 渲染的菜单、弹层，React 事件仍会冒泡到行）
+ */
+function isInteractiveTarget(target: EventTarget, row: Element) {
+  if (!(target instanceof Node) || !row.contains(target)) return true
+  if (!(target instanceof Element)) return false
+  const hit = target.closest(INTERACTIVE)
+  return hit !== null && row.contains(hit)
+}
+
+/** 可排序列的表头按钮：文字后跟方向图标，未排序时为双向箭头；排序状态由 th 的 aria-sort 读出 */
+function SortButton(props: {
+  readonly sorted: 'asc' | 'desc' | null
+  readonly onClick: () => void
+  readonly children: ReactNode
+}) {
+  const Icon =
+    props.sorted === 'asc' ? ArrowUp : props.sorted === 'desc' ? ArrowDown : ChevronsUpDown
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      className={cn(
+        'relative -mx-1 inline-flex items-center gap-1 rounded-md px-1 font-medium transition-colors duration-80',
+        'hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        touchHitClass,
+        props.sorted && 'text-foreground',
+      )}
+    >
+      {props.children}
+      <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', !props.sorted && 'opacity-60')} />
+    </button>
+  )
+}
+
 function DataTableFilters(props: {
   readonly filters: readonly DataTableFilter[]
   readonly values: Readonly<Record<string, string | undefined>>
@@ -351,13 +601,14 @@ function DataTableFilters(props: {
     <form
       aria-label={props.labels.filters}
       onSubmit={submit}
-      className="flex flex-wrap items-end gap-3"
+      // 手机上每个筛选项占一整行，「应用」「重置」同在下一行（设计师 2026-12-09）
+      className="flex flex-wrap items-end gap-3 max-md:w-full"
     >
       {props.filters.map((filter) => {
         const id = `${prefix}-${filter.id}`
         const value = props.values[filter.id] ?? ''
         return (
-          <div key={filter.id} className="flex flex-col gap-1.5">
+          <div key={filter.id} className="flex flex-col gap-1.5 max-md:w-full">
             <Label htmlFor={id}>{filter.label}</Label>
             {filter.type === 'select' ? (
               // 值变化（重置、前进后退）时重新挂载，非受控的 Select 回显新值
@@ -368,17 +619,19 @@ function DataTableFilters(props: {
                 name={filter.id}
                 defaultValue={value}
                 placeholder={filter.placeholder}
-                className="w-56"
+                className="w-56 max-md:w-full"
               />
             )}
           </div>
         )
       })}
       {/* 与输入框、选择器并排的按钮用常规尺寸，与字段同高（鼠标 36、触屏 44；设计规范 §4 触控目标） */}
-      <Button type="submit">{props.labels.applyFilters}</Button>
-      <Button type="button" variant="ghost" onClick={() => props.onChange?.({})}>
-        {props.labels.resetFilters}
-      </Button>
+      <div className="flex items-end gap-3">
+        <Button type="submit">{props.labels.applyFilters}</Button>
+        <Button type="button" variant="ghost" onClick={() => props.onChange?.({})}>
+          {props.labels.resetFilters}
+        </Button>
+      </div>
     </form>
   )
 }
@@ -397,17 +650,22 @@ function FilterSelect(props: {
 }) {
   const { id, filter, value } = props
   const options = filter.options ?? []
-  // 与原生 <select> 一致：没有值且没有空值选项时默认第一项
-  const initial =
-    value || (options.some((option) => !option.value) ? '' : (options[0]?.value ?? ''))
+  const hasEmptyOption = options.some((option) => !option.value)
+  // 没有值时：有「全部」等空值选项就选中它；没有就显示占位文字、提交时不带该筛选
+  // （design 决策 8：此前默认显示第一项，看起来已筛选、实际没筛，模型页「Text」即此问题）
+  const initial = value || (hasEmptyOption ? EMPTY_OPTION : '')
   return (
-    <Select name={filter.id} defaultValue={initial || EMPTY_OPTION}>
+    <Select name={filter.id} defaultValue={initial}>
       <SelectTrigger
         id={id}
-        className="w-56"
+        className="w-56 max-md:w-full"
         placeholder={filter.placeholder ?? filter.label}
         // SSR 与水合前即显示选中项文字（Select valueLabel，tasks 5.1）
-        valueLabel={options.find((option) => option.value === initial)?.label}
+        valueLabel={
+          initial
+            ? options.find((option) => (option.value || EMPTY_OPTION) === initial)?.label
+            : undefined
+        }
       />
       <SelectContent>
         {options.map((option, index) => (
@@ -419,6 +677,40 @@ function FilterSelect(props: {
     </Select>
   )
 }
+
+/**
+ * 窄屏卡片的两行摘要：第一行主信息（一行、放不下省略）加右侧数值，第二行时间与状态等。
+ * 根元素是 span，可直接放进整张可点的按钮或链接（`dataTableCardAction` 给它们补交互样式）。
+ */
+export function DataTableCard({
+  primary,
+  trailing,
+  secondary,
+}: {
+  readonly primary: ReactNode
+  readonly trailing?: ReactNode
+  readonly secondary?: ReactNode
+}) {
+  return (
+    <span data-slot="data-table-card" className="grid w-full min-w-0 gap-1 px-3 py-2.5 text-left">
+      <span className="flex min-w-0 items-baseline gap-3">
+        <span className="min-w-0 flex-1 truncate font-medium">{primary}</span>
+        {trailing === undefined ? null : (
+          <span className="shrink-0 whitespace-nowrap">{trailing}</span>
+        )}
+      </span>
+      {secondary === undefined ? null : (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
+          {secondary}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** 整张可点的卡片（按钮或链接）的样式：占满一行、悬停与焦点环与表格行一致 */
+export const dataTableCardAction =
+  'block w-full cursor-pointer transition-colors duration-80 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
 export interface DetailField {
   readonly label: string

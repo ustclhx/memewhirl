@@ -314,3 +314,226 @@ test('button radius follows the --button-radius brand token, including link butt
   // 焦点态默认由全局焦点样式给圆角（如链接 8px / 2px），只要求不是品牌值
   for (const value of Object.values(await radius(true))) expect(value).not.toBe('9999px')
 })
+
+// 图表组件（admin-charts-console 2.4）：390 宽不撑出横向滚动、浅深色 axe 无违例、键盘逐点查看数值
+const chartsEvidenceDir = resolve(
+  process.env.EVIDENCE_DIR ??
+    resolve(fileURLToPath(new URL('../../..', import.meta.url)), 'test-results/evidence'),
+  'admin-charts-2',
+)
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`charts section fits 390px, passes axe and reads values by keyboard (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/dev/ui#charts')
+    const charts = page.locator('#charts')
+    await expect(charts.locator('[data-slot="chart-plot"]').first()).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await mkdir(chartsEvidenceDir, { recursive: true })
+    await charts.screenshot({
+      path: resolve(chartsEvidenceDir, `e2e-charts-390-${colorScheme}.png`),
+    })
+
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      const results = await new AxeBuilder({ page }).include('#charts').analyze()
+      expect(results.violations.map(({ id, nodes }) => `${id} × ${nodes.length}`)).toEqual([])
+    }
+
+    // 第一张图（示例数据的新注册）：聚焦后显示最近一天，左移一格换成前一天
+    const plot = charts.locator('[data-slot="chart-plot"]').first()
+    const status = plot.getByRole('status')
+    // 开发服务器下水合可能晚于首次聚焦：失焦再聚焦直到提示出现
+    await expect(async () => {
+      await plot.blur()
+      await plot.focus()
+      await expect(status).not.toBeEmpty({ timeout: 1_000 })
+    }).toPass()
+    const last = await status.textContent()
+    await page.keyboard.press('ArrowLeft')
+    await expect(status).not.toHaveText(last ?? '')
+    await page.keyboard.press('Escape')
+    await expect(status).toBeEmpty()
+
+    // 提示开启时也不撑出 390 宽：收入图（两个系列，提示最宽）逐点走一遍
+    const revenue = charts.locator('[data-slot="chart-plot"]').nth(1)
+    await revenue.focus()
+    await page.keyboard.press('Home')
+    const count = await revenue.evaluate(
+      (plot) => plot.closest('.sc-plot-col')?.querySelectorAll('.sc-tick').length ?? 0,
+    )
+    expect(count).toBeGreaterThan(0)
+    for (let step = 0; step < 31; step++) {
+      await expect(revenue.getByRole('status')).not.toBeEmpty()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      )
+      await page.keyboard.press('ArrowRight')
+    }
+  })
+}
+
+// 触屏点按图表按坐标选点：点左端显示第一天（与键盘 Home 一致），不是聚焦默认的最后一天
+test.describe('charts on touch screens', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test('tapping the left end of a chart shows the first day', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/dev/ui#charts')
+    // 等水合完成：390 宽英文示例数据的数字卡片放不下，KpiGrid 在客户端标出整排换行
+    await expect(page.locator('#charts [data-slot="kpi-grid"]').first()).toHaveAttribute(
+      'data-kpi-stack',
+      { timeout: 30_000 },
+    )
+    // 第二张图（收入）：页面上第一次点按，触屏抬手的「离开」早于聚焦，不能清掉点中的那一天
+    const plot = page.locator('#charts [data-slot="chart-plot"]').nth(1)
+    const status = plot.getByRole('status')
+    await plot.scrollIntoViewIfNeeded()
+    await plot.tap({ position: { x: 4, y: 90 } })
+    await expect(status).not.toBeEmpty()
+    const tapped = await status.textContent()
+    await page.keyboard.press('Home')
+    await expect(status).toHaveText(tapped ?? '')
+    await page.keyboard.press('End')
+    await expect(status).not.toHaveText(tapped ?? '')
+  })
+
+  // 在图上向上滑动页面：浏览器接管滚动并取消指针，不选点、不留提示
+  test('swiping up over a chart scrolls the page without leaving a tooltip', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/dev/ui#charts')
+    await expect(page.locator('#charts [data-slot="kpi-grid"]').first()).toHaveAttribute(
+      'data-kpi-stack',
+      { timeout: 30_000 },
+    )
+    const plot = page.locator('#charts [data-slot="chart-plot"]').nth(1)
+    await plot.scrollIntoViewIfNeeded()
+    const box = await plot.boundingBox()
+    if (!box) throw new Error('chart plot has no box')
+    const x = box.x + box.width * 0.8
+    const y = box.y + box.height * 0.8
+    const scrollBefore = await page.evaluate(() => window.scrollY)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (let step = 1; step <= 10; step++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y: y - step * 15 }],
+      })
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore)
+    await expect(plot.getByRole('status')).toBeEmpty()
+  })
+})
+
+// 提示开着时把窗口从 1000 缩到 390：按新宽度直接跳到新位置（不走位置过渡），缩放过程中每一帧页面都不超过 390；
+// 默认动效（不减少动态效果）下运行，切换数据点仍有过渡
+test('an open chart tooltip stays inside the page when the window shrinks', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ width: 1000, height: 900 })
+  await page.goto('/dev/ui#charts')
+  const plot = page.locator('#charts [data-slot="chart-plot"]').nth(1)
+  const status = plot.getByRole('status')
+  await expect(async () => {
+    await plot.blur()
+    await plot.focus()
+    await expect(status).not.toBeEmpty({ timeout: 1_000 })
+  }).toPass()
+  // 移到中间偏右的一点，1000 宽时提示在参考线右侧；切换数据点时提示框有位置过渡
+  await page.keyboard.press('Home')
+  for (let step = 0; step < 16; step++) await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(200)
+  // 换一个点：提示框的位置过渡真的跑完（left 的 transitionend），且途中采到起止之间的位置
+  await status.evaluate((tooltip) => {
+    const state = {
+      start: Number.parseFloat(getComputedStyle(tooltip).left),
+      lefts: [] as number[],
+      ended: false,
+    }
+    Object.assign(window, { chartTooltipMove: state })
+    tooltip.addEventListener('transitionend', (event) => {
+      if ((event as TransitionEvent).propertyName === 'left') state.ended = true
+    })
+    const until = performance.now() + 400
+    const sample = () => {
+      state.lefts.push(Number.parseFloat(getComputedStyle(tooltip).left))
+      if (performance.now() < until) requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  })
+  await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(500)
+  const move = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          chartTooltipMove: { start: number; lefts: number[]; ended: boolean }
+        }
+      ).chartTooltipMove,
+  )
+  const end = move.lefts.at(-1) ?? move.start
+  expect(end).not.toBe(move.start)
+  expect(move.ended).toBe(true)
+  expect(
+    move.lefts.some(
+      (left) => left > Math.min(move.start, end) + 0.5 && left < Math.max(move.start, end) - 0.5,
+    ),
+  ).toBe(true)
+  await page.waitForTimeout(200)
+  const opened = await status.textContent()
+  // 逐帧记下即将画到屏幕上的页面宽度与提示框上是否有过渡，从缩窗前一直记到读取为止。
+  // 读数放在采样用 ResizeObserver 的回调里：每帧在 requestAnimationFrame 里重新 observe，
+  // 回调落在同一次渲染更新的布局之后、绘制之前，并排在组件先建的观察器（提示开着时建）之后，
+  // 读到的就是这一帧真正要画的布局——组件晚一帧或之后任何时候把提示框放回撑宽的位置都会被记到；
+  // 窗口缩小是独立任务，不会插进这一步，不会把从没画出来的中间状态算进去
+  await status.evaluate((tooltip) => {
+    const samples: { viewport: number; width: number; transitioning: boolean }[] = []
+    const state = { samples, stopped: false }
+    Object.assign(window, { chartResizeSamples: state })
+    const root = document.documentElement
+    const probe = new ResizeObserver(() => {
+      samples.push({
+        viewport: window.innerWidth,
+        width: root.scrollWidth,
+        transitioning: tooltip.getAnimations().some((a) => a instanceof CSSTransition),
+      })
+    })
+    const frame = () => {
+      if (state.stopped) return probe.disconnect()
+      probe.unobserve(root)
+      probe.observe(root)
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  })
+  // 先确认缩窗前已采到帧，再缩窗
+  await page.waitForFunction(
+    () =>
+      (window as unknown as { chartResizeSamples: { samples: unknown[] } }).chartResizeSamples
+        .samples.length > 2,
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(700)
+  const samples = await page.evaluate(() => {
+    const state = (
+      window as unknown as {
+        chartResizeSamples: {
+          samples: { viewport: number; width: number; transitioning: boolean }[]
+          stopped: boolean
+        }
+      }
+    ).chartResizeSamples
+    state.stopped = true
+    return state.samples
+  })
+  expect(samples.filter(({ viewport }) => viewport === 1000).length).toBeGreaterThan(0)
+  const afterResize = samples.filter(({ viewport }) => viewport === 390)
+  expect(afterResize.length).toBeGreaterThan(5)
+  expect(afterResize.map(({ width }) => width).filter((width) => width > 390)).toEqual([])
+  expect(afterResize.some(({ transitioning }) => transitioning)).toBe(false)
+  await expect(status).toHaveText(opened ?? '')
+})

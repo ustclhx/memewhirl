@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import {
+  adminMessage,
   fixtureDb,
   grantStepUp,
   hydrated,
-  message,
   register,
   simulateClientIp,
 } from './fixtures.ts'
@@ -106,7 +106,7 @@ test('an admin can close a blocked picture appeal without a file and find the de
     await expect(row).toHaveCount(0)
     await chooseOption(page.getByRole('combobox', { name: 'Status' }), { value: 'appeal_upheld' })
     await page.getByRole('button', { name: 'Apply', exact: true }).click()
-    await expect(row.getByText(message('admin_takedown_appeal_upheld'))).toBeVisible()
+    await expect(row.getByText(adminMessage('admin_takedown_appeal_upheld'))).toBeVisible()
     await row.getByRole('button', { name: 'View report' }).click()
     await expect(dialog.getByText(note, { exact: true })).toBeVisible()
     await expect(dialog.getByText(contact, { exact: true })).toBeVisible()
@@ -162,13 +162,13 @@ for (const { category, lateSensitive, decision } of [
       if (sensitive) {
         await expect(dialog.getByRole('button', { name: /Take down/ })).toHaveCount(0)
         const original = dialog.getByRole('textbox', {
-          name: message('admin_takedown_verified_link'),
+          name: adminMessage('admin_takedown_verified_link'),
         })
         await original.fill(reportedUrl)
-        await dialog.getByRole('button', { name: message('admin_takedown_lookup') }).click()
-        await expect(dialog.getByRole('alert')).toHaveText(message('admin_takedown_no_match'))
+        await dialog.getByRole('button', { name: adminMessage('admin_takedown_lookup') }).click()
+        await expect(dialog.getByRole('alert')).toHaveText(adminMessage('admin_takedown_no_match'))
         await original.fill(fileUrl)
-        await dialog.getByRole('button', { name: message('admin_takedown_lookup') }).click()
+        await dialog.getByRole('button', { name: adminMessage('admin_takedown_lookup') }).click()
       }
       await expect(dialog.getByText(fileId, { exact: true })).toBeVisible()
       await expect(dialog.getByRole('link', { name: uploader })).toHaveAttribute(
@@ -176,7 +176,7 @@ for (const { category, lateSensitive, decision } of [
         `/admin/users/${uploader}`,
       )
       await expect(
-        dialog.getByRole('combobox', { name: message('admin_takedown_decision') }),
+        dialog.getByRole('combobox', { name: adminMessage('admin_takedown_decision') }),
       ).toHaveCount(0)
       if (!sensitive && process.env.EVIDENCE_DIR) {
         await dialog.screenshot({
@@ -185,13 +185,13 @@ for (const { category, lateSensitive, decision } of [
       }
       await dialog
         .getByRole('button', {
-          name: message(sensitive ? 'admin_takedown_remove_ban' : 'admin_takedown_remove'),
+          name: adminMessage(sensitive ? 'admin_takedown_remove_ban' : 'admin_takedown_remove'),
           exact: true,
         })
         .click()
       await expect(
         dialog.getByText(
-          message(sensitive ? 'admin_takedown_removed_banned' : 'admin_takedown_removed'),
+          adminMessage(sensitive ? 'admin_takedown_removed_banned' : 'admin_takedown_removed'),
           { exact: true },
         ),
       ).toBeVisible()
@@ -207,17 +207,21 @@ for (const { category, lateSensitive, decision } of [
         await page.keyboard.press('Escape')
         await row.getByRole('button', { name: 'View report' }).click()
         if (alreadyBanned) {
-          await expect(dialog.getByText(message('admin_takedown_removed_banned'))).toBeVisible()
+          await expect(
+            dialog.getByText(adminMessage('admin_takedown_removed_banned')),
+          ).toBeVisible()
         }
         await expect(dialog.getByRole('link', { name: uploader })).toBeVisible()
         await chooseOption(dialog.getByRole('combobox', { name: 'Decision' }), { value: decision })
         await dialog.getByLabel('Review note').fill('Initial review.')
-        await dialog.getByRole('checkbox', { name: message('admin_takedown_sensitive') }).check()
+        await dialog
+          .getByRole('checkbox', { name: adminMessage('admin_takedown_sensitive') })
+          .check()
         await expect(dialog.getByRole('button', { name: 'Save decision' })).toHaveCount(0)
         await expect(dialog.getByRole('combobox', { name: 'Decision' })).toHaveCount(0)
         await dialog
           .getByRole('button', {
-            name: message(
+            name: adminMessage(
               alreadyBanned ? 'admin_takedown_confirm_sensitive' : 'admin_takedown_ban',
             ),
             exact: true,
@@ -230,15 +234,15 @@ for (const { category, lateSensitive, decision } of [
         expect(afterBan).toEqual({ status: 'open', banned: true, ban_expires: null })
         await page.keyboard.press('Escape')
         await row.getByRole('button', { name: 'View report' }).click()
-        await expect(dialog.getByText(message('admin_takedown_removed_banned'))).toBeVisible()
+        await expect(dialog.getByText(adminMessage('admin_takedown_removed_banned'))).toBeVisible()
         await expect(dialog.getByRole('checkbox')).toHaveCount(0)
         await expect(
-          dialog.getByRole('button', { name: message('admin_takedown_ban'), exact: true }),
+          dialog.getByRole('button', { name: adminMessage('admin_takedown_ban'), exact: true }),
         ).toHaveCount(0)
       }
 
       await chooseOption(
-        dialog.getByRole('combobox', { name: message('admin_takedown_decision') }),
+        dialog.getByRole('combobox', { name: adminMessage('admin_takedown_decision') }),
         { value: decision },
       )
       await dialog

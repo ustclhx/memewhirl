@@ -1,7 +1,8 @@
-import { cn, Label } from '@memewhirl/ui'
+import { Badge, cn, Label } from '@memewhirl/ui'
 import type { ComponentProps, ReactNode } from 'react'
-import { m } from '../../paraglide/messages.js'
+import { m } from '../../paraglide-admin/messages.js'
 import { ADMIN_COPY } from './copy.ts'
+import type { AdminLabel } from './labels.ts'
 
 /** 后台页面共用的布局、字段与展示小件；交互控件统一使用 @memewhirl/ui。 */
 
@@ -49,7 +50,8 @@ export function AdminPage({
     <section className={cn('grid min-w-0 grid-cols-1 content-start gap-6', className)}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid min-w-0 gap-1">
-          <h2 className="font-semibold text-heading-lg tracking-tight">{title}</h2>
+          {/* 标题可带不含空格的长标识（如模型 key），长词断行（设计规范 §6.2） */}
+          <h2 className="font-semibold text-heading-lg tracking-tight wrap-anywhere">{title}</h2>
           {description ? <p className="text-muted-foreground text-body">{description}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -74,7 +76,7 @@ export function AdminSection({
   return (
     <section className={cn('grid min-w-0 grid-cols-1 gap-3', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold text-title">{title}</h3>
+        <h3 className="font-semibold text-title wrap-anywhere">{title}</h3>
         {actions}
       </div>
       {children}
@@ -107,13 +109,17 @@ export function EmptyState({ children }: { children?: ReactNode }) {
   )
 }
 
-/** 固定按 UTC 显示到分钟：服务端与浏览器输出一致，避免水合差异 */
-export function formatDateTime(value: Date | string | null | undefined): string {
-  if (!value) return '—'
-  const date = typeof value === 'string' ? new Date(value) : value
-  if (Number.isNaN(date.getTime())) return '—'
-  return `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+/** 人话徽标（labels.ts）：认不出的原值只放进悬停提示 */
+export function AdminLabelBadge({ label }: { label: AdminLabel }) {
+  return (
+    <Badge size="compact" color={label.color} title={label.code || undefined}>
+      {label.text}
+    </Badge>
+  )
 }
+
+/** 后台时间显示按站点的后台时区（见 time.ts）；页面统一从这里取 */
+export { formatDate, formatDateTime } from './time.ts'
 
 export function adminTableLabels() {
   return {
@@ -128,5 +134,11 @@ export function adminTableLabels() {
     resetFilters: m.admin_reset(),
     filters: m.admin_filters(),
     pagination: m.admin_pagination(),
+    sort: {
+      label: m.admin_list_sort_by(),
+      placeholder: m.admin_list_sort_default(),
+      ascending: m.admin_list_sort_ascending(),
+      descending: m.admin_list_sort_descending(),
+    },
   }
 }

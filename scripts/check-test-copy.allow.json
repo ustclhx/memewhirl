@@ -15,6 +15,56 @@
       "file": "packages/ui/test/linking.test.tsx",
       "text": "说明",
       "reason": "传给组件的示例描述数据，不是在断言界面文字"
+    },
+    {
+      "file": "packages/billing/scripts/stripe-key-permissions.test.mjs",
+      "text": "Products",
+      "reason": "Stripe 后台受限密钥的权限名（与 docs/05-billing.md 权限表核对），不是本项目界面文字"
+    },
+    {
+      "file": "packages/billing/scripts/stripe-key-permissions.test.mjs",
+      "text": "Subscriptions",
+      "reason": "Stripe 后台受限密钥的权限名（与 docs/05-billing.md 权限表核对），不是本项目界面文字"
+    },
+    {
+      "file": "packages/email/test/render.test.ts",
+      "text": "7 days",
+      "reason": "邀请邮件模板（packages/email 自带文案）里的有效期，与 /dev/ui 图表示例的时间范围「7 days」碰巧相同，断言的不是 apps/web 文案"
+    },
+    {
+      "file": "packages/email/test/render.test.ts",
+      "text": "7 天",
+      "reason": "邀请邮件模板（packages/email 自带文案）里的有效期，与 /dev/ui 图表示例的时间范围「7 天」碰巧相同，断言的不是 apps/web 文案"
+    },
+    {
+      "file": "packages/ui/test/charts.test.tsx",
+      "text": "Home",
+      "reason": "键盘按键名（KeyboardEvent.key），测试图表的 Home 键，不是界面文字"
+    },
+    {
+      "file": "apps/web/e2e/ui-preview.spec.ts",
+      "text": "Home",
+      "reason": "键盘按键名（page.keyboard.press），测试图表的 Home 键，不是界面文字"
+    },
+    {
+      "file": "apps/jobs/test/server-analytics.test.ts",
+      "text": "Payer",
+      "reason": "测试种子用户与空间的名字，与后台列表表头「Payer」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/web/test/admin-billing.test.ts",
+      "text": "付款",
+      "reason": "测试用例表里给各列表查询起的中文名，与后台操作记录目标类型「付款」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "packages/auth/test/auth.test.ts",
+      "text": "邮箱密码",
+      "reason": "测试分组标题（describe），与后台登录方式「邮箱密码」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/web/src/features/seo/seo.test.tsx",
+      "text": "Terms",
+      "reason": "站点地图用例的内容集合夹具（法律页标题数据），与本站页脚链接「Terms」碰巧相同，不是在断言界面文字"
     }
   ]
 }
