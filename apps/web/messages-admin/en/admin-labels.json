@@ -164,6 +164,6 @@
   "admin_label_target_takedown_report": "Takedown report",
   "admin_label_action_takedown_review": "Reviewed a takedown report",
   "admin_label_action_takedown_remove": "Took down reported content",
-  "admin_label_action_takedown_escalate": "Marked a takedown as sensitive",
+  "admin_label_action_takedown_escalate": "Marked a takedown report as sensitive",
   "admin_label_action_takedown_view_contact": "Viewed a reporter's email"
 }
