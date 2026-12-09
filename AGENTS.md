@@ -95,3 +95,12 @@ config/db 不反向依赖 platform。业务包之间允许依赖，检查器没�
 只实施获分配的编号；全部验收通过后立即勾选对应项，并刷新 apply instructions 确认进度。
 遇到设计冲突或范围扩大时向协调者询问。change 的同步与归档遵循并行计划，只在全部任务
 合并后由协调者处理。PR 应包含验证结果与未完成验收，不把部署或外部凭据验收提前勾选。
+
+## 开子对话（Orca 派活）
+
+- 所有子对话（写代码、审查、浏览器、截图、规划）一律用 `orca orchestration worker-start` 开：新子工作区用
+  `--worktree new-child --repo <本仓库>`，已有工作区用 `--worktree <选择器>`，模型用 `--agent`/`--model`。
+  不用 `orca agent launch`、`orca terminal create` 直接开终端，也不用派活脚本：只有派活方式开的子对话做完会发回执叫醒协调者。
+  给已开的子对话补活用 `orca orchestration send --to dispatch:<id>`。
+- 协调者每次被叫醒，先查自己名下还没收尾的子对话（`orca orchestration worker-list`、`orca worktree ps` 和交接记录），
+  有交回结果、在等回答或停下的先处理，再处理新来的活。结束一轮前，名下还在跑的子对话都必须是派活方式开的。
