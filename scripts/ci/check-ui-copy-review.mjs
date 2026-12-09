@@ -22,9 +22,9 @@ export const FIELDS = [
 export const REPO_CONFIG = {
   // 整个文件都是界面文字的路径
   copyFiles: [
-    /^apps\/web\/messages\//,
+    /^apps\/web\/messages(?:-admin)?\//,
     /^apps\/web\/content\//,
-    /^plugins\/[^/]+\/messages\//,
+    /^plugins\/[^/]+\/messages(?:-admin)?\//,
     /^packages\/email\/src\/messages\.ts$/,
     /^packages\/email\/src\/[^/]+\.tsx$/,
     /^apps\/web\/src\/features\/memes\/config\.ts$/,
