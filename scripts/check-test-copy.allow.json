@@ -60,6 +60,11 @@
       "file": "packages/auth/test/auth.test.ts",
       "text": "邮箱密码",
       "reason": "测试分组标题（describe），与后台登录方式「邮箱密码」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/web/src/features/seo/seo.test.tsx",
+      "text": "Terms",
+      "reason": "站点地图用例的内容集合夹具（法律页标题数据），与本站页脚链接「Terms」碰巧相同，不是在断言界面文字"
     }
   ]
 }

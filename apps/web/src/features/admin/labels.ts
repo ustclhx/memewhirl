@@ -242,6 +242,7 @@ const AUDIT_TARGET: Table = {
   organization: [m.admin_label_target_organization, 'gray'],
   member: [m.admin_label_target_member, 'gray'],
   invitation: [m.admin_label_target_invitation, 'gray'],
+  takedown_report: [m.admin_label_target_takedown_report, 'gray'],
 }
 export const auditTargetLabel = (value: string, options?: LabelOptions) =>
   lookup(AUDIT_TARGET, value, options)
@@ -330,6 +331,11 @@ const AUDIT_ACTION: Table = {
   'studio.work.restore': [m.admin_label_action_studio_work_restore, 'blue'],
   'studio.work.feature': [m.admin_label_action_studio_work_feature, 'blue'],
   'studio.work.unfeature': [m.admin_label_action_studio_work_unfeature, 'blue'],
+  // MemeWhirl 的下架投诉处理（apps/web/src/features/admin/takedown-*）
+  'takedown.review': [m.admin_label_action_takedown_review, 'blue'],
+  'takedown.remove': [m.admin_label_action_takedown_remove, 'red'],
+  'takedown.escalate': [m.admin_label_action_takedown_escalate, 'red'],
+  'takedown.view_contact': [m.admin_label_action_takedown_view_contact, 'gray'],
 }
 
 /** 动作名里带变量的几类（渠道、状态、任务名）按形状归类 */
