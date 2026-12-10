@@ -59,7 +59,7 @@
   "account_errors_unknown": "操作失败，请重试。",
   "account_deletion_heading_account": "删除登录账号",
   "account_deletion_heading_workspace": "删除团队账户",
-  "account_deletion_intro_account": "此操作会删除你的登录账号、登录信息，以及你制作的所有视频。如果上次登录超过 10 分钟，请先退出并重新登录。",
+  "account_deletion_intro_account": "删除登录账号后，你的登录信息会立即清除，你也无法再访问你的视频。视频文件会在 30 天后开始永久删除。如果上次登录超过 10 分钟，请先退出并重新登录。",
   "account_deletion_intro_workspace": "将删除团队账户「{name}」。所有成员会立即失去访问权限，已发布的作品（如有）会立即取消发布；删除满 30 天后，开始永久清理仍保留的内容。你的登录账号和个人账户不受影响。",
   "account_deletion_refund_policy": "剩余积分也会一并清除。如需退款，请先在「账单与积分」页申请，再删除登录账号。待处理的退款申请，我们仍会通过邮件跟进。",
   "account_deletion_support_prompt": "付款有疑问？",
