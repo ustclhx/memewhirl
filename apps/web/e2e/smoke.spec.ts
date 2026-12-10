@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { login, register, simulateClientIp } from './fixtures.ts'
+import { login, register, signOutFromAccountMenu, simulateClientIp } from './fixtures.ts'
 import { countSmokePurchases, setSmokePriceActive, smokePackKey } from './smoke-setup.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -28,11 +28,8 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
   await expect(page.getByTestId('current-user')).toContainText(email)
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
 
-  const signedOut = await context.request.post('/api/auth/sign-out', {
-    headers: { origin: baseURL ?? '' },
-    data: {},
-  })
-  expect(signedOut.ok()).toBe(true)
+  // 经账户菜单真实点击退出
+  await signOutFromAccountMenu(page, 'Workspace Owner')
   await page.goto('/pricing')
   const buy = page.getByRole('link', { name: 'Buy 100 credits', exact: true })
   await expect(buy).toHaveAttribute('href', smokePackPath)

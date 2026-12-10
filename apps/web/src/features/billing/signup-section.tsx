@@ -1,14 +1,19 @@
+import { ACCOUNT_SWITCHED } from '@memewhirl/auth/account-user'
 import { Button } from '@memewhirl/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
-import { authClient } from '../auth/auth-client.ts'
+import { accountAuthClient } from '../auth/auth-client.ts'
+import { usePageLocale } from '../i18n/page-locale.ts'
 import { claimSignupBonus } from './signup.functions.ts'
 
 export function SignupBonusSection({
+  userId,
   verified,
   email,
   credits,
 }: {
+  /** 页面加载时的用户：另一标签页换了账号时服务端拒绝（@memewhirl/auth/account-user） */
+  userId: string
   email: string
   verified: boolean
   credits: number
@@ -17,21 +22,29 @@ export function SignupBonusSection({
   useEffect(() => setReady(true), [])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const pageLocale = usePageLocale()
   if (credits <= 0) return null
   async function claim() {
     setBusy(true)
     setMessage('')
     try {
       if (!verified) {
-        const result = await authClient().sendVerificationEmail({ email, callbackURL: '/account' })
+        const result = await accountAuthClient(userId).sendVerificationEmail({
+          email,
+          callbackURL: '/account',
+        })
+        if (result.error?.code === ACCOUNT_SWITCHED)
+          return setMessage(m.account_errors_account_switched({}, { locale: pageLocale }))
         setMessage(
           result.error
             ? m.auth_could_not_send_verification_email_please_try_again()
             : m.account_verification_sent(),
         )
       } else {
-        const result = await claimSignupBonus()
+        const result = await claimSignupBonus({ data: { accountUserId: userId } })
         if (result.status === 'skipped') return
+        if (result.status === 'account_switched')
+          return setMessage(m.account_errors_account_switched({}, { locale: pageLocale }))
         setMessage(
           result.status === 'granted'
             ? m.billing_signup_granted({ credits: result.credits })
@@ -55,7 +68,7 @@ export function SignupBonusSection({
     }
   }
   return (
-    <section className="rounded-xl border p-6">
+    <section data-testid="signup-credits" className="rounded-xl border p-6">
       <h2 className="font-semibold">{m.billing_signup_title()}</h2>
       <p>
         {verified
