@@ -88,7 +88,7 @@ describe('帐户页写入带页面加载时的账号', () => {
       code: ACCOUNT_SWITCHED,
     })
     render(<SignupBonusSection userId="user-a" email={user.email} verified credits={10} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Claim signup credits' }))
+    fireEvent.click(await screen.findByRole('button', { name: m.billing_signup_claim() }))
     expect(await screen.findByText(m.account_errors_account_switched())).toBeTruthy()
     expect(signup.claimSignupBonus).toHaveBeenCalledWith({ data: { accountUserId: 'user-a' } })
   })
