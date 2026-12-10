@@ -2,6 +2,7 @@ import { BrandButton } from '@memewhirl/ui/project'
 import { Link } from '@tanstack/react-router'
 import { m } from '../../paraglide/messages.js'
 import { type WorkspacePage, WorkspaceSwitcher } from '../workspace/components.tsx'
+import { workspaceRoleLabel } from '../workspace/labels.ts'
 
 /**
  * 工作台首页（侧边栏布局）：问候、角色与多空间切换。原顶部布局头部的这些信息移到这里；
@@ -15,9 +16,11 @@ export function WorkspaceOverview({ page }: { page: WorkspacePage }) {
         <h2 className="font-semibold text-display">
           {m.app_shell_welcome({ name: page.user.name || page.user.email })}
         </h2>
-        {/* 角色只在多人空间有意义；第一版没有团队，个人空间不显示 */}
+        {/* 角色只在多人空间有意义；第一版没有团队，个人账户不显示 */}
         {page.multiTenant ? (
-          <p className="text-caption text-muted-foreground">{m.app_role({ role: page.role })}</p>
+          <p className="text-caption text-muted-foreground">
+            {m.app_role({ role: workspaceRoleLabel(page.role) })}
+          </p>
         ) : null}
       </div>
       {/* 第一版只有梗生成一个入口（design D0）：工作台首页直接带到生成页 */}

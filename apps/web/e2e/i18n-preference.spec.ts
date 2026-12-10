@@ -149,9 +149,13 @@ test('换设备登录后应用区跟随账号语言，营销页继续按 URL，�
   })
   expect(signup.status()).toBe(200)
   await page.goto('/app')
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: message('app_shell_nav_home', 'en'), level: 1 }),
+  ).toBeVisible()
   await chooseLanguage(page, '中文')
-  await expect(page.getByRole('heading', { name: '工作台', level: 1 })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: message('app_shell_nav_home', 'zh'), level: 1 }),
+  ).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
 
   const other = await browser.newContext({ ...(baseURL ? { baseURL } : {}), locale: 'en-US' })
@@ -166,11 +170,15 @@ test('换设备登录后应用区跟随账号语言，营销页继续按 URL，�
     expect(login.status()).toBe(200)
     await secondPage.goto('/app')
     await expect(secondPage.locator('html')).toHaveAttribute('lang', 'zh')
-    await expect(secondPage.getByRole('heading', { name: '工作台', level: 1 })).toBeVisible()
+    await expect(
+      secondPage.getByRole('heading', { name: message('app_shell_nav_home', 'zh'), level: 1 }),
+    ).toBeVisible()
     await secondPage.goto('/pricing')
     await expect(secondPage.locator('html')).toHaveAttribute('lang', 'en')
     await secondPage.goto('/account')
-    await expect(secondPage.getByRole('heading', { name: '账号设置', exact: true })).toBeVisible()
+    await expect(
+      secondPage.getByRole('heading', { name: message('account_heading', 'zh'), exact: true }),
+    ).toBeVisible()
     await expect(
       secondPage.getByRole('combobox', { name: '语言', exact: true }).first(),
     ).toBeEnabled()
@@ -184,7 +192,9 @@ test('换设备登录后应用区跟随账号语言，营销页继续按 URL，�
     // 现有账号设置表单保存后，账号和应用首屏均使用英文。
     await expect(secondPage.locator('html')).toHaveAttribute('lang', 'en')
     await secondPage.goto('/app')
-    await expect(secondPage.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
+    await expect(
+      secondPage.getByRole('heading', { name: message('app_shell_nav_home', 'en'), level: 1 }),
+    ).toBeVisible()
   } finally {
     await other.close()
   }

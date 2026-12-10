@@ -46,7 +46,8 @@ export default defineTemplateConfig({
   },
   credits: { enabled: true, dailyEnabled: false },
   // 后台时间显示的时区（IANA 名称）：列表、详情与导出按它显示；每日汇总仍按 UTC 日切分
-  admin: { timeZone: 'Asia/Shanghai' },
+  // 站内域名的邮箱只发给自己人，用它注册的账号自动标为测试账号、不计入后台统计
+  admin: { timeZone: 'Asia/Shanghai', testEmailDomains: ['memewhirl.com'] },
   marketing: {
     enabled: true,
     // 预渲染营销页的首屏关键路径（docs/02-project-structure.md §3）：

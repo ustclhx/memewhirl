@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { createDb } from '@memewhirl/db'
 import { createCloudflareKv } from '@memewhirl/platform/cloudflare'
 import { newId } from '@memewhirl/shared'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   DELETION_CLEANUP_PREFIX,
   deleteAccount,
@@ -92,10 +92,15 @@ describe('atomic deletion in workerd', () => {
     const a = app()
     const owner = await actor(a, 'sole')
     const id = await team(a, owner)
-    await expect(deleteAccount(owner.options)).rejects.toMatchObject({
+    // 被拦下时不能先跑前置步骤：支付平台的订阅取消撤不回来
+    const before = vi.fn(async () => {})
+    await expect(
+      deleteAccount({ ...owner.options, additionalSteps: [{ before }] }),
+    ).rejects.toMatchObject({
       code: 'SOLE_WORKSPACE_OWNER',
       details: { workspaces: [{ id }] },
     })
+    expect(before).not.toHaveBeenCalled()
     const invite = newId()
     const key = newId()
     apiKeys.push(key)
@@ -150,6 +155,8 @@ describe('atomic deletion in workerd', () => {
       timezone: null,
       banned: true,
       banExpires: null,
+      // 示例邮箱注册时自动标记；邮箱换掉后标记仍在，统计照样不计入
+      testAccount: true,
     })
     await expect(requireFreshSession(owner.options)).rejects.toMatchObject({
       code: 'SESSION_REQUIRED',
