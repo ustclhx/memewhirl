@@ -1,3 +1,4 @@
+import { ACCOUNT_USER_HEADER } from '@memewhirl/auth/account-user'
 import { createAuthClient } from 'better-auth/client'
 import {
   emailOTPClient,
@@ -16,10 +17,11 @@ import { optionalUuid } from '../routing/search.ts'
  * 关闭默认的 redirect 插件：登录接口的 `callbackURL` 同时用作验证邮件中的回跳地址（/verify-email），
  * 登录成功后由页面自己跳转到 /app，而不是跳到 callbackURL。
  */
-function create() {
+function create(headers?: Record<string, string>) {
   return createAuthClient({
     basePath: '/api/auth',
     disableDefaultFetchPlugins: true,
+    ...(headers && { fetchOptions: { headers } }),
     plugins: [
       organizationClient(),
       emailOTPClient(),
@@ -41,6 +43,19 @@ let client: ReturnType<typeof create> | undefined
 export function authClient() {
   client ??= create()
   return client
+}
+
+let accountClient: { userId: string; client: ReturnType<typeof create> } | undefined
+
+/**
+ * 帐户页等「写当前用户自己」的表单用这个客户端：每个请求带上页面加载时的用户 id，
+ * 另一标签页换了账号时服务端返回 409 ACCOUNT_SWITCHED，不把修改写进新账号（@memewhirl/auth/account-user）。
+ * 帐户页的表单不直接用 authClient()（account-writes.scan.test.ts 检查）。
+ */
+export function accountAuthClient(userId: string) {
+  if (accountClient?.userId !== userId)
+    accountClient = { userId, client: create({ [ACCOUNT_USER_HEADER]: userId }) }
+  return accountClient.client
 }
 
 const RENEWED_KEY = 'saas:session-renewed'
@@ -111,15 +126,18 @@ export function goToApp() {
 }
 
 /**
- * 退出登录：先清除客户端登录信号与首页语言标记（multilingual-seo 4.4，home-locale.ts），再调用 Better Auth。
+ * 退出登录：调用 Better Auth，成功后清除客户端登录信号与首页语言标记（multilingual-seo 4.4，home-locale.ts）。
  * 所有退出入口都应经过这里，公开页才不会在退出后继续按旧登录状态跳转。
+ * 退出失败（服务端会话没删掉）时仍是登录状态，登录信号与续期标记保持不变。
  */
-export function signOut() {
+export async function signOut() {
+  const result = await authClient().signOut()
+  if (result.error) return result
   forgetSignedIn()
   try {
     window.localStorage.removeItem(RENEWED_KEY)
   } catch {
     // 存储不可用
   }
-  return authClient().signOut()
+  return result
 }
