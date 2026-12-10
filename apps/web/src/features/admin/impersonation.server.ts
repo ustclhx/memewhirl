@@ -128,6 +128,7 @@ export async function executeAdminAuthAction(options: {
       })
       return native
     },
+    { lockUsers: [input.userId] },
   )
   await response.flush()
   return response.response

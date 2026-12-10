@@ -110,7 +110,9 @@ test('注册 → 进入 /app；退出后登录 → 进入 /app', async ({ page, 
   }
   await expect(page).toHaveURL(APP_URL)
   await expect(page.getByTestId('current-user')).toContainText(email)
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: message('app_shell_nav_home'), level: 1 }),
+  ).toBeVisible()
 
   // 已登录：会话 Cookie 存在
   const cookies = await context.cookies()
@@ -120,7 +122,9 @@ test('注册 → 进入 /app；退出后登录 → 进入 /app', async ({ page, 
   await signIn(page, email, PASSWORD)
   await expect(page).toHaveURL(APP_URL)
   await expect(page.getByTestId('current-user')).toContainText(email)
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: message('app_shell_nav_home'), level: 1 }),
+  ).toBeVisible()
 })
 
 test('Worker 内拦截 siteverify：测试假令牌注册 200，其他令牌 403 TURNSTILE_FAILED', async ({
@@ -292,7 +296,9 @@ test('注册表单：只显示已失焦字段的错误，修正后一次点击�
   await submit.click({ position: { x: box.width / 2, y: box.height - 3 } })
   await signUp
   await expect(page).toHaveURL(APP_URL)
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: message('app_shell_nav_home'), level: 1 }),
+  ).toBeVisible()
 })
 
 test('错误按错误码提示：密码错误', async ({ page }) => {

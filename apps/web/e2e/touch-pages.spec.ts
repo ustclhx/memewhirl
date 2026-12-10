@@ -22,6 +22,7 @@ import {
   fixtureDb,
   grantStepUp,
   hydrated,
+  message,
   register,
   simulateClientIp,
 } from './fixtures.ts'
@@ -634,7 +635,9 @@ const cases: PageCase[] = [
     measure: (page) => {
       const drawer = page.getByRole('dialog', { name: 'Navigation' })
       return {
-        accountEntry: drawer.getByRole('button', { name: `Account menu: ${NAME}` }),
+        accountEntry: drawer.getByRole('button', {
+          name: message('app_shell_account_menu').replace('{name}', NAME),
+        }),
         // 只有一个空间时入口是不可点的 <div>，有多个空间时是按钮；两者同一套类名
         ...(templateConfig.tenancy.multiTenant && {
           workspaceEntry: drawer

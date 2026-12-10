@@ -38,7 +38,9 @@ async function newUser(page: Page) {
 const shell = (page: Page) => page.locator('[data-slot="sidebar"]')
 const multiTenant = templateConfig.tenancy.multiTenant
 const nav = (page: Page) =>
-  page.getByRole('navigation', { name: multiTenant ? 'Workspace' : message('app_my_account') })
+  page.getByRole('navigation', {
+    name: message(multiTenant ? 'app_shell_nav_label' : 'app_my_account'),
+  })
 
 async function noHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -115,7 +117,11 @@ test.describe('sidebar 布局', () => {
     await expect(page.getByTestId('notification-unread')).toHaveCount(0)
     // 底部升级与账户入口
     await expect(page.getByRole('link', { name: message('app_shell_upgrade_cta') })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Account menu: Shell Tester' })).toBeVisible()
+    await expect(
+      page.getByRole('button', {
+        name: message('app_shell_account_menu').replace('{name}', 'Shell Tester'),
+      }),
+    ).toBeVisible()
 
     await workspaceNav.getByRole('link', { name: message('app_usage') }).click()
     await expect(page).toHaveURL(/\/usage$/)
@@ -353,7 +359,7 @@ test.describe('topbar 布局', () => {
     await noHorizontalScroll(page)
   })
 
-  test('右上角账户菜单可退出登录（手机宽度）：Cookie 清除，旧会话被拒', async ({ page }) => {
+  test('右上角个人菜单可退出登录（手机宽度）：Cookie 清除，旧会话被拒', async ({ page }) => {
     await newUser(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await noHorizontalScroll(page)
@@ -362,7 +368,7 @@ test.describe('topbar 布局', () => {
     await expect(page).toHaveURL(/\/login/)
   })
 
-  test('390px 下长且不含空格的团队名截断，账户菜单仍在屏幕内可点开', async ({ page }) => {
+  test('390px 下长且不含空格的团队名截断，个人菜单仍在屏幕内可点开', async ({ page }) => {
     await simulateClientIp(page)
     await stubTurnstile(page)
     const email = `shell-long-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`
@@ -406,7 +412,7 @@ test.describe('topbar 布局', () => {
       { path: base, h1: message('app_shell_nav_home') },
       {
         path: `/app/no-such-space-${missing}`,
-        h1: multiTenant ? 'Workspace not found' : message('marketing_not_found_title'),
+        h1: multiTenant ? message('app_workspace_not_found') : message('marketing_not_found_title'),
         status: 404,
       },
     ]

@@ -307,7 +307,7 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
     const cases = [
       {
         locale: 'en',
-        title: 'Credit usage | MemeWhirl',
+        title: `${message('usage_page_title', 'en')} | MemeWhirl`,
         batch: [message('usage_page_source_admin', 'en'), 'Active', 'Jan 1, 2030'],
         ledger: [message('usage_page_type_grant', 'en'), 'Usage'],
         // 日期按语言、固定 UTC，到分钟
@@ -315,7 +315,7 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
       },
       {
         locale: 'zh',
-        title: '积分用量 | MemeWhirl',
+        title: `${message('usage_page_title', 'zh')} | MemeWhirl`,
         batch: ['管理员发放', '生效中', '2030年1月1日'],
         ledger: ['发放', '消耗'],
         date: /^\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}$/,

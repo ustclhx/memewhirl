@@ -13,6 +13,7 @@ export const Route = createFileRoute('/app/$slug/settings')({
   },
   loader: ({ context }) => context.workspacePage,
   staleTime: 0,
+  // 与入口、页内标题同名；不写时沿用上级路由的「账户名 · 账户」，和本人那页分不清
   head: () => ({ meta: [{ title: documentTitle(m.app_workspace_settings()) }] }),
   component: WorkspaceSettingsPage,
 })
