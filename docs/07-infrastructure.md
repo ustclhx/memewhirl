@@ -293,7 +293,7 @@ pnpm --filter @memewhirl/web test:e2e:smoke
 
 `.github/workflows/nightly.yml`（Actions 中的 **Nightly**）只在 `main` 运行：定时触发（本项目设仓库变量 `NIGHTLY_FREQUENCY=weekly`，北京时间每周一 03:00）、合并模板同步后自动一次，也支持手动触发。频率、同步后运行与只重跑失败项见 [CI 规范 §7](ci.md#7-nightly)；`e2e-full` 定义在可复用的 `e2e-full.yml`。五项检查独立执行，互不阻塞：
 
-- `e2e-full` 使用临时 Postgres 17 运行默认离线浏览器测试，再运行嵌入式对话、对话断连以及已启用的 agents 插件专项。各项配置见 [CI 规范 §6](ci.md#6-e2e-配置一览)。
+- `e2e-full` 使用临时 Postgres 17 运行默认离线浏览器测试，再运行嵌入式对话、对话断连、登录第二步以及已启用的 agents 插件专项。各项配置见 [CI 规范 §6](ci.md#6-e2e-配置一览)。
 - `pvuv-fjs-check` 运行 `node scripts/check-pvuv-fjs.mjs`，只读下载 pvuv 的 `f.js`，核对固定的 SHA-256 与传输方式，不需要凭据。变化时按 [pvuv f.js 巡检](runbooks/pvuv-fjs.md) 核对后更新哈希。
 - `node-web` 运行 Node 目标的 web 单元测试和业务集成测试。
 - `node-jobs` 运行 Node 目标的后台任务测试，并验证其生产入口。
