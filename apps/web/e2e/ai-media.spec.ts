@@ -12,7 +12,7 @@ import {
   fixtureDb,
   hydrated,
   message,
-  register,
+  registerByApi,
   simulateClientIp,
 } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -37,15 +37,18 @@ test.afterEach(async ({ page }, info) => {
 
 async function workspaceFixture(page: Page) {
   const email = `media-${randomUUID()}@example.com`
-  await register(page, email)
-  const slug = new URL(page.url()).pathname.split('/')[2] ?? ''
+  await registerByApi(page, email)
   const sql = fixtureDb()
   try {
-    const [row] = await sql`select o.id as "workspaceId", u.id as "userId"
+    const [row] = await sql`select o.slug, o.id as "workspaceId", u.id as "userId"
       from organization o join member m on m.organization_id = o.id
-      join "user" u on u.id = m.user_id where o.slug = ${slug} and u.email = ${email}`
+      join "user" u on u.id = m.user_id where o.is_personal and u.email = ${email}`
     if (!row) throw new Error('Registered workspace fixture missing')
-    return { slug, workspaceId: String(row.workspaceId), userId: String(row.userId) }
+    return {
+      slug: String(row.slug),
+      workspaceId: String(row.workspaceId),
+      userId: String(row.userId),
+    }
   } finally {
     await sql.end()
   }
@@ -165,6 +168,8 @@ test('follows task progress, previews and downloads a result, and manages its sh
         : route.fulfill({ contentType: 'image/png', body: RESULT_PNG }),
     )
     await page.goto(`/app/${workspace.slug}/tasks/${task.id}`)
+    // 任务状态在水合后经接口读取（本用例拦截该接口）
+    await hydrated(page)
     const status = page.getByTestId('media-task-status')
     await expect(status).toHaveText('Queued')
     nextStatus = 'running'
@@ -264,9 +269,7 @@ test('pages through task cursors and opens details', async ({ page }) => {
   await expectHeadingsWithoutSkips(page)
 })
 
-test('restores pending external cancellation after reload and explains uncertain failures', async ({
-  page,
-}) => {
+test('restores pending external cancellation after reload', async ({ page }) => {
   const workspace = await workspaceFixture(page)
   let task = taskFixture(workspace)
   await persistTasks(task)
@@ -331,7 +334,10 @@ test('restores pending external cancellation after reload and explains uncertain
     { workspaceId: workspace.workspaceId },
     { workspaceId: workspace.workspaceId },
   ])
+})
 
+test('explains uncertain submission failures without internal details', async ({ page }) => {
+  const workspace = await workspaceFixture(page)
   const failed = taskFixture(workspace, {
     status: 'failed',
     canCancel: false,

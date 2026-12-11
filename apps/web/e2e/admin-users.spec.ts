@@ -3,6 +3,7 @@ import { capture, grant, hold } from '@memewhirl/credits'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { expect, type Page, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
+import { documentTitle } from '../src/features/seo/document-title.ts'
 import { actionDb, actor } from './billing-actions-helper.ts'
 import {
   adminMessage,
@@ -10,6 +11,7 @@ import {
   grantStepUp,
   message,
   register,
+  registerByApi,
   simulateClientIp,
 } from './fixtures.ts'
 import { chooseOption } from './select.ts'
@@ -43,7 +45,7 @@ async function makeAdmin(page: Page) {
   await simulateClientIp(page)
   await stubTurnstile(page)
   const email = `admin-users-${randomUUID()}@example.com`
-  await register(page, email, 'Platform admin')
+  await registerByApi(page, email, 'Platform admin')
   const identity = await actor(email)
   const sql = fixtureDb()
   try {
@@ -287,7 +289,7 @@ test('空间详情展示积分、重叠订阅，并恢复原 owner 的访问', a
     await simulateClientIp(ownerPage)
     await stubTurnstile(ownerPage)
     const email = `restore-owner-${randomUUID()}@example.com`
-    await register(ownerPage, email)
+    await registerByApi(ownerPage, email)
     const owner = await actor(email)
     await sql`insert into organization(id,name,slug) values(${workspaceId},'Recoverable workspace',${slug})`
     await sql`insert into member(id,organization_id,user_id,role) values(${randomUUID()},${workspaceId},${owner.userId},'owner')`
@@ -380,6 +382,6 @@ test('不存在或非 UUID 的用户与空间详情返回 404，页框与返回�
       await expect(page.getByText(message, { exact: true })).toBeVisible()
       await expect(page.getByRole('link', { name: back })).toBeVisible()
       // 404 时标签页标题仍是后台详情页原来的标题
-      await expect(page).toHaveTitle('Admin | MemeWhirl')
+      await expect(page).toHaveTitle(documentTitle(adminMessage('admin_admin')))
     }
 })

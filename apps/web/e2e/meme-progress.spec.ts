@@ -4,7 +4,7 @@ import { grant } from '@memewhirl/credits'
 import { createDb } from '@memewhirl/db'
 import { newId } from '@memewhirl/shared'
 import { expect, test } from '@playwright/test'
-import { fixtureDb, PASSWORD, register, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, hydrated, message, PASSWORD, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test('失效会话重新登录后恢复同一个 Hug 任务，选图按钮与账号入口使用品牌圆角', async ({ page }) => {
@@ -13,7 +13,10 @@ test('失效会话重新登录后恢复同一个 Hug 任务，选图按钮与账
   await stubTurnstile(page)
   const email = `creator-${newId()}@example.com`
   await register(page, email, 'Creator')
-  const menu = page.getByRole('button', { name: 'Account menu: Creator' })
+  const menu = page.getByRole('button', {
+    name: message('app_shell_account_menu').replace('{name}', 'Creator'),
+    exact: true,
+  })
   await expect(menu).toHaveCSS('border-top-left-radius', '9999px')
 
   const id = newId()
@@ -37,6 +40,8 @@ test('失效会话重新登录后恢复同一个 Hug 任务，选图按钮与账
     })
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.goto(path)
+    // 任务进度在水合后经接口读取
+    await hydrated(page)
     await expect(page.getByRole('progressbar')).toBeVisible()
     await expect(page.getByRole('link', { name: 'My videos' })).toBeVisible()
     const generate = page.getByRole('button', { name: 'Generate · 8 credits' })
@@ -80,6 +85,7 @@ test('失效会话重新登录后恢复同一个 Hug 任务，选图按钮与账
     await form.getByLabel('Password', { exact: true }).fill(PASSWORD)
     await form.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL((url) => url.pathname + url.search === path)
+    await hydrated(page)
     await expect(page.getByRole('progressbar')).toBeVisible()
   } finally {
     await sql.end()

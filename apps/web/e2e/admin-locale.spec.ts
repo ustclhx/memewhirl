@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Browser, expect, type Page, test } from '@playwright/test'
+import { documentTitle } from '../src/features/seo/document-title.ts'
 import { adminMessage, fixtureDb, hydrated, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -111,7 +112,7 @@ test('首次打开后台不写后台语言 Cookie，换浏览器语言后跟着�
     expect((await context.cookies()).map(({ name }) => name)).not.toContain('admin_locale')
     // 水合后标签页标题仍是后台语言（head 显式带语言，不随浏览器端默认的英文变化）
     await hydrated(page)
-    await expect(page).toHaveTitle(adminMessage('admin_admin', 'zh'))
+    await expect(page).toHaveTitle(documentTitle(adminMessage('admin_admin', 'zh')))
     // 服务端首屏按后台语言输出 lang；换成英文浏览器即为英文
     expect(await initialLang(page, 'zh-TW')).toBe('zh')
     expect(await initialLang(page, 'en-US,en;q=0.9')).toBe('en')

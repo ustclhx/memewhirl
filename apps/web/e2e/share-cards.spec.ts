@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { NOINDEX_VALUE } from '../src/features/seo/indexing.ts'
 import { fixtureDb, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -36,7 +37,8 @@ test('share page points og:image at a 1200x630 card and both 404 after invalidat
 
   const response = await page.goto(sharePath)
   expect(response?.status()).toBe(200)
-  expect(response?.headers()['x-robots-tag']).toBe('noindex')
+  // 分享页自己的响应头是 noindex（share-page.test.tsx）；非正式站整站不收录，入口统一改写成更严的值（indexing.ts）
+  expect(response?.headers()['x-robots-tag']).toBe(NOINDEX_VALUE)
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/)
   const ogImage = await page.locator('meta[property="og:image"]').getAttribute('content')
   expect(ogImage).toBeTruthy()
@@ -60,7 +62,7 @@ test('share page points og:image at a 1200x630 card and both 404 after invalidat
   const image = await page.request.get(cardPath)
   expect(image.status()).toBe(200)
   expect(image.headers()['content-type']).toBe('image/png')
-  expect(image.headers()['x-robots-tag']).toBe('noindex')
+  expect(image.headers()['x-robots-tag']).toBe(NOINDEX_VALUE)
   expect(image.headers()['cache-control']).toBe('public, max-age=86400, s-maxage=86400')
   const body = await image.body()
   expect(pngSize(body)).toEqual({ width: 1200, height: 630 })

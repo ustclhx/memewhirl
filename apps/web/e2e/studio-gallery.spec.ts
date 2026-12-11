@@ -18,6 +18,7 @@ import { loadEnv } from 'vite'
 import { isStudioGalleryEnabled } from '../../../plugins/studio/src/kinds.ts'
 import { publishStudioWork, unpublishStudioWork } from '../../../plugins/studio/src/web/publish.ts'
 import templateConfig from '../../../template.config.ts'
+import { NOINDEX_VALUE } from '../src/features/seo/indexing.ts'
 import { fixtureDb, message, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -328,7 +329,9 @@ test('发布 → 画廊可见且 noindex → 审核通过 → 收录 → 取消�
       })
     await visitor.goto(`/gallery/${target.slug}`)
     await expect(visitor.getByRole('heading', { level: 1, name: target.title })).toBeVisible()
-    await expect(visitor.locator('meta[name="robots"]')).toHaveCount(0)
+    // 作品自己的 noindex 消失，只剩非正式站整站不收录的那一条（features/seo/indexing.ts）
+    await expect(visitor.locator('meta[name="robots"]')).toHaveCount(1)
+    await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute('content', NOINDEX_VALUE)
     await expect(visitor.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
       new RegExp(`/gallery/${target.slug}$`),
