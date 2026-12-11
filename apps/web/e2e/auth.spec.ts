@@ -1,7 +1,7 @@
 import { expect, type Page, type Response, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
 import { LAST_LOGIN_METHOD_COOKIE } from '../src/features/auth/options.ts'
-import { message, simulateClientIp, siteverifyFixtureResults } from './fixtures.ts'
+import { hydrated, message, simulateClientIp, siteverifyFixtureResults } from './fixtures.ts'
 import { DUMMY_TURNSTILE_TOKEN, SITEVERIFY_BRANCH_TOKENS, stubTurnstile } from './turnstile.ts'
 
 /**
@@ -75,6 +75,7 @@ test('上次使用的标记随登录方式移动，静默验证不预留组件�
   if (!baseURL) throw new Error('缺少 Playwright baseURL')
   await context.addCookies([{ name: LAST_LOGIN_METHOD_COOKIE, value: 'email', url: baseURL }])
   await page.goto('/login')
+  await hydrated(page)
   const password = page.getByRole('form', { name: 'Sign in with password' })
   const submit = password.getByRole('button', { name: 'Sign in', exact: true })
   await expect(submit).toBeEnabled()

@@ -2,7 +2,7 @@ import { Badge, Button, useAppForm } from '@memewhirl/ui'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { z } from 'zod'
-import { authClient, goToApp, signInCallbackURL } from '../../features/auth/auth-client.ts'
+import { authClient, signInCallbackURL } from '../../features/auth/auth-client.ts'
 import {
   AuthDivider,
   AuthLayout,
@@ -10,10 +10,12 @@ import {
   FormAlert,
   StatusAlert,
 } from '../../features/auth/auth-layout.tsx'
-import { authErrorMessage } from '../../features/auth/errors.ts'
+import { AUTH_ERROR_MESSAGES, authErrorMessage } from '../../features/auth/errors.ts'
 import { getAuthUiOptions } from '../../features/auth/options.functions.ts'
 import type { AuthUiOptions, LastLoginMethod } from '../../features/auth/options.ts'
+import { finishSignIn } from '../../features/auth/sign-in-outcome.ts'
 import { useTurnstile } from '../../features/auth/turnstile.tsx'
+import { TwoFactorSignIn } from '../../features/auth/two-factor-sign-in.tsx'
 import { useAuthRequest } from '../../features/auth/use-auth-request.ts'
 import { compactSearch, optionalString } from '../../features/routing/search.ts'
 import { documentTitle } from '../../features/seo/document-title.ts'
@@ -157,6 +159,23 @@ function LoginPage() {
   const activeBadgeId = lastMode !== undefined && mode === lastMode ? lastUsedBadgeId : undefined
   const otherModes = modes.filter((m) => m !== mode)
   const hasAny = modes.length > 0 || options.oauth.length > 0
+  // 密码通过、账号开了两步验证时在原位显示第二步；第二步作废后带着邮箱与原因回到密码步骤
+  const [secondStepFor, setSecondStepFor] = useState<string | null>(null)
+  const [passwordStart, setPasswordStart] = useState<PasswordStart>({ email: '', error: null })
+
+  if (secondStepFor !== null)
+    return (
+      <AuthLayout title={m.auth_two_factor_title()}>
+        <TwoFactorSignIn
+          siteKey={options.turnstileSiteKey}
+          onBack={(error) => {
+            setPasswordStart({ email: secondStepFor, error })
+            setMode('password')
+            setSecondStepFor(null)
+          }}
+        />
+      </AuthLayout>
+    )
 
   return (
     <AuthLayout
@@ -192,10 +211,19 @@ function LoginPage() {
       ) : null}
 
       {mode === 'password' ? (
-        <PasswordSignIn siteKey={options.turnstileSiteKey} badgeId={activeBadgeId} />
+        <PasswordSignIn
+          siteKey={options.turnstileSiteKey}
+          badgeId={activeBadgeId}
+          start={passwordStart}
+          onTwoFactor={setSecondStepFor}
+        />
       ) : null}
       {mode === 'otp' ? (
-        <OtpSignIn siteKey={options.turnstileSiteKey} badgeId={activeBadgeId} />
+        <OtpSignIn
+          siteKey={options.turnstileSiteKey}
+          badgeId={activeBadgeId}
+          onTwoFactor={setSecondStepFor}
+        />
       ) : null}
       {mode === 'magicLink' ? (
         <MagicLinkSignIn siteKey={options.turnstileSiteKey} badgeId={activeBadgeId} />
@@ -229,13 +257,27 @@ function LoginPage() {
 
 const emailSchema = () => z.email(COPY.invalidEmail)
 
+/** 从第二步返回密码步骤时带回的邮箱与原因；首次打开时为空 */
+interface PasswordStart {
+  readonly email: string
+  readonly error: string | null
+}
+
 type EmailSignInProps = { siteKey: string | null; badgeId: string | undefined }
 
-function PasswordSignIn({ siteKey, badgeId }: EmailSignInProps) {
+function PasswordSignIn({
+  siteKey,
+  badgeId,
+  start,
+  onTwoFactor,
+}: EmailSignInProps & {
+  start: PasswordStart
+  onTwoFactor: (email: string) => void
+}) {
   const turnstile = useTurnstile(siteKey, 'sign-in')
-  const { error, run } = useAuthRequest(turnstile)
+  const { error, setError, run } = useAuthRequest(turnstile, start.error)
   const form = useAppForm({
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: start.email, password: '' },
     validators: {
       onSubmit: z.object({
         email: emailSchema(),
@@ -251,7 +293,12 @@ function PasswordSignIn({ siteKey, badgeId }: EmailSignInProps) {
           fetchOptions: { headers },
         }),
       )
-      if (data) goToApp()
+      if (data)
+        finishSignIn(data, (pending) =>
+          pending === 'two-factor'
+            ? onTwoFactor(value.email)
+            : setError(AUTH_ERROR_MESSAGES.UNKNOWN),
+        )
     },
   })
   return (
@@ -293,12 +340,22 @@ function PasswordSignIn({ siteKey, badgeId }: EmailSignInProps) {
   )
 }
 
-function OtpSignIn({ siteKey, badgeId }: EmailSignInProps) {
+function OtpSignIn({
+  siteKey,
+  badgeId,
+  onTwoFactor,
+}: EmailSignInProps & { onTwoFactor: (email: string) => void }) {
   const [email, setEmail] = useState<string | null>(null)
   return email === null ? (
     <OtpRequest siteKey={siteKey} badgeId={badgeId} onSent={setEmail} />
   ) : (
-    <OtpVerify siteKey={siteKey} badgeId={badgeId} email={email} onBack={() => setEmail(null)} />
+    <OtpVerify
+      siteKey={siteKey}
+      badgeId={badgeId}
+      email={email}
+      onTwoFactor={onTwoFactor}
+      onBack={() => setEmail(null)}
+    />
   )
 }
 
@@ -350,13 +407,15 @@ function OtpVerify({
   siteKey,
   badgeId,
   email,
+  onTwoFactor,
   onBack,
 }: EmailSignInProps & {
   email: string
+  onTwoFactor: (email: string) => void
   onBack: () => void
 }) {
   const turnstile = useTurnstile(siteKey, 'sign-in-otp')
-  const { error, run } = useAuthRequest(turnstile)
+  const { error, setError, run } = useAuthRequest(turnstile)
   const form = useAppForm({
     defaultValues: { otp: '' },
     validators: { onSubmit: z.object({ otp: z.string().regex(/^\d{6}$/, COPY.invalidCode) }) },
@@ -364,7 +423,11 @@ function OtpVerify({
       const data = await run((headers) =>
         authClient().signIn.emailOtp({ email, otp: value.otp, fetchOptions: { headers } }),
       )
-      if (data) goToApp()
+      // 邮箱验证码登录目前不要求第二步（docs/04 §1「两步验证」），Better Auth 以后要求时也不会当成已登录
+      if (data)
+        finishSignIn(data, (pending) =>
+          pending === 'two-factor' ? onTwoFactor(email) : setError(AUTH_ERROR_MESSAGES.UNKNOWN),
+        )
     },
   })
   return (
