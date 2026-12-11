@@ -11,6 +11,7 @@ import {
   hydrated,
   message,
   register,
+  registerByApi,
   simulateClientIp,
 } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
@@ -192,7 +193,7 @@ test('后台保存运营通知密钥后只显示配置状态，不回显明文',
   try {
     await simulateClientIp(page)
     await stubTurnstile(page)
-    await register(page, email)
+    await registerByApi(page, email)
     await sql`update "user" set role='admin' where email=${email}`
     const [admin] = await sql`select id from "user" where email=${email}`
     if (admin) await grantStepUp(sql, admin.id)

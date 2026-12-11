@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test'
+import { documentTitle } from '../src/features/seo/document-title.ts'
 import { fulfillWithStripeAvailable, requestData } from './billing-actions-helper.ts'
 import {
   adminMessage,
@@ -296,6 +297,6 @@ test('确认页：随机 UUID 与非 UUID 的链接返回 404，「不存在」�
     await expect(page.getByText('Confirmation not found', { exact: true })).toBeVisible()
     // 顶部返回按钮（aria-label）与面板内按钮同名
     await expect(page.getByRole('link', { name: 'Back to confirmations' })).toHaveCount(2)
-    await expect(page).toHaveTitle('Confirm an AI-requested action')
+    await expect(page).toHaveTitle(documentTitle(adminMessage('admin_confirm_page_title')))
   }
 })

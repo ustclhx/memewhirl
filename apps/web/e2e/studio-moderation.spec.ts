@@ -14,7 +14,7 @@ import {
   seedStudioWorkspace,
 } from '../../../plugins/studio/test/works-fixtures.ts'
 import templateConfig from '../../../template.config.ts'
-import { adminMessage, fixtureDb, register, simulateClientIp } from './fixtures.ts'
+import { adminMessage, fixtureDb, message, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // openspec add-media-studio 任务 7.4：举报达到阈值自动隐藏 → 后台「被举报」栏恢复 → 回到画廊；
@@ -32,6 +32,8 @@ const evidenceDir = resolve(
 )
 const SITE = 'default'
 const KINDS = ['image', 'video'] as const
+// 「我的视频」只列本站开启的类型（enabledStudioKinds），样例作品用开启的那一种
+const WORK_KIND = templateConfig.ai.video ? 'video' : 'image'
 
 /** 后台布局的退出按钮在水合后才可用 */
 const hydrated = (page: Page) =>
@@ -89,7 +91,7 @@ test('举报隐藏后恢复、下架原因与批量通过', async ({ page }) => 
       overrides: Partial<typeof studioWork.$inferInsert> = {},
       owner: { workspaceId: string; userId: string } = author,
     ) {
-      const output = await seedStudioOutput(db, owner)
+      const output = await seedStudioOutput(db, owner, { kind: WORK_KIND })
       const id = randomUUID()
       await scoped(db, owner.workspaceId).insert(studioWork, {
         id,
@@ -97,8 +99,8 @@ test('举报隐藏后恢复、下架原因与批量通过', async ({ page }) => 
         taskId: output.taskId,
         userId: owner.userId,
         site: SITE,
-        kind: 'image',
-        modelKey: 'studio-fixture-image',
+        kind: WORK_KIND,
+        modelKey: `studio-fixture-${WORK_KIND}`,
         title,
         prompt: `${title} prompt`,
         slug: `e2e-${tag}-${id}`,
@@ -170,9 +172,13 @@ test('举报隐藏后恢复、下架原因与批量通过', async ({ page }) => 
     await expect(reportedRow).toContainText('Hidden')
     await expect(reportedRow).toContainText('3 · Copyright 3')
     await shoot(page, 'reported')
-    await page.getByRole('tab', { name: /^Hidden/ }).click()
+    const hiddenTabInitial = page.getByRole('tab', { name: /^Hidden/ })
+    await hiddenTabInitial.click()
+    await expect(hiddenTabInitial).toHaveAttribute('aria-selected', 'true')
     await expect(rowOf(page, reportedTitle)).toBeVisible()
-    await page.getByRole('tab', { name: /^Reported/ }).click()
+    const reportedTab = page.getByRole('tab', { name: /^Reported/ })
+    await reportedTab.click()
+    await expect(reportedTab).toHaveAttribute('aria-selected', 'true')
     await rowOf(page, reportedTitle).getByRole('button', { name: 'Restore' }).click()
     await expect(rowOf(page, reportedTitle)).toHaveCount(0)
     await expect(tenant.findById(studioWork, reported)).resolves.toMatchObject({
@@ -236,7 +242,11 @@ test('举报隐藏后恢复、下架原因与批量通过', async ({ page }) => 
     await page.getByRole('tab', { name: 'Removed' }).click()
     await expect(rowOf(page, removeTitle)).toContainText('Removed: Copyright infringement')
     await shoot(page, 'removed')
-    await page.getByRole('tab', { name: /^Hidden/ }).click()
+    const hiddenTab = page.getByRole('tab', { name: /^Hidden/ })
+    await hiddenTab.click()
+    // 切换要等地址更新：没切过去时「已下架」仍是选中项，再点它不会有反应
+    await expect(hiddenTab).toHaveAttribute('aria-selected', 'true')
+    await expect(rowOf(page, removeTitle)).toHaveCount(0)
     await shoot(page, 'hidden')
 
     // 手机宽度：表格在自身容器内横向滚动，页面无横向滚动
@@ -251,8 +261,13 @@ test('举报隐藏后恢复、下架原因与批量通过', async ({ page }) => 
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/app/${adminWorkspace.slug}/studio/works`)
     await expect(
-      page.getByTestId('studio-work-state').filter({ hasText: 'Removed: Copyright infringement' }),
-    ).toBeVisible()
+      page.getByRole('article', { name: removeTitle }).getByTestId('studio-work-state'),
+    ).toHaveText(
+      message('studio_state_removed_reason').replace(
+        '{reason}',
+        message('studio_removal_reason_copyright'),
+      ),
+    )
     await shoot(page, 'my-works-removed')
   } finally {
     await page.unrouteAll({ behavior: 'ignoreErrors' })

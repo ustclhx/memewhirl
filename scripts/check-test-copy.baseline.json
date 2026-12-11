@@ -98,7 +98,7 @@
       "Approve partial refund": 1,
       "Back to confirmations": 1,
       "Balance at request": 1,
-      "Confirm an AI-requested action": 2,
+      "Confirm an AI-requested action": 1,
       "Confirm and run": 2,
       "Confirm it's you": 2,
       "Confirmation not found": 1,
@@ -122,7 +122,6 @@
       "View report": 6
     },
     "apps/web/e2e/admin-users.spec.ts": {
-      "Admin": 1,
       "Apply": 2,
       "Back to users": 1,
       "Back to workspaces": 1,
@@ -227,10 +226,6 @@
     },
     "apps/web/e2e/ai-text-disabled.spec.ts": {
       "Chat": 1
-    },
-    "apps/web/e2e/analytics.spec.ts": {
-      "Back to home": 1,
-      "Subscribe to ": 1
     },
     "apps/web/e2e/app-shell.spec.ts": {
       "Agents": 2,
@@ -506,7 +501,6 @@
     "apps/web/e2e/studio.spec.ts": {
       "All": 1,
       "Cancel": 2,
-      "Delete": 2,
       "In review": 1,
       "Private": 1,
       "Publish to gallery": 3,

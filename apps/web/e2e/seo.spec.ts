@@ -1,12 +1,23 @@
 import { expect, test } from '@playwright/test'
-import { isStudioGalleryEnabled } from '../../../plugins/studio/src/kinds.ts'
 import templateConfig from '../../../template.config.ts'
+import { memes } from '../src/features/memes/config.ts'
+import { NOINDEX_ROBOTS_TXT, NOINDEX_VALUE } from '../src/features/seo/indexing.ts'
 import { fitsWithBrand } from '../src/features/seo/page-title.ts'
+import { hydrated, message } from './fixtures.ts'
 import { defaultLocale, enabledLocales, urlPrefix } from './locales.ts'
 
 // 页面、站点地图和分享图只输出实际启用的语言（关多语言时只有默认语言）
 const locales = enabledLocales
-const publicPaths = ['/', '/pricing', '/legal/privacy', '/legal/terms', '/legal/refund']
+const memePaths = memes.map((meme) => `/${meme.slug}`)
+const publicPaths = [
+  '/',
+  '/pricing',
+  '/legal/privacy',
+  '/legal/terms',
+  '/legal/refund',
+  '/report',
+  ...memePaths,
+]
 if (templateConfig.features.blog)
   publicPaths.push(
     '/blog',
@@ -52,11 +63,21 @@ for (const locale of locales) {
         /^https?:\/\//,
       )
       await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1)
-      await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0)
+      // 本地服务器不是正式站，整站不收录（features/seo/indexing.ts）：页面与响应头都写明。
+      // 正式站打开收录时这些页面不带 noindex，由 production-indexing.test.ts 检查
+      const robots = page.locator('meta[name="robots"]')
+      await expect(robots).toHaveCount(1)
+      await expect(robots).toHaveAttribute('content', NOINDEX_VALUE)
+      expect(response?.headers()['x-robots-tag'], path).toBe(NOINDEX_VALUE)
     }
     // 客户端导航也必须更换 canonical 与标题。
     await page.goto(urlPrefix(locale) || '/')
-    await page.locator(`header a[href="${urlPrefix(locale)}/pricing"]`).click()
+    await hydrated(page)
+    // 页头有桌面导航和手机菜单两份链接，点桌面宽度下可见的主导航
+    await page
+      .getByRole('navigation', { name: message('marketing_nav_label', locale), exact: true })
+      .locator(`a[href="${urlPrefix(locale)}/pricing"]`)
+      .click()
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/pricing$/)
   })
 }
@@ -150,23 +171,28 @@ test('地图发布过滤、robots 与 构建期 PNG 输出', async ({ request })
   const xml = await response.text()
   for (const locale of locales) {
     const prefix = urlPrefix(locale)
+    for (const path of ['/pricing', '/report', ...memePaths])
+      expect(xml).toContain(`${prefix}${path}</loc>`)
     if (templateConfig.features.blog) expect(xml).toContain(`${prefix}/blog/welcome</loc>`)
   }
   for (const path of ['/app', '/admin', '/api', 'draft-example', 'scheduled-example'])
     expect(xml).not.toContain(path)
-  const rules = await (await request.get('/robots.txt')).text()
-  for (const path of ['/app', '/admin', '/api']) expect(rules).toContain(`Disallow: ${path}`)
-  expect(/^Sitemap: https?:\/\/[^/]+\/sitemap-gallery\.xml$/m.test(rules)).toBe(
-    isStudioGalleryEnabled(templateConfig),
-  )
-  for (const locale of locales) {
-    const image = await request.get(`/og/${locale}/legal/terms.png`)
-    expect(image.status()).toBe(200)
+  // 非正式站禁止抓取全站；正式站的禁止路径与站点地图由 production-indexing.test.ts 检查
+  expect(await (await request.get('/robots.txt')).text()).toBe(NOINDEX_ROBOTS_TXT)
+  // 梗页各有专属分享图，其余公开页共用 public/og.png（metadata.ts 的 ogImagePath）
+  const images = [
+    '/og.png',
+    ...locales.flatMap((locale) => memePaths.map((path) => `/og/${locale}${path}.png`)),
+  ]
+  for (const path of images) {
+    const image = await request.get(path)
+    expect(image.status(), path).toBe(200)
     expect(image.headers()['content-type']).toBe('image/png')
     const data = await image.body()
     expect([...data.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
     expect(data.readUInt32BE(16)).toBe(1200)
     expect(data.readUInt32BE(20)).toBe(630)
   }
-  expect((await request.get(`/og/${defaultLocale}/blog/draft-example.png`)).status()).toBe(404)
+  for (const path of ['/legal/terms', '/blog/draft-example'])
+    expect((await request.get(`/og/${defaultLocale}${path}.png`)).status(), path).toBe(404)
 })

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { fixtureDb, hydrated, register, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, hydrated, message, register, simulateClientIp } from './fixtures.ts'
 import { localePath, otherLocales } from './locales.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -58,8 +58,23 @@ test('首触 Cookie 只写一次，注册后绑定到用户，账号归因可查
 test('未配置 Plausible 时公开页没有分析脚本，站点资源可用', async ({ page, request }) => {
   await page.goto('/')
   await expect(page.locator('script[data-domain]')).toHaveCount(0)
-  await expect(page.locator('link[rel="icon"]')).toHaveCount(1)
-  expect((await request.get('/favicon.ico')).status()).toBe(200)
+  // 浏览器图标有意给两份：ico 兜底、svg 供支持矢量图标的浏览器（__root.tsx）；各输出一次且都能取到
+  const icons = await page.locator('link[rel="icon"]').evaluateAll((links) =>
+    links.map((link) => ({
+      href: link.getAttribute('href'),
+      sizes: link.getAttribute('sizes'),
+      type: link.getAttribute('type'),
+    })),
+  )
+  expect(icons).toEqual([
+    { href: '/favicon.ico', sizes: 'any', type: null },
+    { href: '/icon.svg', sizes: null, type: 'image/svg+xml' },
+  ])
+  for (const { href } of icons) {
+    const icon = await request.get(href ?? '')
+    expect(icon.status(), href ?? '').toBe(200)
+    expect(icon.headers()['content-type'], href ?? '').toMatch(/^image\//)
+  }
   const llms = await request.get('/llms.txt')
   expect(llms.status()).toBe(200)
   expect(await llms.text()).toContain('## Pages')
@@ -87,21 +102,35 @@ test('答案页结论置顶并输出 FAQ 结构化数据，进入站点地图', 
   expect(await (await request.get('/sitemap.xml')).text()).toContain('/guides/is-it-free</loc>')
 })
 
-test('定价页有站点导航，CTA 未登录经登录页；首页 CTA 到注册；404 有回导航', async ({ page }) => {
+test('定价页有站点导航，购买积分包未登录经登录页并带回所选包；首页有注册与生成入口；404 有回导航', async ({
+  page,
+}) => {
   await page.goto('/pricing')
-  await expect(page.locator('header nav')).toBeVisible()
+  // 页头有两份导航：桌面宽度显示主导航，手机菜单里的那份收起
+  const header = page.getByRole('banner')
+  await expect(header.locator('nav:visible')).toHaveCount(1)
+  await expect(
+    header.getByRole('navigation', { name: message('marketing_nav_label'), exact: true }),
+  ).toBeVisible()
   await expect(page.locator('footer')).toBeVisible()
-  const cta = page.getByRole('link', { name: /^Subscribe to / }).first()
-  if (await cta.count()) {
-    await cta.click()
-    await expect(page).toHaveURL(/\/login/)
-  }
+  // 本站只卖积分包；价格目录由 catalog-setup.ts 写入，购买链接水合后才可点
+  await hydrated(page)
+  const buy = page.locator('main a[href="/app?pack=credits_100"]')
+  await expect(buy).toHaveText(message('pricing_page_buy'))
+  await buy.click()
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/login' && url.searchParams.get('redirect') === '/app?pack=credits_100',
+  )
   await page.goto('/')
-  const hrefs = await page
-    .locator('#pricing a, section a[href$="/register"]')
-    .evaluateAll((links) => links.map((link) => link.getAttribute('href')))
-  expect(hrefs).toContain('/register')
+  // 首页主按钮直接进生成页（不登录也能看），注册入口是页头的赠送积分标签
+  await expect(
+    page.locator('main').getByRole('link', { name: message('memes_hero_cta'), exact: true }),
+  ).toHaveAttribute('href', '/create')
+  await expect(page.locator('header a[href="/register"]')).toBeVisible()
   const missing = await page.goto('/no-such-page')
   expect(missing?.status()).toBe(404)
-  await expect(page.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/')
+  await expect(
+    page.getByRole('link', { name: message('marketing_not_found_home') }),
+  ).toHaveAttribute('href', '/')
 })

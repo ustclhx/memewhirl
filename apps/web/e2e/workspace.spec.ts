@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { PERSONAL_WORKSPACE_NAME } from '@memewhirl/auth'
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
+import { documentTitle } from '../src/features/seo/document-title.ts'
 import {
   APP_URL,
   emailLink,
@@ -79,7 +80,7 @@ test('workspace creation, invitation entry and personal switching obey tenancy f
       )
       await expect(page.getByLabel(SWITCH_WORKSPACE)).toHaveCount(0)
       await page.goto('/account')
-      await expect(page).toHaveTitle(`${message('app_shell_account_settings')} | MemeWhirl`)
+      await expect(page).toHaveTitle(documentTitle(message('app_shell_account_settings')))
       await expect(page.getByRole('button', { name: 'Save profile' })).toBeEnabled()
       await page.screenshot({ path: test.info().outputPath('tenancy-disabled.png') })
     } finally {

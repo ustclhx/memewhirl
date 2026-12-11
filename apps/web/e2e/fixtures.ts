@@ -5,11 +5,11 @@ import { stripVTControlCharacters } from 'node:util'
 import type { Database } from '@memewhirl/db'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { newId } from '@memewhirl/shared'
-import { expect, type Page, type Response } from '@playwright/test'
+import { expect, type Page, type Response, test } from '@playwright/test'
 import { loadEnv } from 'vite'
 import templateConfig from '../../../template.config.ts'
 import { serverLogPath } from './server-log.ts'
-import type { SiteverifyBranch } from './turnstile.ts'
+import { DUMMY_TURNSTILE_TOKEN, type SiteverifyBranch } from './turnstile.ts'
 
 /**
  * 等待客户端水合完成：根布局的 effect 在整棵树水合后给 <html> 写入 data-hydrated（root-document.tsx）。
@@ -303,6 +303,20 @@ export async function register(page: Page, email: string, name = 'Workspace Owne
     15_000,
   )
   await expect(page).toHaveURL(APP_URL, { timeout: remaining })
+}
+/**
+ * 直接调注册接口建账号并登录当前浏览器上下文，不打开注册页。dev 服务器每打开一个页面要重新加载约 600 个模块，
+ * GitHub 机器上约 8 秒；只把账号当前提、不检查注册界面的用例用它（注册界面由 auth.spec.ts 等覆盖）。
+ */
+export async function registerByApi(page: Page, email: string, name = 'Workspace Owner') {
+  const response = await page.request.post('/api/auth/sign-up/email', {
+    headers: {
+      origin: new URL(test.info().project.use.baseURL ?? '').origin,
+      'x-turnstile-token': DUMMY_TURNSTILE_TOKEN,
+    },
+    data: { email, password: PASSWORD, name },
+  })
+  expect(response.status(), await response.text()).toBe(200)
 }
 export async function login(page: Page, email: string, path = '/login') {
   await page.goto(path)

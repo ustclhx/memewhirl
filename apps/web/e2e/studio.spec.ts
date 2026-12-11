@@ -8,7 +8,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { isStudioGalleryEnabled } from '../../../plugins/studio/src/kinds.ts'
 import { seedStudioOutput } from '../../../plugins/studio/test/works-fixtures.ts'
 import templateConfig from '../../../template.config.ts'
-import { fixtureDb, message, register, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, hydrated, message, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 test.skip(!templateConfig.plugins.studio, 'The studio plugin is disabled')
@@ -165,6 +165,8 @@ test('publishes an existing work when the gallery is on, then unpublishes and de
       input: { params: {}, userPrompt: 'A cabin in the mountains at dawn' },
     })
     await page.goto(`/app/${workspace.slug}/studio/works`)
+    // 更多操作菜单在水合后才能打开，水合前点击没有反应
+    await hydrated(page)
     await expect(page.locator(`a[href="/app/${workspace.slug}/studio"]`)).toHaveCount(0)
     const galleryEnabled = isStudioGalleryEnabled(templateConfig)
     const title = galleryEnabled ? 'Mountain cabin' : 'A cabin in the mountains at dawn'
@@ -236,11 +238,13 @@ test('publishes an existing work when the gallery is on, then unpublishes and de
     await card
       .getByRole('button', { name: message('studio_more_actions').replace('{title}', title) })
       .click()
-    await page.getByRole('menuitem', { name: 'Delete' }).click()
-    const confirm = page.getByRole('alertdialog', { name: 'Delete this work?' })
+    await page.getByRole('menuitem', { name: message('studio_delete') }).click()
+    const confirm = page.getByRole('alertdialog', { name: message('studio_delete_title') })
     await expect(confirm).toBeVisible()
     await shoot(page, 'works-delete-confirm', ['desktop'])
-    await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
+    await confirm
+      .getByRole('button', { name: message('studio_delete_confirm'), exact: true })
+      .click()
     await expect(card).toHaveCount(0)
     await expect(
       page.getByRole('heading', { name: message('studio_works_empty_title') }),

@@ -306,6 +306,9 @@ test('button radius follows the --button-radius brand token, including link butt
   expect(await radius(true)).toEqual(full)
   // 取消品牌覆盖以验证同一组件在未配置变量时使用形状预设。
   await page.addStyleTag({ content: ':root { --button-radius: initial; }' })
+  // 上一轮最后聚焦的是链接，先移开焦点再量：键盘焦点态的链接由全局焦点样式给 2px（globals.css）
+  await targets.asChildLink.blur()
+  await expect(targets.asChildLink).not.toBeFocused()
   const defaults = await radius(false)
   expect(defaults.button).not.toBe('9999px')
   // 链接样式默认不加圆角（与主分支一致）
