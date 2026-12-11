@@ -308,7 +308,7 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
     const cases = [
       {
         locale: 'en',
-        title: documentTitle(message('usage_page_title', 'en')),
+        titleKey: 'usage_page_title',
         batch: [message('usage_page_source_admin', 'en'), 'Active', 'Jan 1, 2030'],
         ledger: [message('usage_page_type_grant', 'en'), 'Usage'],
         // 日期按语言、固定 UTC，到分钟
@@ -316,19 +316,19 @@ test('用量页枚举值、日期与空间标签页标题跟随账号语言', as
       },
       {
         locale: 'zh',
-        title: documentTitle(message('usage_page_title', 'zh')),
+        titleKey: 'usage_page_title',
         batch: ['管理员发放', '生效中', '2030年1月1日'],
         ledger: ['发放', '消耗'],
         date: /^\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}$/,
       },
-    ]
-    for (const { locale, title, batch, ledger, date } of cases) {
+    ] as const
+    for (const { locale, titleKey, batch, ledger, date } of cases) {
       await test.step(locale, async () => {
         // 应用区按账号语言渲染（每次请求读会话中的 user.locale）
         await sql`update "user" set locale=${locale} where id=${account.user_id}`
         await page.goto(`/app/${slug}/usage`)
         await expect(page.locator('html')).toHaveAttribute('lang', locale)
-        await expect(page).toHaveTitle(title)
+        await expect(page).toHaveTitle(documentTitle(message(titleKey, locale)))
         const [batches, ledgerTable] = [
           page.getByRole('table').nth(0),
           page.getByRole('table').nth(1),

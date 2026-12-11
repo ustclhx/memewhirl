@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { auditLog, createDb, scoped, studioReport, studioWork } from '@memewhirl/db'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { and, eq } from 'drizzle-orm'
-import { isStudioGalleryEnabled } from '../../../plugins/studio/src/kinds.ts'
+import { enabledStudioKinds, isStudioGalleryEnabled } from '../../../plugins/studio/src/kinds.ts'
 import { listPublicWorks } from '../../../plugins/studio/src/web/public-works.ts'
 import { submitStudioReport } from '../../../plugins/studio/src/web/reports.ts'
 import { listStudioWorks } from '../../../plugins/studio/src/web/works.ts'
@@ -32,8 +32,8 @@ const evidenceDir = resolve(
 )
 const SITE = 'default'
 const KINDS = ['image', 'video'] as const
-// 「我的视频」只列本站开启的类型（enabledStudioKinds），样例作品用开启的那一种
-const WORK_KIND = templateConfig.ai.video ? 'video' : 'image'
+// 「我的视频」只列本站开启的类型（enabledStudioKinds），样例作品用启用列表里的第一种
+const WORK_KIND = enabledStudioKinds(templateConfig)[0] ?? 'video'
 
 /** 后台布局的退出按钮在水合后才可用 */
 const hydrated = (page: Page) =>
@@ -260,9 +260,11 @@ test('举报隐藏后恢复、下架原因与批量通过', async ({ page }) => 
     // 作者在「我的作品」看到按语言翻译的下架原因（studioRemovalReasonLabel）
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/app/${adminWorkspace.slug}/studio/works`)
-    await expect(
-      page.getByRole('article', { name: removeTitle }).getByTestId('studio-work-state'),
-    ).toHaveText(
+    const removedState = page
+      .getByRole('article', { name: removeTitle })
+      .getByTestId('studio-work-state')
+    await expect(removedState).toBeVisible()
+    await expect(removedState).toHaveText(
       message('studio_state_removed_reason').replace(
         '{reason}',
         message('studio_removal_reason_copyright'),
