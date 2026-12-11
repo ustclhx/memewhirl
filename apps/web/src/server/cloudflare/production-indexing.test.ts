@@ -364,7 +364,8 @@ describe.each(['cloudflare', 'node'] as const)(
 )
 
 describe('Cloudflare 预渲染静态资源路径', () => {
-  const staticHtml = '<!DOCTYPE html><html lang="en"><head></head><body>Home</body></html>'
+  const staticHtml =
+    '<!DOCTYPE html><html lang="en"><head></head><body>Static fixture</body></html>'
   const assets = () =>
     new Response(staticHtml, {
       status: 200,
@@ -376,11 +377,13 @@ describe('Cloudflare 预渲染静态资源路径', () => {
     const open = await fetchEntry('cloudflare', '/', assets)
     expect(open.status).toBe(200)
     expect(open.headers.get('x-robots-tag')).toBeNull()
+    expect(await open.text()).toBe(staticHtml)
 
     deploy('production', 'off')
     const closed = await fetchEntry('cloudflare', '/', assets)
     expect(closed.status).toBe(200)
     expect(closed.headers.get('x-robots-tag')).toBe(NOINDEX_VALUE)
+    expect(await closed.text()).toBe(staticHtml)
   })
 })
 
