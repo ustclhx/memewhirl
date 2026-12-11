@@ -16,9 +16,9 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 首次修改架构或跨模块行为时，完整阅读 [总体架构](docs/01-architecture.md) 与
 [项目结构和配置](docs/02-project-structure.md)，再阅读对应领域文档。
 所有子对话（写代码、审查、浏览器、截图、规划）一律用 `orca orchestration worker-start` 开：
-新子工作区 `--worktree new-child --repo <项目>`，已有工作区 `--worktree <选择器>`，模型用 `--agent`/`--model`；
+新子工作区 `--worktree new-child --repo <项目>`，已有工作区 `--worktree <选择器>`，代理与模型按团队共享的 `dev-flow.md` 分工与缺额互备约定经 `--agent`/`--model` 指定（无该文件时按任务说明或协调者指定选择 `--agent` 与 `--model`），不写死单一代理；
 给已开的子对话补活用 `orca orchestration send --to dispatch:<id>`。不用 `orca agent launch`、`orca terminal create`
-直接开终端，也不用 `dispatch-codex.sh` 这类脚本：只有这样开的子对话做完会发回执、叫醒协调者。
+直接开终端，也不用派活脚本：只有这样开的子对话做完会发回执、叫醒协调者。
 协调者每次被叫醒，先查名下还没收尾的子对话（`orca orchestration worker-list`、`orca worktree ps`、交接记录），
 有交回结果、在等回答或停下的先处理，再处理新来的活；结束一轮前，名下还在跑的子对话都要是这样开的。
 
@@ -50,7 +50,7 @@ config/db 不反向依赖 platform。业务包之间允许依赖，检查器没�
   列表使用 `packages/ui` 的 DataTable 与 `apps/web/src/features/admin/list.ts`。
 - 页面只用 `@memewhirl/ui`（衍生项目另有 `@memewhirl/ui/project`）的组件与设计 token，不写死颜色、任意值尺寸、原生 `<select>` 或 `confirm()`；
   新页面与较大布局改动先经 `ui-design` 技能取得已确认的设计稿（视觉方向、首页与核心流程整体改版由使用者确认，其余由设计师确认），文案、小样式与缺陷修复免。规范见 [设计规范](docs/design-system.md)。
-- 界面上的文字（标题、按钮、提示、空状态、报错、邮件）合并前交 Gemini 4 Neon（`agy -p --model gemini-4-neon-high`）复审，核实后采纳；合并请求说明的「界面文字 Neon 复审」一栏由 `PR description` 的 `UI copy review recorded` 检查守着（`scripts/ci/check-ui-copy-review.mjs`）。
+- 界面上的文字（标题、按钮、提示、空状态、报错、邮件）合并前默认交 Gemini 4 Neon（`agy -p --model gemini-4-neon-high`）复审，缺额时按团队共享的 `dev-flow.md` 互备约定由替补代理复审（无该文件时由协调者指定独立复审代理），核实后采纳，且仍在合并请求说明「界面文字 Neon 复审」的 `Neon 原始意见` 一栏填写该次复审原始意见的存放位置，在 `采纳和未采纳` 一栏填写采纳和未采纳的理由；该栏由 `PR description` 的 `UI copy review recorded` 检查守着（`scripts/ci/check-ui-copy-review.mjs`）。
 - 测试里不写死界面文字，单元测试用 `m.<键>()`、端到端用 `message('<键>')`（后台文字用 `adminMessage('<键>')`）；由 `pnpm check` 的 `scripts/check-test-copy.mjs` 守着（存量基线只许减少）。
 - 日志使用 `@memewhirl/shared/log`，业务错误使用 AppError；外部服务调用经过对应 package。
 - 模板开关放 `template.config.ts`，运行时设置使用 `packages/db/src/settings.ts`，
@@ -106,9 +106,9 @@ config/db 不反向依赖 platform。业务包之间允许依赖，检查器没�
 ## 开子对话（Orca 派活）
 
 - 所有子对话（写代码、审查、浏览器、截图、规划）一律用 `orca orchestration worker-start` 开，例如
-  `orca orchestration worker-start --spec-file <派活说明> --worktree new-child --repo <仓库选择器，如 path:本仓库> --agent codex [--model <模型>]`：
+  `orca orchestration worker-start --spec-file <派活说明> --worktree new-child --repo <仓库选择器，如 path:本仓库> --agent <代理> [--model <模型>]`：
   任务用 `--spec`、`--spec-file` 或 `--task` 给出（必填）；已有工作区把 `--worktree new-child --repo …` 换成 `--worktree <选择器>`；
-  `--agent` 选代理，`--model` 可选，指定模型。
+  `--agent` 与 `--model` 按团队共享的 `dev-flow.md` 分工与缺额互备约定选择（无该文件时按任务说明或协调者指定选择 `--agent` 与 `--model`），不写死单一代理。
   不用 `orca agent launch`、`orca terminal create` 直接开终端，也不用派活脚本：只有派活方式开的子对话做完会发回执叫醒协调者。
   给已开的子对话补活用 `orca orchestration send --to dispatch:<id> --subject <标题> --body <要它做什么>`。
 - 协调者每次被叫醒，先查自己名下还没收尾的子对话（`orca orchestration worker-list`、`orca worktree ps` 和交接记录），
