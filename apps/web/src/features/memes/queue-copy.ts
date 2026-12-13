@@ -11,7 +11,9 @@ const queueCopy = {
   },
 }
 
-export function resolveFreeLaneRule(rule?: unknown): keyof typeof queueCopy {
+export type FreeLaneRule = keyof typeof queueCopy
+
+export function resolveFreeLaneRule(rule?: unknown): FreeLaneRule {
   return rule === 'no_purchased_credits_in_hold' ? rule : 'has_valid_payment'
 }
 

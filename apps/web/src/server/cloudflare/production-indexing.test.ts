@@ -48,7 +48,6 @@ vi.mock('../sentry.ts', () => ({
 // 只替身依赖数据库或站外凭据的数据加载函数；路由本身的 head、组件渲染、响应头和网关逻辑全部走真代码
 vi.mock('../../features/admin/gate.ts', () => ({ gateAdminRequest: (request: Request) => request }))
 vi.mock('../../features/seo/origin.functions.ts', () => ({
-  getSafeImpersonation: async () => null,
   getSeoOrigin: async () => 'https://site.example',
   getAnalyticsSites: async () => ({ plausible: null, pvuv: null }),
 }))
