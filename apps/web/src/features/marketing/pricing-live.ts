@@ -20,7 +20,7 @@ export type LivePricingStatus = 'ready' | 'loading' | 'unavailable'
 /**
  * 定价页的目录。服务端只能给构建快照（`snapshot: true`）时先不展示金额，水合后按 SNAPSHOT_RETRY_MS 快重读：
  * 快重读 `read(true)` 只查共享缓存、不调度读库（另一实例写好的目录随时可见，重读再多也不唤醒数据库；
- * 启用模拟支付的非生产环境改为限时直读，见 pricing.server.ts），
+ * 本地、预发或冒烟构建开启模拟支付（BILLING_MOCK=enabled 且 PAYMENT_MODE=test，见 packages/config/src/billing-mock.ts）时改为限时直读，见 pricing.server.ts），
  * 只在前台标签执行，隐藏时暂停、回到前台继续。已打开的页面按小时 `read(false)` 正常读取；
  * 拿到正式目录后，任何返回快照的读取都不会把它换回快照。
  * 每次读取带 AbortSignal：超时（LIVE_PRICING_READ_TIMEOUT_MS）或卸载时中止；同一时间最多一笔读取。

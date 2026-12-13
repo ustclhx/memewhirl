@@ -555,7 +555,7 @@ describe('公开定价读取（readMarketingPricing）', () => {
 
   it('模拟支付：首读挂起时在首屏截止时间内回落快照；之后的快重读做限时直读，恢复为可购买的模拟目录，不写共享缓存', async () => {
     vi.resetModules()
-    // 模拟支付只在本地/预发构建可开：这里直接让支付就绪结果带 simulated
+    // 模拟支付只在本地、预发或冒烟构建可开：这里直接让支付就绪结果带 simulated
     vi.doMock('../billing/payment-readiness.server.ts', () => ({
       readinessOrClosed: () => [{ id: 'stripe', available: true, simulated: true }],
     }))

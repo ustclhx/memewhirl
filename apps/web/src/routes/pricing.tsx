@@ -94,7 +94,7 @@ function PricingFailed() {
   )
 }
 
-/** 快重读（cachedOnly）在生产只查共享缓存（启用模拟支付时限时直读），小时轮询正常读取 */
+/** 快重读（cachedOnly）在生产只查共享缓存（本地、预发或冒烟构建开启模拟支付时限时直读），小时轮询正常读取 */
 const readPricing = (cachedOnly: boolean, signal: AbortSignal) =>
   getMarketingPricing({ data: { cachedOnly }, signal })
 

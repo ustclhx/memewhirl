@@ -29,7 +29,7 @@ export async function readMarketingPricing(
       cache: runtime.cache,
     }),
   )
-  // 模拟支付（只在本地与测试环境开启）把未同步的积分包价格也算作可买，目录与真实支付不同：
+  // 模拟支付（只在本地、预发或冒烟构建开启，见 packages/config/src/billing-mock.ts）把未同步的积分包价格也算作可买，目录与真实支付不同：
   // 直接查库、不进共享缓存，免得两种目录互相覆盖
   const simulated = providers.some((provider) => 'simulated' in provider && provider.simulated)
   const cached = simulated
@@ -54,7 +54,7 @@ export async function readMarketingPricing(
 }
 
 /**
- * 模拟支付的目录（只在本地与预发开启）：每次直读业务库，只等首屏截止时间（与共享缓存读取同为
+ * 模拟支付的目录（只在本地、预发或冒烟构建开启，见 packages/config/src/billing-mock.ts）：每次直读业务库，只等首屏截止时间（与共享缓存读取同为
  * OPTIONAL_READ_DEADLINE_MS），超时或出错回落构建快照（快照态）。模拟目录不写任何共享缓存。
  * 自动重读策略：快重读（cachedOnly）同样做一次受截止时间保护的直读——模拟目录没有共享缓存可查，
  * 不读库就永远拿不到正式目录；首读一时变慢后，自动重读据此恢复。
