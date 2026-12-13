@@ -2,6 +2,8 @@ import { Skeleton, SkeletonGroup } from '@memewhirl/ui'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
+import { sessionEndMessage } from '../../auth/session-end.ts'
+import { usePageLocale } from '../../i18n/page-locale.ts'
 import { getMemeAccount, type MemeAccount } from '../account.functions.ts'
 import { publishAccount } from '../account-events.ts'
 import { findMeme, memes } from '../config.ts'
@@ -125,6 +127,7 @@ export function CreatePage({
   taskId: string | undefined
 }) {
   const navigate = useNavigate()
+  const pageLocale = usePageLocale()
   const [account, setAccount] = useState<MemeAccount | null | undefined>(undefined)
   const [draft, setDraft] = useState<{
     taskId: string | undefined
@@ -264,7 +267,12 @@ export function CreatePage({
       setConfirmedFileId(fileId)
       setUpload({ kind: 'ready', name: file.name, fileId, previewUrl })
     } catch (failure) {
-      if (failure instanceof MemeUploadError && failure.code === 'UPLOAD_BLOCKED')
+      // 登录失效转登录页、封禁或换号时留在本页提示，已选的图片保持原样
+      const ended = sessionEndMessage(failure, pageLocale)
+      if (ended !== null) {
+        setUpload(upload)
+        setError(ended)
+      } else if (failure instanceof MemeUploadError && failure.code === 'UPLOAD_BLOCKED')
         setUpload({ kind: 'blocked', reason: failure.reason ?? 'unsure' })
       else if (upload.kind === 'ready') {
         const code = memeErrorCode(failure)
@@ -301,6 +309,11 @@ export function CreatePage({
       await navigate({ to: '/create', search: { meme: meme.id, task: result.taskId } })
       refreshAccount()
     } catch (failure) {
+      const ended = sessionEndMessage(failure, pageLocale)
+      if (ended !== null) {
+        setError(ended)
+        return
+      }
       const code = memeErrorCode(failure)
       if (code === 'INSUFFICIENT_CREDITS') {
         setInsufficient(true)

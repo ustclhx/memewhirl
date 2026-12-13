@@ -21,7 +21,10 @@ function fixture(fetchedAt?: number) {
   const cache: KeyValueStore = { get, put, delete: vi.fn() }
   const waitUntil = vi.fn<(task: Promise<unknown>) => void>()
   const orderBy = vi.fn().mockResolvedValue([])
-  const select = vi.fn(() => ({ from: () => ({ where: () => ({ orderBy }) }) }))
+  // 项目只列积分包：一次联表查询（features/billing/catalog.ts 的 readCreditPackCatalog）
+  const select = vi.fn(() => ({
+    from: () => ({ innerJoin: () => ({ where: () => ({ orderBy }) }) }),
+  }))
   const publicDb = { select } as unknown as Database
   return { runtime: { cache, background: { waitUntil }, publicDb }, get, put, orderBy, waitUntil }
 }
@@ -63,7 +66,7 @@ describe('公开定价目录', () => {
       await Promise.all([cache.read(runtime, snapshot), cache.read(runtime, snapshot)]),
     ).toEqual([catalog, catalog])
     expect(waitUntil).toHaveBeenCalledTimes(1)
-    expect(orderBy).toHaveBeenCalledTimes(2)
+    expect(orderBy).toHaveBeenCalledTimes(1)
     finish([])
     await waitUntil.mock.calls[0]?.[0]
     const updated = { plans: [], prices: [] }

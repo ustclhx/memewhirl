@@ -238,7 +238,7 @@ const FORMS: readonly (readonly [string, () => void, (locale: Locale) => string]
       void render(
         <SignupBonusSection userId="user-a" email={user.email} verified={false} credits={10} />,
       ),
-    () => 'Verify email to claim 10 credits',
+    (l) => m.billing_signup_send_link({}, { locale: l }),
   ],
 ]
 
@@ -314,7 +314,7 @@ describe.each(LANGUAGE_PAIRS)('页面语言 %s，另一标签页换成 %s', (pag
       path: '/account',
       show: async () => {
         render(<SignupBonusSection userId="user-a" email={user.email} verified credits={10} />)
-        return screen.findByRole('button', { name: 'Claim signup credits' })
+        return screen.findByRole('button', { name: m.billing_signup_claim({}, { locale: page }) })
       },
     },
   ]

@@ -121,8 +121,7 @@ it('访客定价、结构化商品与会员购买目录只列三档首发报价�
           publicDb: fixture,
           background: { waitUntil: (task: Promise<unknown>) => tasks.push(task) },
         }
-        const keys = async () =>
-          (await cached.read(runtime, publicCatalog)).plans.map((p) => p.key)
+        const keys = async () => (await cached.read(runtime, publicCatalog)).plans.map((p) => p.key)
         expect(await keys()).toEqual(allowed)
         await Promise.all(tasks)
         await tx.update(plan).set({ credits: 999 }).where(eq(plan.id, starter.id))
@@ -142,7 +141,9 @@ it('访客定价、结构化商品与会员购买目录只列三档首发报价�
           runtime.publicDb = fixture
         }
         await tx.update(plan).set({ active: false, credits: 100 }).where(eq(plan.id, starter.id))
-        expect((await readPricingCatalog(fixture, true)).plans.map((p) => p.key)).toEqual(allowed.slice(1))
+        expect((await readPricingCatalog(fixture, true)).plans.map((p) => p.key)).toEqual(
+          allowed.slice(1),
+        )
         await tx.update(plan).set({ active: true }).where(eq(plan.id, starter.id))
         await tx
           .update(planPrice)

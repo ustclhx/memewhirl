@@ -103,7 +103,9 @@ describe('整站收录开关', () => {
     expect(open.match(/X-Robots-Tag: noindex\n/g)).toHaveLength(2)
     // 模板的缓存头（public/_headers）在两种模式下都保留
     for (const headers of [closed, open]) {
-      expect(headers).toMatch(/\/assets\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/)
+      expect(headers).toMatch(
+        /\/assets\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/,
+      )
       expect(headers).toMatch(/\/og\/\*\n {2}Cache-Control: public, max-age=86400/)
       expect(headers).toMatch(
         /\/fonts\/share-card\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/,

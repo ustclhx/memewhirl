@@ -48,7 +48,5 @@ export function staticHeaders(indexing: boolean): string {
   closeBlock()
   const missing = STATIC_BYPASS_PATHS.filter((p) => !seen.has(p))
   const text = out.join('\n').replace(/\n*$/, '\n')
-  return (
-    text + missing.map((p) => `\n${p}\n  X-Robots-Tag: ${NOINDEX_VALUE}\n`).join('')
-  )
+  return text + missing.map((p) => `\n${p}\n  X-Robots-Tag: ${NOINDEX_VALUE}\n`).join('')
 }
