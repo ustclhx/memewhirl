@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { NOINDEX_VALUE } from '../src/features/seo/indexing.ts'
 
 /**
@@ -6,21 +7,46 @@ import { NOINDEX_VALUE } from '../src/features/seo/indexing.ts'
  */
 export const STATIC_BYPASS_PATHS = ['/assets/*', '/og/*', '/fonts/share-card/*', '/e2e/*'] as const
 
+/** 模板的缓存规则（public/_headers）：构建产物只能有一份 _headers，这里在它之上叠加收录规则后整体输出 */
+function baseHeaders(): string {
+  return readFileSync(new URL('../public/_headers', import.meta.url), 'utf8')
+}
+
 /**
  * 构建静态资源不经 Worker，由 Asset Worker 按 _headers 加头。
- * 整站不收录时所有绕过 Worker 的路径都带 `X-Robots-Tag: noindex, nofollow`；
- * 允许收录时只有分享图和字体保持原来的 noindex。
+ * 允许收录时原样使用 public/_headers（分享图和字体已带 noindex）；
+ * 整站不收录时所有绕过 Worker 的路径都带 `X-Robots-Tag: noindex, nofollow`，缓存头不变。
  */
 export function staticHeaders(indexing: boolean): string {
-  const robots = indexing ? 'noindex' : NOINDEX_VALUE
-  // 分享图和字体有自己的缓存头，下面单独写；其余绕过路径只在不收录时加一条
-  const plain = STATIC_BYPASS_PATHS.filter(
-    (path) => path !== '/og/*' && path !== '/fonts/share-card/*',
-  )
-  return (
-    (indexing ? '' : plain.map((path) => `${path}\n  X-Robots-Tag: ${NOINDEX_VALUE}\n`).join('')) +
-    `/og/*\n  Cache-Control: public, max-age=86400\n  X-Robots-Tag: ${robots}\n  X-Content-Type-Options: nosniff\n` +
-    // 分享卡片字体：文件名不变但内容稳定，长期缓存；不被索引
-    `/fonts/share-card/*\n  Cache-Control: public, max-age=31536000, immutable\n  X-Robots-Tag: ${robots}\n  X-Content-Type-Options: nosniff\n`
-  )
+  const base = baseHeaders()
+  if (indexing) return base
+  const lines = base.split('\n')
+  const out: string[] = []
+  const seen = new Set<string>()
+  let path = ''
+  let tagged = false
+  const closeBlock = () => {
+    if (STATIC_BYPASS_PATHS.includes(path as (typeof STATIC_BYPASS_PATHS)[number]) && !tagged)
+      out.push(`  X-Robots-Tag: ${NOINDEX_VALUE}`)
+  }
+  for (const line of lines) {
+    if (/^[^\s#]/.test(line)) {
+      closeBlock()
+      path = line.trim()
+      seen.add(path)
+      tagged = false
+      out.push(line)
+    } else if (/^\s+X-Robots-Tag:/i.test(line)) {
+      tagged = true
+      out.push(`  X-Robots-Tag: ${NOINDEX_VALUE}`)
+    } else if (line.trim() === '' && path) {
+      closeBlock()
+      path = ''
+      out.push(line)
+    } else out.push(line)
+  }
+  closeBlock()
+  const missing = STATIC_BYPASS_PATHS.filter((p) => !seen.has(p))
+  const text = out.join('\n').replace(/\n*$/, '\n')
+  return text + missing.map((p) => `\n${p}\n  X-Robots-Tag: ${NOINDEX_VALUE}\n`).join('')
 }

@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CATALOG_REFRESH_MS } from '../src/features/marketing/pricing-cache.server.ts'
 import { readPricingCatalog } from '../src/features/marketing/pricing-read.ts'
 import { buildPricingSnapshot, defaultPricingCatalog } from './pricing-snapshot.ts'
 
@@ -37,4 +39,15 @@ describe('构建期定价快照', () => {
     ])
     expect(catalog.prices.every((p) => p.active && !p.available)).toBe(true)
   })
+})
+
+it('调价脚本告知的分钟数与公开定价后台刷新周期一致', () => {
+  const script = readFileSync(
+    new URL('../../../packages/billing/src/catalog.ts', import.meta.url),
+    'utf8',
+  )
+  const minutes = script.match(/Public pricing[^.]*?(\d+) minutes?\b/i)?.[1]
+  expect(Number(minutes) * 60_000, '请同步更新调价脚本提示中的公开定价刷新分钟数').toBe(
+    CATALOG_REFRESH_MS,
+  )
 })

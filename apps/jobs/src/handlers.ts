@@ -271,9 +271,9 @@ const CORE_RUNNERS: Record<CoreJobId, (run: CoreRun) => Promise<unknown>> = {
   },
   'deletion-cleanup': ({ context }) => runDeletionCleanup(context),
   heartbeat: ({ context }) => runHeartbeat(context),
-  billing: async ({ cron, context, options }) => {
+  billing: async ({ cron, context, options, scheduledAt }) => {
     const enabled = !options.features || options.features.billing || options.features.credits
-    if (enabled) return runBillingSchedule(cron, context, options.features)
+    if (enabled) return runBillingSchedule(cron, context, options.features, scheduledAt)
   },
   'files-cleanup': async ({ context, options }) => {
     if (options.skipUnavailableFiles && !context.files.available) return

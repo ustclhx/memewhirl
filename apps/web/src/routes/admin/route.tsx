@@ -1,3 +1,4 @@
+import { isMultiSite } from '@memewhirl/config'
 import {
   Badge,
   Button,
@@ -45,6 +46,7 @@ import { signOut as signOutClient } from '../../features/auth/auth-client.ts'
 import { useSignedInHint } from '../../features/i18n/signed-in.ts'
 import { documentTitle } from '../../features/seo/document-title.ts'
 import { m } from '../../paraglide-admin/messages.js'
+import { templateConfig } from '../../server/template-config.ts'
 
 // 后台布局：守卫在 server function 中执行（requireFreshSession + admin 角色），
 // 不满足时整个 /admin/** 返回 404（tasks.md 5.1）。
@@ -82,7 +84,18 @@ function AdminLayout() {
   applyAdminLocale(admin.locale)
   applyAdminReferenceTime(admin.now)
   useAdminDocumentLang()
-  const isLoading = useRouterState({ select: (state) => state.isLoading })
+  // 只有当前画面已切到分站概况的骨架才由骨架播报；首次加载分包和重试仍显示布局提示。
+  const showLoading = useRouterState({
+    select: (state) => {
+      const overview = isMultiSite(templateConfig)
+        ? state.matches.find((match) => match.routeId === '/admin/')
+        : undefined
+      // 重试刷新已显示的数据时，路由只标记该页正在重新读取。
+      return (
+        overview?.status !== 'pending' && (state.isLoading || overview?.isFetching === 'loader')
+      )
+    },
+  })
   const pathname = useLocation({ select: (location) => location.pathname })
   const { stepUp, navCounts } = Route.useLoaderData()
   const sections = getAdminSections(admin.navLabels)
@@ -108,7 +121,7 @@ function AdminLayout() {
           {current && current.section.tabs.length > 1 && (
             <SectionTabs section={current.section} active={current.tab.to} counts={navCounts} />
           )}
-          {isLoading && (
+          {showLoading && (
             <p role="status" className="mb-4 text-muted-foreground text-body">
               {m.admin_loading_page()}
             </p>

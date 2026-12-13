@@ -5,7 +5,12 @@ import { m } from '@web/paraglide/messages.js'
 import { templateConfig } from '@web/server/template-config.ts'
 import { enabledStudioKinds, isStudioGalleryEnabled } from '../kinds.ts'
 import { studioWorksList, studioWorksModerate } from './admin-mcp-tools.ts'
-import { countStudioAwaitingReview, countStudioOpenReports } from './admin-pending.ts'
+import {
+  countStudioAwaitingReview,
+  countStudioAwaitingReviewUnassigned,
+  countStudioOpenReports,
+  countStudioOpenReportsUnassigned,
+} from './admin-pending.ts'
 
 // 没有启用的媒体模式时隐藏作品入口。
 const studio = () => enabledStudioKinds(templateConfig).length > 0
@@ -68,8 +73,10 @@ export default {
       order: 30,
       to: '/admin/studio',
       search: { offset: 0 },
+      scope: 'site',
       visible: studio,
       count: countStudioAwaitingReview,
+      countUnassigned: countStudioAwaitingReviewUnassigned,
     },
     {
       id: 'studio-reports',
@@ -77,8 +84,10 @@ export default {
       order: 20,
       to: '/admin/studio',
       search: { offset: 0, queue: 'reported' },
+      scope: 'site',
       visible: studio,
       count: countStudioOpenReports,
+      countUnassigned: countStudioOpenReportsUnassigned,
     },
   ],
 } satisfies WebPluginModule

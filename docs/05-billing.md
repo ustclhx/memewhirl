@@ -40,7 +40,7 @@ export interface PaymentProvider {
 
   /** 返回该次投递的平台事件 ID（去重键）及拆分出的内部事件；一次投递可拆出多个内部事件 */
   verifyWebhook(req: Request, rawBody: string): Promise<{ providerEventId: string; events: NormalizedEvent[] }>
-  cancelSubscription(subId: string, opts: { atPeriodEnd: boolean }): Promise<void>
+  cancelSubscription(subId: string, opts: { atPeriodEnd: boolean; signal?: AbortSignal }): Promise<void>
   resumeSubscription?(subId: string): Promise<void>
   changePlan?(subId: string, newPrice: PlanPrice): Promise<void>
   getPortalUrl?(customerId: string, returnUrl: string): Promise<string>
@@ -209,7 +209,41 @@ Creem / Paddle / Polar 各实现一个 Provider，`capabilities.merchantOfRecord
 
 **乱序处理**：订阅状态更新以 `occurredAt` / 平台对象的最新状态为准；收到较旧事件时不覆盖较新状态。必要时通过 API 拉取最新对象（`reconcile`）。
 
-**对账 Cron（每日）**：拉取有效订阅在平台侧的最新状态，修复遗漏的 Webhook。
+### 每日对账
+
+每天 UTC 04:00 依次清理旧退款申请的联系邮箱、核对积分、同步订阅。
+
+**积分**：只报告差异，不自动改账。在一个只读快照里一次查完全部空间，比较流水合计与余额。有差异的空间加锁复核一次，仍有差异才告警；每轮最多复核 50 个，超出的直接按差异告警。
+
+**订阅**：从支付平台读最新状态，修复遗漏的通知。整段最多 8 分钟、单次调用最多 20 秒，到点中止底层请求，没处理完的第二天从停下的位置接着做。顺序是：
+
+1. 该取消的 PayPal 到期订阅，最早到期的在前。
+2. 已经发过取消、还没确认的，只读核查。
+3. 前两类里上次读取超时或取消明确没执行的，按最近一次失败的先后轮流重试。
+4. 其余订阅按编号轮流同步。
+
+参加同步的是本地状态为 `active`、`trialing`、`past_due`、`paused` 的，以及本地 `canceled`、设了到期取消、但最近一次平台快照还没终止的。本地 `expired`，或 `canceled` 但没设到期取消的，不读。
+
+**PayPal 到期取消只发一次**。平台最近一次付款不早于本地账期结束的，是已收到新一期付款，只同步不取消。没有新付款时，已安排到期取消的 PayPal 订阅账期不变：暂停中的下次扣款日会自己往后走，不能因此延长访问或推迟取消；用户恢复订阅后才按平台的下次扣款日走。发送前先确认本轮没有被另一轮接管，再写 `subscription.reconcile_cancel_requested_at`，所以这个时间是准备发送的时间，不代表一定发出。有记录就不再发，直到平台又收款开始新账期，或用户重新取消；结束时间被同步改早改晚不影响：
+
+| 取消的结果 | 处理 |
+|---|---|
+| 成功 | 回读并同步本地 |
+| 明确没执行：没发出、取令牌失败，或返回 401、403、429 | 清掉记录，第二天重试，排在没失败过的后面 |
+| 其他：超时、断线、5xx、404、422、进程中断 | 不重发；第二天只读核查，仍没取消就告警，请人到 PayPal 后台核对并手动取消 |
+
+PayPal 的取消接口没有防重复的请求编号，所以不能靠平台去重。2026-12-11 核对：[取消订阅](https://developer.paypal.com/api/subscriptions/v1/subscriptions-cancel) · [防重复请求的适用范围](https://developer.paypal.com/reference/guidelines/idempotency/) · [状态码](https://developer.paypal.com/api/rest/responses/)
+
+**支付平台查不到的订阅**：只认平台明确的回答（Stripe 的 [`resource_missing`](https://docs.stripe.com/error-codes)；PayPal 的 404 且错误名为 `RESOURCE_NOT_FOUND`），权限错误、限流、5xx、超时都按普通失败处理。本地状态不变，首次查不到的时间写在 `subscription.remote_missing_at`，再次查到时清空。真实用户的每天告警；测试账号和管理员账号的合成一个数量，变化时才告警。本轮某平台明确回答查不到的真实用户订阅有 5 条以上，且占它本轮全部明确回答的一半以上时，只发一条「可能是密钥或账户配错」。
+
+**没跑完一定告警**：每天的运行情况记在 `billing_daily_run`。抛错、到时限当场告警，支付模式填错或线上没填也算（自托管也是启动不报错，执行计费任务时才报错，看任务日志的 `billing.runtime_invalid`）；被平台中断、没有触发由每小时的检查发现。查最近几天（只读）：
+
+```sql
+select day, status, jobs, started_at, finished_at, finished_at - started_at as took
+from billing_daily_run order by day desc limit 7
+```
+
+`status` 为 `completed` 表示全部跑完；`incomplete` 出错或到时限，`interrupted` 被中断，`missed` 没有触发，`unmonitored` 是首次部署前的日子。`jobs` 里的 `failed` 表示有个别条目失败，它们各自另有告警，不算没跑完。各种告警的含义与处理见[运营通知手册](runbooks/operations-notifications.md#每日计费告警)。
 
 ## 4. 积分
 
@@ -296,7 +330,7 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 - `release`：按 allocation 原路退回 `remaining`。
 - **退回到非 active 批次**：若被退回的批次已是 `expired` / `revoked`（或 `expires_at <= now()`），不改动其 `remaining`，而是在同一事务内立即写一条 `credit_ledger(type='expire' 或 'revoke', delta=-退回量, grant_id=该批次)` 抵消。
   - 原因：过期 / 收回任务只处理 `status='active'` 的批次，若把积分加回已失效批次的 `remaining`，就再也不会有对应的 expire 流水，`credit_ledger` 与批次余额会永久对不上。
-  - 对账不变式：`sum(credit_ledger.delta) = sum(active 批次 remaining) + sum(held 状态的 hold.amount) - sum(credit_debt.amount)`，由对账 Cron 每日校验并告警。
+  - 对账不变式：`sum(credit_ledger.delta) = sum(active 批次 remaining) + sum(held 状态的 hold.amount) - sum(credit_debt.amount)`，由[每日对账](#每日对账)校验并告警。
 
 **超时回收（Cron，每 10 分钟）**：按 `ref_type` 区分，不做一刀切的全额释放：
 
@@ -425,7 +459,16 @@ INSERT INTO credit_hold (...), credit_hold_allocation (...);
 3. 写入；看到 `Prices switched` 提示后按下面验证。
 4. 验证：每个套餐、平台、周期、币种只剩一条在售价；Stripe 后台旧价已归档，PayPal 旧计划已停用；用新价走一次结账；旧价编号不再能开新结账（`BILLING_PRICE_UNAVAILABLE`）。
 
-**公开定价的刷新**：结账始终读实时价格。公开定价页由每个运行中的 web 实例读库并在内存里缓存 1 小时（`PRICING_TTL_MS`）；读库失败时沿用上次结果，60 秒后重试。因此只有数据库正常且有请求触发时，公开页才会在约 1 小时内更新；已经打开的页面每小时才重新请求一次，要立即看到新价需刷新页面。首屏用构建时读库生成的快照：重新部署已有产物不会重建快照，只有新的 web 构建才会。同步脚本拿不到这些缓存，无法直接让它失效。确认方法：打开公开定价页核对金额；超过 1 小时仍是旧价，只读查库确认新价 `active = true`、旧价 `active = false`，并检查数据库连通。
+**公开定价的刷新**
+
+`/pricing` 只缓存全站共用的套餐和价格目录，不缓存页面、会话或支付渠道的可用状态。每次请求都按当前配置判断哪些渠道可用。结账和扣款仍以服务端实时价格及原有订单规则为准。
+
+- 首次部署或共享缓存为空时，访客先看到构建快照，后台并行读取套餐和价格并补齐缓存。只有重新构建 web 才会生成新快照，重新部署同一产物不会重建。
+- 每个实例在内存里保存目录最多 60 秒，过期后读取共享缓存 `pricing:catalog:v1`。同步脚本无法写共享缓存。脚本改价后，正常情况下最多约 5 分钟，再有一次访问就会触发后台刷新。触发刷新的请求仍显示原价，刷新成功后的后续请求才会看到新价。没有访问就不会定时查库。
+- 在后台保存套餐模型权限时，事务提交后立即从业务库重读并更新共享缓存。受实例内存和共享缓存传播延迟影响，其他实例通常 1 到 2 分钟内显示新目录。若不同实例同时刷新并读到旧副本，在有持续访问且服务正常时，最坏约 5 分钟后才会更新。
+- 读取共享缓存超过 500 毫秒时，先显示本地目录或构建快照，并在后台刷新。后台查库超过 3 秒时保留原有目录。写共享缓存超过 500 毫秒时记录告警并结束本轮刷新。已经打开的页面仍按小时重新请求，要核对调价结果请在后台刷新完成后重新打开定价页。
+
+若仍显示旧价，先只读查库确认新价 `active = true`、旧价 `active = false`，再检查 `pricing.database_unavailable` 和 `pricing.cache_unavailable` 日志。
 
 **回滚与再次调价**：回滚和调价走同样的顺序，由同步脚本完成：
 1. 先在平台恢复要回到的旧价：Stripe 后台重新启用旧价（PayPal 重新启用旧计划），确认它在售。

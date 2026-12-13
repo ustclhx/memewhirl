@@ -71,7 +71,7 @@ function createJobsContext(
   return {
     config: {
       ...(env.BILLING_MOCK === undefined ? {} : { BILLING_MOCK: env.BILLING_MOCK }),
-      ...(valid.PAYMENT_MODE === undefined ? {} : { PAYMENT_MODE: valid.PAYMENT_MODE }),
+      ...(env.PAYMENT_MODE === undefined ? {} : { PAYMENT_MODE: env.PAYMENT_MODE }),
       ...(env.AI_FAULT_INJECTION === undefined
         ? {}
         : { AI_FAULT_INJECTION: env.AI_FAULT_INJECTION }),

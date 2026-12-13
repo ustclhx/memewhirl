@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { TopbarPageTitle } from '../../../features/app-shell/bar.tsx'
+import { sessionEndMessage } from '../../../features/auth/session-end.ts'
+import { useMountedRef } from '../../../features/auth/use-mounted.ts'
 import {
   confirmCustomerCheckout,
   getMockCheckout,
@@ -18,6 +20,7 @@ import {
   needsPayPalConfirm,
   receiptQuery,
 } from '../../../features/billing/return-status.ts'
+import { usePageLocale } from '../../../features/i18n/page-locale.ts'
 import { holdReloadDuring } from '../../../features/routing/chunk-reload.ts'
 import { compactSearch, optionalEnum, optionalString } from '../../../features/routing/search.ts'
 import { documentTitle } from '../../../features/seo/document-title.ts'
@@ -76,12 +79,15 @@ function MockCheckout({ input, order }: MockCheckoutData) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   async function pay() {
     setBusy(true)
     setError('')
     try {
       // 模拟付款同样是写请求：挂起期间不让脚本分块失效触发的自动刷新打断
       const result = await holdReloadDuring(() => payMockCheckout({ data: input }))
+      if (!mounted.current) return
       if (!result.ok) {
         setError(
           result.error === 'BILLING_PRICE_UNAVAILABLE'
@@ -91,10 +97,11 @@ function MockCheckout({ input, order }: MockCheckoutData) {
         return
       }
       await navigate({ to: '/app/$slug/billing', params: { slug: input.slug } })
-    } catch {
-      setError(m.billing_return_confirm_failed())
+    } catch (error) {
+      if (!mounted.current) return
+      setError(sessionEndMessage(error, pageLocale) ?? m.billing_return_confirm_failed())
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
   return (
@@ -126,6 +133,8 @@ function MockCheckout({ input, order }: MockCheckoutData) {
 function BillingReturn() {
   const search = Route.useSearch()
   const { slug } = Route.useParams()
+  const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
@@ -146,14 +155,16 @@ function BillingReturn() {
       const result = await holdReloadDuring(() =>
         confirmCustomerCheckout({ data: { slug, provider, providerRef } }),
       )
+      if (!mounted.current) return
       setConfirmed(result.ok)
       setMessage(
         result.ok ? m.billing_return_confirm_submitted() : m.billing_return_confirm_rejected(),
       )
-    } catch {
-      setMessage(m.billing_return_confirm_failed())
+    } catch (error) {
+      if (!mounted.current) return
+      setMessage(sessionEndMessage(error, pageLocale) ?? m.billing_return_confirm_failed())
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
   return (

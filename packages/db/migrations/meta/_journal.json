@@ -253,6 +253,20 @@
       "when": 1796479252144,
       "tag": "0035_tpl_exclude_test_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796479252145,
+      "tag": "0036_tpl_bound_daily_billing_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796479252146,
+      "tag": "0037_tpl_split_multisite_stats",
+      "breakpoints": true
     }
   ]
 }

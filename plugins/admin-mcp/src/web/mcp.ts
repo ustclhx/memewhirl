@@ -1,4 +1,9 @@
-import { isAiFaultInjectionEnabled, isMediaMockEnabled, type MediaMockEnv } from '@memewhirl/config'
+import {
+  isAiFaultInjectionEnabled,
+  isMediaMockEnabled,
+  type MediaMockEnv,
+  type TemplateConfig,
+} from '@memewhirl/config'
 import { AppError } from '@memewhirl/shared'
 import { log } from '@memewhirl/shared/log'
 import { Server, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server'
@@ -57,6 +62,7 @@ type McpRuntime = Pick<
   'db' | 'cache' | 'rateLimiter' | 'requestMeta' | 'ai' | 'pluginStatus'
 > & {
   readonly config: Pick<WebRuntime['config'], 'APP_URL'> & MediaMockEnv
+  readonly templateConfig?: Pick<TemplateConfig, 'sites'> | undefined
 }
 
 export async function respondToAdminMcp(
@@ -95,6 +101,7 @@ export async function respondToAdminMcp(
       aiFaultInjectionEnabled: isAiFaultInjectionEnabled(
         runtime.ai?.available === true ? runtime.ai.value.config : {},
       ),
+      ...(runtime.templateConfig !== undefined && { templateConfig: runtime.templateConfig }),
     })
     if (response.ok) {
       // 工具可能已提交业务写入，辅助使用时间写入失败时仍返回工具结果。

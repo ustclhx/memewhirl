@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/ustclhx/saas-template",
-  "commit": "9009ca9fa2b151a108b34ec66d6f8abb7300edfe",
-  "version": "0.20.0",
+  "commit": "9f7dbd9502eda8c0197fc272cee72f80a4500f7e",
+  "version": "0.21.1",
   "clean": true,
   "params": {
     "ai": [
@@ -76,6 +76,8 @@
     "0030_media_provider_fallback",
     "0031_stripe_checkout_session_index",
     "0032_admin_charts_metrics",
-    "0033_exclude_test_accounts"
+    "0033_exclude_test_accounts",
+    "0034_bound_daily_billing_jobs",
+    "0035_split_multisite_stats"
   ]
 }

@@ -1,7 +1,7 @@
 import { log } from '@memewhirl/shared/log'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getQueueCopy } from './queue-copy.ts'
-import { getPublicFreeLaneRule } from './queue-rule.functions.ts'
+import { FREE_LANE_RULE_DB_TIMEOUT_MS, getPublicFreeLaneRule } from './queue-rule.functions.ts'
 
 const find = vi.hoisted(() => vi.fn<(key: string) => Promise<unknown>>())
 const data = new Map<string, string>()
@@ -70,4 +70,20 @@ it('公开页读取设置失败时返回有效付款规则', async () => {
   await expect(getPublicFreeLaneRule()).resolves.toBe('has_valid_payment')
   expect(log.warn).toHaveBeenCalledWith('meme.free_lane_rule_read_failed', { error })
   expect(data.size).toBe(0)
+})
+
+it('数据库挂起不回应时按时限回落有效付款规则，且不写缓存', async () => {
+  vi.useFakeTimers()
+  try {
+    find.mockReturnValueOnce(new Promise(() => {}))
+    const result = getPublicFreeLaneRule()
+    await vi.advanceTimersByTimeAsync(FREE_LANE_RULE_DB_TIMEOUT_MS)
+    await expect(result).resolves.toBe('has_valid_payment')
+    expect(log.warn).toHaveBeenCalledWith('meme.free_lane_rule_read_failed', {
+      error: expect.any(Error),
+    })
+    expect(data.size).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })

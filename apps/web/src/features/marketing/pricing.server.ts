@@ -1,17 +1,15 @@
 import { createPaymentRuntime } from '@memewhirl/billing'
+import { log } from '@memewhirl/shared/log'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { readinessOrClosed } from '../billing/payment-readiness.server.ts'
-import { createPricingCache } from './pricing-data.ts'
+import { pricingCache } from './pricing-cache.server.ts'
 import { readPricingCatalog } from './pricing-read.ts'
 import { pricingSnapshot } from './pricing-snapshot.ts'
 
-const readRealPrices = createPricingCache(pricingSnapshot)
-const readSimulatedPrices = createPricingCache(pricingSnapshot)
-
-/** 数据库不可达和支付未配置时，公开页仍展示快照并禁用购买。 */
+/** 只有公开目录可跨请求复用，支付可用性始终按当前请求计算。 */
 export async function readMarketingPricing(
-  runtime: Pick<WebRuntime, 'publicDb' | 'config' | 'cache'>,
+  runtime: Pick<WebRuntime, 'publicDb' | 'config' | 'cache' | 'background'>,
 ) {
   // 公开页面保留定价内容，支付未配置或配置错误时关闭全部购买入口。
   const providers = readinessOrClosed(() =>
@@ -20,9 +18,15 @@ export async function readMarketingPricing(
       cache: runtime.cache,
     }),
   )
+  // 模拟支付（只在本地与测试环境开启）把未同步的积分包价格也算作可买，目录与真实支付不同：
+  // 直接查库、不进共享缓存，免得两种目录互相覆盖；查不到时同样回落到构建快照
   const simulated = providers.some((provider) => 'simulated' in provider && provider.simulated)
-  const readCached = simulated ? readSimulatedPrices : readRealPrices
-  const catalog = await readCached(() => readPricingCatalog(runtime.publicDb, simulated))
+  const catalog = simulated
+    ? await readPricingCatalog(runtime.publicDb, true).catch((error: unknown) => {
+        log.warn('pricing.database_unavailable', { error })
+        return pricingSnapshot
+      })
+    : await pricingCache.read(runtime, pricingSnapshot)
   return {
     ...catalog,
     providers,

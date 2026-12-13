@@ -1,5 +1,4 @@
 import type { Database } from '@memewhirl/db'
-import { log } from '@memewhirl/shared/log'
 import { readCreditPackCatalog } from '../billing/catalog.ts'
 import type { PricingCatalog } from './pricing-data.ts'
 
@@ -8,14 +7,11 @@ export async function readPricingCatalog(db: Database, simulated = false): Promi
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
-      readCreditPackCatalog(db, () => simulated).then((catalog) => ({ ...catalog, providers: [] })),
+      readCreditPackCatalog(db, () => simulated),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('Pricing database timeout')), 3000)
       }),
     ])
-  } catch (error) {
-    log.warn('pricing.database_unavailable', { error })
-    throw error
   } finally {
     clearTimeout(timer)
   }
