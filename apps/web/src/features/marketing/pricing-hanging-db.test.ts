@@ -3,7 +3,6 @@ import type { Database } from '@memewhirl/db'
 import type { KeyValueStore } from '@memewhirl/platform'
 import { expect, it, vi } from 'vitest'
 import { getAnnouncement } from '../admin/settings-announcement.functions.ts'
-import { resolveFreeLaneRule } from '../memes/queue-copy.ts'
 import { getPublicFreeLaneRule } from '../memes/queue-rule.functions.ts'
 import { readMarketingPricing } from './pricing.server.ts'
 
@@ -43,7 +42,7 @@ const runtime = {
 }
 vi.mock('../../server/runtime.ts', () => ({ getWebRuntime: () => runtime }))
 
-it('数据库挂起、共享缓存为空时，/pricing 的数据读取在时限内返回快照价格（快照态）、默认排队规则，公告按这次没读到', async () => {
+it('数据库挂起、共享缓存为空时，/pricing 的数据读取在时限内返回快照价格（快照态），排队规则与公告都按这次没确认', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
     const started = Date.now()
@@ -58,7 +57,8 @@ it('数据库挂起、共享缓存为空时，/pricing 的数据读取在时限�
     // 公告与排队规则只等 0.5 秒，价格目录的共享缓存读取同样只等 0.5 秒
     expect(announcement).toBeNull()
     expect(catalog.snapshot).toBe(true)
-    expect(rule).toBe(resolveFreeLaneRule())
+    // 排队规则没确认：返回 null，定价页 FAQ 不承诺具体条件
+    expect(rule).toBeNull()
     expect(catalog.plans.map((plan) => plan.key)).toEqual(CREDIT_PACKS.map((pack) => pack.key))
     expect(catalog.prices.map((price) => price.amount)).toEqual(
       CREDIT_PACKS.map((pack) => pack.prices[0]?.amount),

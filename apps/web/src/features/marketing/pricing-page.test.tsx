@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultPricingCatalog } from '../../../scripts/pricing-snapshot.ts'
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, overwriteGetLocale } from '../../paraglide/runtime.js'
+import { getQueueCopy } from '../memes/queue-copy.ts'
 import {
   groupPricingPlans,
   marketingPlans,
@@ -118,6 +119,17 @@ describe('定价页订阅与积分包并列（add-ui-design-system 8.7）', () =
       expect(hero).not.toMatch(description)
       expect(faq).toMatch(description)
       expect(faq).not.toMatch(obsolete)
+    },
+  )
+
+  it.each([null, undefined])(
+    '排队规则未确认（%s）时常见问题不列排队这一问，不出现任何具体排队条件',
+    (freeLaneRule) => {
+      const faq = renderToStaticMarkup(<PricingFaq freeLaneRule={freeLaneRule} />)
+      expect(faq).not.toContain(m.pricing_page_faq_1_q())
+      for (const rule of ['has_valid_payment', 'no_purchased_credits_in_hold'] as const)
+        expect(faq).not.toContain(getQueueCopy(rule))
+      expect(faq).toContain(m.pricing_page_faq_3_q())
     },
   )
 

@@ -2,6 +2,7 @@ import type { Database } from '@memewhirl/db'
 import type { KeyValueStore } from '@memewhirl/platform'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultPricingCatalog } from '../../../scripts/pricing-snapshot.ts'
+import { OPTIONAL_READ_DEADLINE_MS } from '../../server/optional-read.ts'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { readMarketingPricing } from './pricing.server.ts'
 import {
@@ -135,11 +136,13 @@ describe('公开定价目录缓存', () => {
     expect(readCatalog).toHaveBeenCalledTimes(3)
   })
 
-  it('读路径从不写共享缓存：本地比共享副本新时只用本地的', async () => {
-    let now = 1000
+  it('读路径从不写共享缓存：本地比共享副本新时只用本地的，按本地目录计算刷新时间', async () => {
+    // 共享副本的读取时间刚满 5 分钟，本地目录还新：不调度后台刷新，也不读库
+    let now = CATALOG_REFRESH_MS
     const store = sharedStore()
-    const cache = createPricingCache(() => now)
-    const { runtime } = runtimeOf(store.cache)
+    const readCatalog = vi.fn(async () => catalogOf('db'))
+    const cache = createPricingCache(() => now, readCatalog)
+    const { runtime, waitUntil } = runtimeOf(store.cache)
     await cache.refresh(store.cache, async () => catalogOf('new'))
     store.put.mockClear()
     // 另一实例把较早开始读取的目录写回了共享缓存
@@ -151,6 +154,8 @@ describe('公开定价目录缓存', () => {
       expect(nameOf(result)).toBe('new')
     }
     expect(store.put).not.toHaveBeenCalled()
+    expect(waitUntil).not.toHaveBeenCalled()
+    expect(readCatalog).not.toHaveBeenCalled()
   })
 
   it('读库开始时间取读库函数报告的时刻（拿到连接、开启事务后）：先发起、后开始读库的一方看到新目录仍写入', async () => {
@@ -546,6 +551,34 @@ describe('公开定价读取（readMarketingPricing）', () => {
     expect('snapshot' in second).toBe(false)
     expect('project' in second).toBe(false)
     expect(second.prices).toMatchObject([{ id: 'price-live', available: true }])
+  })
+
+  it('模拟支付：快重读（cachedOnly）不连数据库；直读挂起时在首屏截止时间内回落快照，不写共享缓存', async () => {
+    vi.resetModules()
+    // 模拟支付只在本地/预发构建可开：这里直接让支付就绪结果带 simulated
+    vi.doMock('../billing/payment-readiness.server.ts', () => ({
+      readinessOrClosed: () => [{ id: 'stripe', available: true, simulated: true }],
+    }))
+    const { readMarketingPricing } = await import('./pricing.server.ts')
+    vi.doUnmock('../billing/payment-readiness.server.ts')
+    const store = sharedStore()
+    const { runtime, waitUntil } = runtimeOf(store.cache)
+    const config = { PAYMENT_MODE: 'test' } as WebRuntime['config']
+    const db = fakeDb('hang')
+    const quick = await readMarketingPricing({ ...runtime, db, config }, { cachedOnly: true })
+    expect(quick.providers.some((p) => 'simulated' in p && p.simulated)).toBe(true)
+    expect(quick.snapshot).toBe(true)
+    expect(vi.mocked(db.transaction)).not.toHaveBeenCalled()
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const pending = readMarketingPricing({ ...runtime, db, config })
+    await vi.advanceTimersByTimeAsync(OPTIONAL_READ_DEADLINE_MS)
+    const direct = await pending
+    expect(direct.snapshot).toBe(true)
+    expect(vi.mocked(db.transaction)).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(store.put).not.toHaveBeenCalled()
+    expect(waitUntil).not.toHaveBeenCalled()
   })
 
   it('只查共享缓存的重读（cachedOnly）不调度读库', async () => {

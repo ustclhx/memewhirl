@@ -1,5 +1,6 @@
 import { createPaymentRuntime } from '@memewhirl/billing'
 import { log } from '@memewhirl/shared/log'
+import { OPTIONAL_READ_DEADLINE_MS, readWithin } from '../../server/optional-read.ts'
 import type { WebRuntime } from '../../server/runtime.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { readinessOrClosed } from '../billing/payment-readiness.server.ts'
@@ -29,15 +30,10 @@ export async function readMarketingPricing(
     }),
   )
   // 模拟支付（只在本地与测试环境开启）把未同步的积分包价格也算作可买，目录与真实支付不同：
-  // 直接查库、不进共享缓存，免得两种目录互相覆盖；查不到时同样回落到构建快照
+  // 直接查库、不进共享缓存，免得两种目录互相覆盖
   const simulated = providers.some((provider) => 'simulated' in provider && provider.simulated)
   const cached = simulated
-    ? await readPricingCatalog(runtime.db, undefined, { simulated: true }).catch(
-        (error: unknown) => {
-          log.warn('pricing.database_unavailable', { error })
-          return serverPricingSnapshot
-        },
-      )
+    ? await readSimulatedCatalog(runtime, cachedOnly)
     : await pricingCache.read(runtime, serverPricingSnapshot, { refresh: !cachedOnly })
   const { project: _project, ...catalog } = cached
   return {
@@ -55,6 +51,26 @@ export async function readMarketingPricing(
     // 正常命中缓存时不加这个键，水合数据与以前相同
     ...(cached === serverPricingSnapshot ? { snapshot: true as const } : {}),
   }
+}
+
+/**
+ * 模拟支付的目录：每次直读业务库，只等首屏截止时间（与共享缓存读取同为 OPTIONAL_READ_DEADLINE_MS），
+ * 超时或出错回落构建快照（快照态）。模拟目录不写任何共享缓存。
+ * 自动重读策略：快重读（cachedOnly）不连数据库、直接给快照态；小时轮询与访客点「重试」才直读。
+ */
+async function readSimulatedCatalog(runtime: PricingRuntime, cachedOnly: boolean) {
+  if (cachedOnly) return serverPricingSnapshot
+  const read = readPricingCatalog(runtime.db, undefined, { simulated: true })
+  try {
+    const result = await readWithin(read, OPTIONAL_READ_DEADLINE_MS)
+    if (result.done) return result.value
+    // 读库有自己的 3 秒截止，超时后结果作废；这里只防止迟到的失败成为未处理的 rejection
+    read.catch(() => {})
+    log.warn('pricing.database_slow', { deadlineMs: OPTIONAL_READ_DEADLINE_MS })
+  } catch (error) {
+    log.warn('pricing.database_unavailable', { error })
+  }
+  return serverPricingSnapshot
 }
 
 /** 项目附加数据的服务端读取：与公开目录同一份缓存与快照（pricing-catalog.project.ts）。 */

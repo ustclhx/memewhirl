@@ -48,7 +48,6 @@ import { publicRead } from '../../server/public-read.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { localizeRequest } from '../i18n/request.server.ts'
 import { getMarketingPricing } from '../marketing/pricing.functions.ts'
-import { resolveFreeLaneRule } from '../memes/queue-copy.ts'
 
 const SECRET = 'root-loader-deadline-secret-0123456789abcdef'
 const sockets = new Set<Socket>()
@@ -147,7 +146,7 @@ describe('数据库挂起时公开页的根布局与定价加载按时返回', (
     // 本项目的定价页同时读免费排队规则（features/memes/queue-rule.functions.ts），同样只等截止时间
     expect(pricing.value).toMatchObject({
       catalog: { plans: defaultPricingCatalog().plans, snapshot: true },
-      freeLaneRule: resolveFreeLaneRule(),
+      freeLaneRule: null,
     })
     // 构建快照态的可买状态未确认：结构化数据不输出套餐报价，也就不会宣称缺货
     const head = (PricingRoute.options.head as (context: unknown) => unknown)({

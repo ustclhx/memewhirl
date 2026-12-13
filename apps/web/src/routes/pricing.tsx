@@ -1,5 +1,5 @@
 import { createFileRoute, notFound as featureNotFound, useRouter } from '@tanstack/react-router'
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { trackEvent } from '../features/analytics/track.ts'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
 import { StaticPageBreadcrumb, staticTrail } from '../features/marketing/page-links.tsx'
@@ -21,6 +21,7 @@ import {
   PricingSkeleton,
   pricingKind,
 } from '../features/marketing/pricing-page.tsx'
+import type { FreeLaneRule } from '../features/memes/queue-copy.ts'
 import { getPublicFreeLaneRule } from '../features/memes/queue-rule.functions.ts'
 import { originFromMatches, pageHead, staticPage } from '../features/seo/metadata.ts'
 import { mainLabel } from '../features/seo/page-links.ts'
@@ -28,13 +29,11 @@ import { breadcrumbListData, pricingData } from '../features/seo/structured-data
 import { getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from '../server/template-config.ts'
 
-type FreeLaneRule = Awaited<ReturnType<typeof getPublicFreeLaneRule>>
-
-/** 价格目录与免费排队规则并行读取；排队规则读不到时 FAQ 不写具体规则 */
+/** 价格目录与免费排队规则并行读取；排队规则没确认（null）时 FAQ 不列排队这一问 */
 async function loadPricingPage() {
   const [catalog, freeLaneRule] = await Promise.all([
     getMarketingPricing(),
-    getPublicFreeLaneRule().catch(() => undefined),
+    getPublicFreeLaneRule().catch(() => null),
   ])
   return { catalog, freeLaneRule }
 }
@@ -73,7 +72,7 @@ function PricingFrame({
   children: ReactNode
   facts?: ReactNode
   kind?: PricingKind
-  freeLaneRule?: FreeLaneRule | undefined
+  freeLaneRule?: FreeLaneRule | null | undefined
 }) {
   return (
     <MarketingShell>
@@ -99,9 +98,30 @@ function PricingFailed() {
 const readPricing = (cachedOnly: boolean, signal: AbortSignal) =>
   getMarketingPricing({ data: { cachedOnly }, signal })
 
+/** 首屏没确认排队规则（null）时，水合后补读一次；确认前 FAQ 不列排队这一问 */
+function useConfirmedRule(initial: FreeLaneRule | null) {
+  const [rule, setRule] = useState(initial)
+  useEffect(() => {
+    setRule(initial)
+    if (initial) return
+    let active = true
+    getPublicFreeLaneRule().then(
+      (next) => {
+        if (active && next) setRule(next)
+      },
+      () => {},
+    )
+    return () => {
+      active = false
+    }
+  }, [initial])
+  return rule
+}
+
 function PricingPage() {
   const router = useRouter()
-  const { catalog: initialCatalog, freeLaneRule } = Route.useLoaderData()
+  const { catalog: initialCatalog, freeLaneRule: initialRule } = Route.useLoaderData()
+  const freeLaneRule = useConfirmedRule(initialRule)
   const { catalog, status } = useLivePricing(initialCatalog, readPricing)
   const settled = status === 'ready'
   useEffect(() => trackEvent('paywall_view'), [])

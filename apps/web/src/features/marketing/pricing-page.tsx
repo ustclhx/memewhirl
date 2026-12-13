@@ -17,7 +17,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { pricingPackExpiry, pricingPacksCopy } from '../billing/expiry-copy.ts'
 import { estimatePackVideos, packCreditDetail } from '../billing/pack-copy.ts'
 import { rememberPackClick } from '../billing/pack-intent.ts'
-import { getQueueCopy, type resolveFreeLaneRule } from '../memes/queue-copy.ts'
+import { type FreeLaneRule, getQueueCopy } from '../memes/queue-copy.ts'
 import { Bone } from '../shared/bone.tsx'
 import {
   type BillingInterval,
@@ -38,8 +38,6 @@ const credits = (count: number) => new Intl.NumberFormat(getLocale()).format(cou
 
 /** 套餐分组决定首屏文案：只有一种类型时不提叠加使用 */
 export type PricingKind = 'both' | 'subscriptions' | 'packs'
-
-type FreeLaneRule = ReturnType<typeof resolveFreeLaneRule>
 
 export function pricingKind(groups: PricingGroupsData): PricingKind {
   if (groups.subscriptions.length > 0 && groups.creditPacks.length === 0) return 'subscriptions'
@@ -480,9 +478,12 @@ export function PricingError({ onRetry }: { onRetry(): void }) {
   )
 }
 
-export function PricingFaq({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | undefined }) {
+/** 排队规则没确认（null 或未提供）时不列这一问：不能把默认规则当成已确认的购买权益承诺给访客 */
+export function PricingFaq({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | null | undefined }) {
   const questions = [
-    { q: m.pricing_page_faq_1_q(), a: getQueueCopy(freeLaneRule), open: true },
+    ...(freeLaneRule
+      ? [{ q: m.pricing_page_faq_1_q(), a: getQueueCopy(freeLaneRule), open: true }]
+      : []),
     { q: m.pricing_page_faq_3_q(), a: m.pricing_page_faq_3_a(), open: false },
     { q: m.pricing_page_faq_4_q(), a: m.pricing_page_faq_4_a(), open: false },
   ]
