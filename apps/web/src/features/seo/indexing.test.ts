@@ -96,13 +96,14 @@ describe('整站收录开关', () => {
 
   it('构建静态资源的 _headers：不收录时 /assets、分享图和字体都带 noindex, nofollow；收录时只保留分享图和字体原有的 noindex', () => {
     const closed = staticHeaders(false)
-    expect(closed).toMatch(/^\/assets\/\*\n {2}X-Robots-Tag: noindex, nofollow$/m)
+    expect(closed).toMatch(/^\/assets\/\*\n(?: {2}[^\n]+\n)*? {2}X-Robots-Tag: noindex, nofollow$/m)
     expect(closed.match(/X-Robots-Tag: noindex, nofollow/g)).toHaveLength(4)
     const open = staticHeaders(true)
-    expect(open).not.toMatch(/\/assets\/\*/)
+    expect(open).not.toMatch(/X-Robots-Tag: noindex, nofollow/)
     expect(open.match(/X-Robots-Tag: noindex\n/g)).toHaveLength(2)
-    // 原有缓存头保留
+    // 模板的缓存头（public/_headers）在两种模式下都保留
     for (const headers of [closed, open]) {
+      expect(headers).toMatch(/\/assets\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/)
       expect(headers).toMatch(/\/og\/\*\n {2}Cache-Control: public, max-age=86400/)
       expect(headers).toMatch(
         /\/fonts\/share-card\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/,

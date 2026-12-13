@@ -1,5 +1,5 @@
 import { apiKey } from '@better-auth/api-key'
-import { isTestAccountEmail, type TemplateConfig } from '@memewhirl/config'
+import { isMultiSite, isTestAccountEmail, type TemplateConfig } from '@memewhirl/config'
 import type { Database } from '@memewhirl/db'
 import * as schema from '@memewhirl/db/schema'
 import type { KeyValueStore, RateLimiter } from '@memewhirl/platform'
@@ -18,7 +18,7 @@ import {
 } from 'better-auth/plugins'
 import { eq } from 'drizzle-orm'
 import { accountSettings, userSettingsFields } from './account-settings.ts'
-import { accountUserGuard } from './account-user-guard.ts'
+import { accountUserCheck, accountUserGuard } from './account-user-guard.ts'
 import { adminBootstrap } from './admin-bootstrap.ts'
 import type { CleanupWorkspaceShareCards } from './ai-content-cleanup.ts'
 import { type DeletionStep, deletionPlugin } from './deletion.ts'
@@ -28,9 +28,10 @@ import { type AuthEnv, parseAuthEnv } from './env.ts'
 import { freshSessionGuard } from './fresh-session.ts'
 import { passwordHasher } from './password.ts'
 import { personalWorkspaceHooks } from './personal-workspace.ts'
-import { authProtection } from './protection.ts'
+import { authProtection, TWO_FACTOR_SIGN_IN_PATHS } from './protection.ts'
 import { sessionStorageOptions } from './session.ts'
 import { signOutGuard } from './sign-out-guard.ts'
+import { resolveRequestSite, resolveVerifiedSiteHost, SITE_HOST_MISMATCH_HEADER } from './site.ts'
 import { type ResolveMaxSeats, teamWorkspaces } from './team-workspaces.ts'
 import { dropTrustDeviceCookie, twoFactorGuard } from './two-factor-guard.ts'
 import { verificationReservation } from './verification-reservation.ts'
@@ -38,12 +39,15 @@ import { workspaceLifecyclePlugin } from './workspace-lifecycle.ts'
 
 // Better Auth 只支持从头解析 IP；入口包装会强制覆盖，客户端不能选择此值。
 const CLIENT_IP_HEADER = 'x-memewhirl-auth-client-ip'
+const TWO_FACTOR_SIGN_IN_PATH_SET = new Set<string>(TWO_FACTOR_SIGN_IN_PATHS)
 
 export interface CreateAuthDeps {
   readonly cache?: KeyValueStore | undefined
   readonly rateLimiter?: RateLimiter | undefined
   /** 可信运行时入口解析的本请求 IP。 */
   readonly clientIp?: string | null | undefined
+  /** 可信运行时入口直接指定的已配置站点 ID（优先于请求 URL/Host 解析）。 */
+  readonly site?: string | null | undefined
   readonly beforeUserCreate?: (user: { readonly email: string }, headers?: Headers) => Promise<void>
   /** 注册提交后调用；headers 缺失表示非浏览器请求。实现方自行兜底，抛错只记日志不影响注册。 */
   readonly onUserSignedUp?: (user: { readonly id: string }, headers?: Headers) => Promise<void>
@@ -78,12 +82,14 @@ export interface CreateAuthDeps {
 export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
   const { config, sendEmail } = deps
   const vars = parseAuthEnv(env, config)
-  const workspaceHooks = personalWorkspaceHooks(db)
+  const workspaceHooks = personalWorkspaceHooks(db, config)
   const bootstrapAdmin = adminBootstrap(db, vars.BOOTSTRAP_ADMIN_EMAILS)
+  // 发验证邮件在人机验证前已核对过 ACCOUNT_USER_HEADER 的同一 HTTP 请求，accountUserGuard 不重复查库
+  const verifiedAccountRequests = new WeakSet<Request>()
 
   const auth = betterAuth({
     appName: config.app.name,
-    baseURL: vars.APP_URL,
+    baseURL: resolveAuthBaseURL(config, vars.APP_URL),
     basePath: '/api/auth',
     // 禁用独立 OTP 校验；空间绑定与角色校验只经应用管理入口，原生 HTTP 接口不能绕过。
     disabledPaths: [
@@ -124,17 +130,25 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       user: {
         create: {
           before: async (
-            user: { email: string },
+            user: { email: string; site?: string | null },
             context: { headers?: Headers | undefined; request?: Request | undefined } | null,
           ) => {
-            await deps.beforeUserCreate?.(user, context?.request?.headers ?? context?.headers)
+            const headers = context?.request?.headers ?? context?.headers
+            await deps.beforeUserCreate?.(user, headers)
+            const updates: Record<string, unknown> = {}
             // 测试邮箱域名的账号与建用户同一条写入标为测试账号：注册事件发送时据此不发，第一次就不计入
             // （exclude-test-accounts-from-metrics 决策 6）；后台代建账号同样经过这里
             if (isTestAccountEmail(user.email, config.admin.testEmailDomains))
-              return { data: { ...user, testAccount: true } }
+              updates.testAccount = true
+            // 多站模式下按可信站点/请求 URL 解析写入 user.site；调用方/插件已写入非空 site 时保留原值不覆盖
+            if (isMultiSite(config) && !(typeof user.site === 'string' && user.site.trim())) {
+              const site = resolveRequestSite(config, context?.request, context?.headers, deps.site)
+              if (site) updates.site = site
+            }
+            if (Object.keys(updates).length > 0) return { data: { ...user, ...updates } }
           },
           after: async (user, context) => {
-            await workspaceHooks.user.create.after(user)
+            await workspaceHooks.user.create.after(user, context)
             await bootstrapAdmin(user.id, 'user.create')
             // 后台代建账号带的是管理员的 Cookie，不能当作被创建用户的首触来源。
             if (deps.onUserSignedUp && !context?.path?.startsWith('/admin/')) {
@@ -191,6 +205,12 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
           input: false,
           returned: false,
         },
+        site: {
+          type: 'string',
+          required: false,
+          input: false,
+          returned: false,
+        },
       },
     },
     emailAndPassword: {
@@ -224,6 +244,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
         clientIp: deps.clientIp,
         turnstileSecret: config.auth.turnstile ? (vars.TURNSTILE_SECRET_KEY ?? null) : null,
         turnstileTimeoutMs: deps.turnstileTimeoutMs,
+        checkAccountUser: accountUserCheck(db, verifiedAccountRequests),
       }),
       // 两步验证不接受「信任此设备」等参数（two-factor-guard.ts）
       twoFactorGuard(),
@@ -232,9 +253,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       // 退出登录一定删掉数据库会话，删不掉返回失败（sign-out-guard.ts）
       signOutGuard(db),
       // 旧标签页换号后不把修改写进新账号（account-user-guard.ts）
-      accountUserGuard(db),
-      // 记住上次登录方式（只存方式名，不存邮箱），登录页据此标出「上次使用」并默认选中
-      lastLoginMethod({ maxAge: config.auth.sessionDays * 24 * 60 * 60 }),
+      accountUserGuard(db, verifiedAccountRequests),
       deletionPlugin(
         db,
         deps.cache,
@@ -245,7 +264,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
       ),
       verificationReservation(db),
       workspaceLifecyclePlugin(db, config.tenancy.maxWorkspacesPerUser, deps.clientIp),
-      teamWorkspaces(db, config, sendEmail, deps.resolveMaxSeats, deps.clientIp),
+      teamWorkspaces(db, config, sendEmail, deps.resolveMaxSeats, deps.clientIp, deps.site),
       // 用户设置：资料校验、修改密码时吊销其他会话（account-settings.ts）
       accountSettings(db, config, deps.clientIp),
       organization({
@@ -272,6 +291,7 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
           organization: {
             additionalFields: {
               isPersonal: { type: 'boolean', required: true, defaultValue: false, input: false },
+              site: { type: 'string', required: false, input: false },
               deletedAt: { type: 'date', required: false, input: false },
             },
           },
@@ -307,6 +327,17 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
           ]
         : []),
       ...(config.auth.twoFactor ? [twoFactor({ issuer: config.app.name })] : []),
+      // 记住上次登录方式（只存方式名，不存邮箱），登录页据此标出「上次使用」并默认选中。
+      // 必须注册在 twoFactor 之后，在 twoFactor 撤回第一步临时会话（setNewSession(null)）后再判断：
+      // - 密码登录触发两步验证第一步时 newSession 已被清空，beforeStoreCookie 拦截，不提前写入；
+      // - 两步验证第二步登录成功时（请求前无已有会话，ctx.context.session 为空）记录为 email；
+      // - 已登录用户调用 /two-factor/verify-totp 开启两步验证时已有会话，不写入也不覆盖。
+      lastLoginMethod({
+        maxAge: config.auth.sessionDays * 24 * 60 * 60,
+        customResolveMethod: (ctx) =>
+          TWO_FACTOR_SIGN_IN_PATH_SET.has(ctx.path) && !ctx.context.session ? 'email' : null,
+        beforeStoreCookie: (ctx) => ctx.context.newSession !== null,
+      }),
       // 公开 API 的密钥按用户归属，workspace 记在 metadata 中（docs/03-data-model.md §1）
       ...(config.features.publicApi
         ? [
@@ -323,13 +354,40 @@ export function createAuth(env: AuthEnv, db: Database, deps: CreateAuthDeps) {
   return {
     ...auth,
     handler: (request: Request) => {
-      // 在 Better Auth 内置限流之前覆盖内部头；插件 onRequest 执行顺序太晚。
+      // 在 Better Auth 内置限流与动态 baseURL 解析之前覆盖内部头；插件 onRequest 执行顺序太晚。
       const headers = new Headers(request.headers)
       headers.delete(CLIENT_IP_HEADER)
+      headers.delete(SITE_HOST_MISMATCH_HEADER)
       if (deps.clientIp) headers.set(CLIENT_IP_HEADER, deps.clientIp)
+      if (isMultiSite(config)) {
+        // 清除转发主机头，统一由已核验的规范主机驱动 Better Auth 动态 baseURL（覆盖 www.、大小写、默认端口别名与冲突头）
+        headers.delete('x-forwarded-host')
+        const resolved = resolveVerifiedSiteHost(config, request, deps.site)
+        if (resolved.mismatch) {
+          log.warn('auth.site_host_mismatch', resolved.mismatch)
+          headers.set(SITE_HOST_MISMATCH_HEADER, '1')
+        }
+        if (resolved.canonicalHost) {
+          headers.set('host', resolved.canonicalHost)
+        } else {
+          headers.delete('host')
+        }
+      }
       dropTrustDeviceCookie(headers)
       return auth.handler(new Request(request, { headers }))
     },
+  }
+}
+
+function resolveAuthBaseURL(config: TemplateConfig, appUrl: string) {
+  if (!isMultiSite(config)) return appUrl
+  const parsed = new URL(appUrl)
+  const siteHosts = Object.values(config.sites).flatMap((decl) => decl.hosts)
+  const allowedHosts = [...new Set([parsed.host, ...siteHosts])]
+  return {
+    allowedHosts,
+    fallback: appUrl,
+    protocol: (parsed.protocol === 'http:' ? 'auto' : 'https') as 'auto' | 'https',
   }
 }
 

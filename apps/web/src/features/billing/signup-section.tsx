@@ -1,9 +1,11 @@
-import { ACCOUNT_SWITCHED } from '@memewhirl/auth/account-user'
 import { Button } from '@memewhirl/ui'
 import { useEffect, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { accountAuthClient } from '../auth/auth-client.ts'
+import { sessionEndMessage } from '../auth/session-end.ts'
+import { useMountedRef } from '../auth/use-mounted.ts'
 import { usePageLocale } from '../i18n/page-locale.ts'
+import { knownErrorMessage } from '../settings/copy.ts'
 import { claimSignupBonus } from './signup.functions.ts'
 
 export function SignupBonusSection({
@@ -23,6 +25,7 @@ export function SignupBonusSection({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const pageLocale = usePageLocale()
+  const mounted = useMountedRef()
   if (credits <= 0) return null
   async function claim() {
     setBusy(true)
@@ -33,18 +36,19 @@ export function SignupBonusSection({
           email,
           callbackURL: '/account',
         })
-        if (result.error?.code === ACCOUNT_SWITCHED)
-          return setMessage(m.account_errors_account_switched({}, { locale: pageLocale }))
-        setMessage(
-          result.error
-            ? m.auth_could_not_send_verification_email_please_try_again()
-            : m.account_verification_sent(),
-        )
+        if (!mounted.current) return
+        if (result.error)
+          return setMessage(
+            knownErrorMessage(result.error.code, pageLocale) ??
+              m.auth_could_not_send_verification_email_please_try_again(),
+          )
+        setMessage(m.account_verification_sent())
       } else {
         const result = await claimSignupBonus({ data: { accountUserId: userId } })
+        if (!mounted.current) return
         if (result.status === 'skipped') return
         if (result.status === 'account_switched')
-          return setMessage(m.account_errors_account_switched({}, { locale: pageLocale }))
+          return setMessage(knownErrorMessage(result.code, pageLocale) ?? '')
         setMessage(
           result.status === 'granted'
             ? m.billing_signup_granted({ credits: result.credits })
@@ -57,14 +61,16 @@ export function SignupBonusSection({
                   : m.billing_signup_unavailable(),
         )
       }
-    } catch {
+    } catch (error) {
+      if (!mounted.current) return
       setMessage(
-        verified
-          ? m.billing_signup_claim_failed()
-          : m.auth_could_not_send_verification_email_please_try_again(),
+        sessionEndMessage(error, pageLocale) ??
+          (verified
+            ? m.billing_signup_claim_failed()
+            : m.auth_could_not_send_verification_email_please_try_again()),
       )
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
   return (

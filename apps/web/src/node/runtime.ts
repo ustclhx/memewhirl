@@ -234,6 +234,7 @@ export async function createNodeWebProcess(
       config,
       db,
       publicDb: db,
+      background,
       cache: monitored(cache.kv('settings')),
       rateLimiter: cache.rateLimiter,
       requestMeta,
