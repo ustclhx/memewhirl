@@ -5,7 +5,8 @@ import { getWebRuntime } from '../../server/runtime.ts'
 
 /**
  * 公开定价目录。`cachedOnly: true` 用于冷缓存首访水合后的快重读：只查内存与共享缓存，不调度读库，
- * 重读次数再多也不唤醒数据库（docs/runbooks/production-neon.md §4）。
+ * 重读次数再多也不唤醒数据库（docs/runbooks/production-neon.md §4）。这是生产行为；本地、预发或冒烟环境
+ * 启用模拟支付时，快重读改为一次限时直读（模拟目录不进共享缓存，见 pricing.server.ts readSimulatedCatalog）。
  */
 export const getMarketingPricing = createServerFn({ method: 'GET' })
   .middleware([publicRead, withBilling])

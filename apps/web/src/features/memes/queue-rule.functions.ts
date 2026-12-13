@@ -27,7 +27,7 @@ export const getPublicFreeLaneRule = createServerFn({ method: 'GET' })
       return null
     }
     // 过了截止时间就不再写共享缓存：超时返回 null 后这次读取作废，迟到的库值不能晚于管理员保存（删除缓存键）
-    // 写回旧规则。截止前已发出的写入照常完成，与 getSetting 的既有并发窗口相同。
+    // 写回旧规则。截止前已发出的单次写入照常完成，与 getSetting 的既有并发窗口相同。
     let expired = false
     const cache = runtime.cache
     try {
@@ -43,8 +43,14 @@ export const getPublicFreeLaneRule = createServerFn({ method: 'GET' })
           },
           cache: cache && {
             get: cache.get.bind(cache),
-            put: (...args: Parameters<typeof cache.put>) =>
-              expired ? Promise.resolve() : cache.put(...args),
+            // 只写一次（retry: false）：适配器不在限流、临时失败后按退避重放，免得截止后、管理员删键后再写回旧规则。
+            // 写失败只记告警：已读到的规则照常返回，下次读取再写
+            put: (key, value, options) =>
+              expired
+                ? Promise.resolve()
+                : cache.put(key, value, { ...options, retry: false }).catch((error: unknown) => {
+                    log.warn('meme.free_lane_rule_cache_write_failed', { error })
+                  }),
           },
         },
         'meme.freeLaneRule',
