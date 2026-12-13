@@ -1,15 +1,43 @@
-import { expect, it, vi } from 'vitest'
+import { log } from '@memewhirl/shared/log'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { getQueueCopy } from './queue-copy.ts'
 import { getPublicFreeLaneRule } from './queue-rule.functions.ts'
 
 const find = vi.hoisted(() => vi.fn<(key: string) => Promise<unknown>>())
-vi.mock('@memewhirl/db', () => ({ dbSettingStore: () => ({ find }) }))
+const data = new Map<string, string>()
+const cache = {
+  get: async (key: string) => data.get(key) ?? null,
+  async put(key: string, value: string) {
+    data.set(key, value)
+  },
+}
+vi.mock(import('@memewhirl/db'), async (original) => ({
+  ...(await original()),
+  dbSettingStore: () => ({ find }),
+}))
 vi.mock('@memewhirl/shared/log', () => ({ log: { warn: vi.fn() } }))
 vi.mock('@tanstack/react-start', () => ({
   createServerFn: () => ({ handler: (handler: () => unknown) => handler }),
 }))
-vi.mock('../../server/runtime.ts', () => ({ getWebRuntime: () => ({ publicDb: {} }) }))
+vi.mock('../../server/runtime.ts', () => ({ getWebRuntime: () => ({ publicDb: {}, cache }) }))
 vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'zh' }))
+
+beforeEach(() => {
+  find.mockReset()
+  data.clear()
+})
+
+it('首次读取公开排队规则时写入全站缓存，再次读取命中缓存不再查库', async () => {
+  const rule = 'no_purchased_credits_in_hold'
+  find.mockResolvedValueOnce(rule)
+  await expect(getPublicFreeLaneRule()).resolves.toBe(rule)
+  expect(find.mock.calls).toEqual([['meme.freeLaneRule']])
+  expect(data.has('setting:meme.freeLaneRule')).toBe(true)
+
+  find.mockClear()
+  await expect(getPublicFreeLaneRule()).resolves.toBe(rule)
+  expect(find).not.toHaveBeenCalled()
+})
 
 it.each([
   {
@@ -23,7 +51,7 @@ it.each([
     zh: '只有用到购买积分的视频才会优先排队。',
   },
 ])('只读取公开的排队规则，并按 $rule 显示对应语言的说明', async ({ rule, en, zh }) => {
-  find.mockReset().mockResolvedValue(rule)
+  find.mockResolvedValue(rule)
   const current = await getPublicFreeLaneRule()
   expect(find.mock.calls).toEqual([['meme.freeLaneRule']])
   expect(getQueueCopy(current, 'en')).toBe(en)
@@ -37,6 +65,9 @@ it.each([undefined, { invalid: true }])('缺少设置或设置无效时返回有
 })
 
 it('公开页读取设置失败时返回有效付款规则', async () => {
-  find.mockRejectedValueOnce(new Error('Database unavailable'))
+  const error = new Error('Database unavailable')
+  find.mockRejectedValueOnce(error)
   await expect(getPublicFreeLaneRule()).resolves.toBe('has_valid_payment')
+  expect(log.warn).toHaveBeenCalledWith('meme.free_lane_rule_read_failed', { error })
+  expect(data.size).toBe(0)
 })

@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { GrowthForm } from '../features/growth/forms.tsx'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
+import { homeHeroMemes, posterPreloads } from '../features/memes/hero.ts'
 import { HomeHero, HowItWorks, PickMeme } from '../features/memes/ui/home.tsx'
 import { originFromMatches, pageHead, staticPage } from '../features/seo/metadata.ts'
 import { organizationData, websiteData } from '../features/seo/structured-data.ts'
@@ -13,13 +14,15 @@ export const Route = createFileRoute('/')({
   beforeLoad: () => {
     if (!templateConfig.marketing.enabled) throw redirect({ to: '/app' })
   },
-  head: ({ matches }) =>
-    templateConfig.marketing.enabled
-      ? pageHead(staticPage('/', getLocale()), originFromMatches(matches), [
-          organizationData(originFromMatches(matches)),
-          websiteData(originFromMatches(matches)),
-        ])
-      : {},
+  head: ({ matches }) => {
+    if (!templateConfig.marketing.enabled) return {}
+    const appUrl = originFromMatches(matches)
+    const head = pageHead(staticPage('/', getLocale()), appUrl, [
+      organizationData(appUrl),
+      websiteData(appUrl),
+    ])
+    return { ...head, links: [...head.links, ...posterPreloads(homeHeroMemes())] }
+  },
   component: HomePage,
 })
 
