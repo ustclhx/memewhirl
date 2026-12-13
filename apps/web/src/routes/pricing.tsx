@@ -1,5 +1,5 @@
 import { createFileRoute, notFound as featureNotFound, useRouter } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { trackEvent } from '../features/analytics/track.ts'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
 import { StaticPageBreadcrumb, staticTrail } from '../features/marketing/page-links.tsx'
@@ -7,9 +7,9 @@ import { getMarketingPricing } from '../features/marketing/pricing.functions.ts'
 import {
   groupPricingPlans,
   marketingPlans,
-  PRICING_POLL_MS,
   packExpiryDays,
 } from '../features/marketing/pricing-data.ts'
+import { useLivePricing } from '../features/marketing/pricing-live.ts'
 import {
   PricingBody,
   PricingError,
@@ -28,6 +28,9 @@ import { breadcrumbListData, pricingData } from '../features/seo/structured-data
 import { getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from '../server/template-config.ts'
 
+type FreeLaneRule = Awaited<ReturnType<typeof getPublicFreeLaneRule>>
+
+/** 价格目录与免费排队规则并行读取；排队规则读不到时 FAQ 不写具体规则 */
 async function loadPricingPage() {
   const [catalog, freeLaneRule] = await Promise.all([
     getMarketingPricing(),
@@ -53,7 +56,10 @@ export const Route = createFileRoute('/pricing')({
     const appUrl = originFromMatches(matches)
     return pageHead(page, appUrl, [
       breadcrumbListData(staticTrail(page.path, page.locale), mainLabel(page), appUrl, page.locale),
-      ...(loaderData ? pricingData(loaderData.catalog, appUrl, page.locale) : []),
+      // 构建快照态的可买状态与金额都未确认，不输出套餐报价（不能宣称缺货），水合后取到实时目录
+      ...(loaderData && !loaderData.catalog.snapshot
+        ? pricingData(loaderData.catalog, appUrl, page.locale)
+        : []),
     ])
   },
 })
@@ -67,7 +73,7 @@ function PricingFrame({
   children: ReactNode
   facts?: ReactNode
   kind?: PricingKind
-  freeLaneRule?: Awaited<ReturnType<typeof getPublicFreeLaneRule>> | undefined
+  freeLaneRule?: FreeLaneRule | undefined
 }) {
   return (
     <MarketingShell>
@@ -89,26 +95,16 @@ function PricingFailed() {
   )
 }
 
+/** 快重读（cachedOnly）只查共享缓存，小时轮询正常读取 */
+const readPricing = (cachedOnly: boolean, signal: AbortSignal) =>
+  getMarketingPricing({ data: { cachedOnly }, signal })
+
 function PricingPage() {
-  const initialData = Route.useLoaderData()
-  const [{ catalog, freeLaneRule }, setData] = useState(initialData)
+  const router = useRouter()
+  const { catalog: initialCatalog, freeLaneRule } = Route.useLoaderData()
+  const { catalog, status } = useLivePricing(initialCatalog, readPricing)
+  const settled = status === 'ready'
   useEffect(() => trackEvent('paywall_view'), [])
-  useEffect(() => {
-    setData(initialData)
-    let active = true
-    const timer = window.setInterval(async () => {
-      try {
-        const refreshed = await loadPricingPage()
-        if (active) setData(refreshed)
-      } catch {
-        // 网络不可达时保留当前展示；结账入口始终重新读取服务端价格。
-      }
-    }, PRICING_POLL_MS)
-    return () => {
-      active = false
-      window.clearInterval(timer)
-    }
-  }, [initialData])
   const groups = groupPricingPlans(marketingPlans(catalog))
   const kind = pricingKind(groups)
   const both = kind === 'both' && groups.subscriptions.length > 0
@@ -116,12 +112,21 @@ function PricingPage() {
     <PricingFrame
       kind={kind}
       freeLaneRule={freeLaneRule}
-      facts={both ? <PricingFacts packExpiry={packExpiryDays(groups.creditPacks)} /> : null}
+      facts={
+        settled && both ? <PricingFacts packExpiry={packExpiryDays(groups.creditPacks)} /> : null
+      }
     >
-      <PricingGroups
-        groups={groups}
-        paymentsAvailable={catalog.prices.some((price) => price.available)}
-      />
+      {settled ? (
+        <PricingGroups
+          groups={groups}
+          paymentsAvailable={catalog.prices.some((price) => price.available)}
+        />
+      ) : status === 'unavailable' ? (
+        // 冷缓存重读用尽仍没有正式目录：不展示构建快照里的示例金额，交给访客重试（重新读取并调度刷新）
+        <PricingError onRetry={() => void router.invalidate()} />
+      ) : (
+        <PricingSkeleton />
+      )}
     </PricingFrame>
   )
 }

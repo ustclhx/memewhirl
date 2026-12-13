@@ -2,8 +2,9 @@ import { isCheckoutPriceAvailable, isCreditPackOffer } from '@memewhirl/billing'
 import { type Database, plan, planPrice } from '@memewhirl/db'
 import { and, asc, desc, eq } from 'drizzle-orm'
 
+/** 业务库或定价目录的只读事务（pricing-read.ts）都可以传入：只用 select。 */
 export async function readCreditPackCatalog(
-  db: Database,
+  db: Pick<Database, 'select'>,
   simulated: (provider: string) => boolean,
 ) {
   const rows = await db

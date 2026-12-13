@@ -1,7 +1,8 @@
 import { log } from '@memewhirl/shared/log'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { OPTIONAL_READ_DEADLINE_MS } from '../../server/optional-read.ts'
 import { getQueueCopy } from './queue-copy.ts'
-import { FREE_LANE_RULE_DB_TIMEOUT_MS, getPublicFreeLaneRule } from './queue-rule.functions.ts'
+import { getPublicFreeLaneRule } from './queue-rule.functions.ts'
 
 const find = vi.hoisted(() => vi.fn<(key: string) => Promise<unknown>>())
 const data = new Map<string, string>()
@@ -16,9 +17,10 @@ vi.mock(import('@memewhirl/db'), async (original) => ({
   dbSettingStore: () => ({ find }),
 }))
 vi.mock('@memewhirl/shared/log', () => ({ log: { warn: vi.fn() } }))
-vi.mock('@tanstack/react-start', () => ({
-  createServerFn: () => ({ handler: (handler: () => unknown) => handler }),
-}))
+vi.mock('@tanstack/react-start', () => {
+  const builder = { middleware: () => builder, handler: (handler: () => unknown) => handler }
+  return { createServerFn: () => builder, createMiddleware: () => ({ client: () => ({}) }) }
+})
 vi.mock('../../server/runtime.ts', () => ({ getWebRuntime: () => ({ publicDb: {}, cache }) }))
 vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'zh' }))
 
@@ -77,7 +79,7 @@ it('数据库挂起不回应时按时限回落有效付款规则，且不写缓�
   try {
     find.mockReturnValueOnce(new Promise(() => {}))
     const result = getPublicFreeLaneRule()
-    await vi.advanceTimersByTimeAsync(FREE_LANE_RULE_DB_TIMEOUT_MS)
+    await vi.advanceTimersByTimeAsync(OPTIONAL_READ_DEADLINE_MS)
     await expect(result).resolves.toBe('has_valid_payment')
     expect(log.warn).toHaveBeenCalledWith('meme.free_lane_rule_read_failed', {
       error: expect.any(Error),

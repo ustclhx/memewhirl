@@ -11,9 +11,10 @@ vi.mock('./pricing-snapshot.ts', async () => {
   const { defaultPricingCatalog } = await import('../../../scripts/pricing-snapshot.ts')
   return { pricingSnapshot: defaultPricingCatalog() }
 })
-vi.mock('@tanstack/react-start', () => ({
-  createServerFn: () => ({ handler: (handler: () => unknown) => handler }),
-}))
+vi.mock('@tanstack/react-start', () => {
+  const builder = { middleware: () => builder, handler: (handler: () => unknown) => handler }
+  return { createServerFn: () => builder, createMiddleware: () => ({ client: () => ({}) }) }
+})
 
 /** 接受连接却不回应的数据库：任何查询链都能拼出来，但 await 永远等不到结果 */
 function hangingDb(): Database {
@@ -42,7 +43,7 @@ const runtime = {
 }
 vi.mock('../../server/runtime.ts', () => ({ getWebRuntime: () => runtime }))
 
-it('数据库挂起、共享缓存为空时，/pricing 的数据读取在时限内返回快照价格、默认排队规则和空公告', async () => {
+it('数据库挂起、共享缓存为空时，/pricing 的数据读取在时限内返回快照价格（快照态）、默认排队规则，公告按这次没读到', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
     const started = Date.now()
@@ -53,8 +54,10 @@ it('数据库挂起、共享缓存为空时，/pricing 的数据读取在时限�
       getPublicFreeLaneRule(),
     ])
     const elapsed = Date.now() - started
-    expect(elapsed).toBeLessThan(5000)
-    expect(announcement).toBe('')
+    expect(elapsed).toBeLessThan(2000)
+    // 公告与排队规则只等 0.5 秒，价格目录的共享缓存读取同样只等 0.5 秒
+    expect(announcement).toBeNull()
+    expect(catalog.snapshot).toBe(true)
     expect(rule).toBe(resolveFreeLaneRule())
     expect(catalog.plans.map((plan) => plan.key)).toEqual(CREDIT_PACKS.map((pack) => pack.key))
     expect(catalog.prices.map((price) => price.amount)).toEqual(
