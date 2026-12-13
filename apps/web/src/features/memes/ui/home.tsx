@@ -5,6 +5,7 @@ import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 import { localized } from '../../marketing/localized.ts'
 import { memes } from '../config.ts'
+import { homeHeroMemes } from '../hero.ts'
 import { memeGridLayout } from '../layout.ts'
 import type { MemePublic } from '../types.ts'
 import { ExampleTile } from './media.tsx'
@@ -39,7 +40,7 @@ export function GenerationClosedLine() {
 
 // 首页各节之间统一 96（上一节下边距 48 + 下一节上边距 48，设计师第 2 轮）
 export function HomeHero() {
-  const [main, second] = memes
+  const [main, second] = homeHeroMemes()
   return (
     <section className="py-12 md:pt-16">
       {/* 桌面用弹性排布：示例区按卡片实际宽度（288 + 16 + 240）占位，文字区让出余下宽度，较窄桌面也不压小卡 */}
