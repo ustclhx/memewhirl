@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { adminMcpConfigSchema } from '../../../plugins/admin-mcp/src/config.ts'
 import { tokenTerms } from '../../../plugins/admin-mcp/src/web/api-tokens.ts'
 import type { PricingCatalog } from '../src/features/marketing/pricing-data.ts'
+import { readPricingCatalog } from '../src/features/marketing/pricing-read.ts'
 import { adminCache, createAdminTestDb, rateLimiter } from './admin-test-resources.ts'
 
 // add-admin-step-up tasks.md 1.4：守卫测试。
@@ -393,10 +394,9 @@ const guardCases: Record<string, GuardCase> = {
     state: async () => (await db.$client`select features from plan where id=${planId}`)[0],
     async allowed(outcome) {
       succeeded(outcome)
+      // 项目的公开目录只列积分包（不含这条订阅夹具）：核对保存后已按业务库重写了共享目录
       const entry = await adminCache.get<{ catalog: PricingCatalog }>('pricing:catalog:v1', 'json')
-      expect(entry?.catalog.plans.find((plan) => plan.id === planId)?.features.models).toEqual([
-        '*',
-      ])
+      expect(entry?.catalog).toEqual(JSON.parse(JSON.stringify(await readPricingCatalog(db))))
     },
   },
   'admin.api_token.create': {
