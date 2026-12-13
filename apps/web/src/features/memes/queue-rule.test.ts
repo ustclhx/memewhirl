@@ -128,3 +128,53 @@ it('共享缓存慢、数据库挂起：整次读取在截止时间内按「未�
     vi.useRealTimers()
   }
 })
+
+it('超时作废的读取在管理员保存（删除缓存键）之后迟到，也不把旧规则写回缓存：下一次读取拿到新规则', async () => {
+  vi.useFakeTimers()
+  try {
+    // 共享缓存读 400 毫秒，库里还是旧规则、300 毫秒后返回：整次读取在第 500 毫秒超时
+    cacheDelay = 400
+    find.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => setTimeout(() => resolve('no_purchased_credits_in_hold'), 300)),
+    )
+    const result = getPublicFreeLaneRule()
+    await vi.advanceTimersByTimeAsync(OPTIONAL_READ_DEADLINE_MS)
+    await expect(result).resolves.toBeNull()
+    // 第 600 毫秒管理员把规则改为有效付款并删除缓存键；旧读取的库值第 700 毫秒才到
+    await vi.advanceTimersByTimeAsync(100)
+    data.delete('setting:meme.freeLaneRule')
+    find.mockResolvedValue('has_valid_payment')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(data.size).toBe(0)
+    expect(background).toHaveLength(0)
+    cacheDelay = 0
+    await expect(getPublicFreeLaneRule()).resolves.toBe('has_valid_payment')
+    expect(JSON.parse(data.get('setting:meme.freeLaneRule') ?? '{}')).toEqual({
+      v: 'has_valid_payment',
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('截止时间内读到的规则写入共享缓存，下一次直接命中、不再查库', async () => {
+  vi.useFakeTimers()
+  try {
+    cacheDelay = 100
+    find.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => setTimeout(() => resolve('no_purchased_credits_in_hold'), 200)),
+    )
+    const result = getPublicFreeLaneRule()
+    await vi.advanceTimersByTimeAsync(OPTIONAL_READ_DEADLINE_MS)
+    await expect(result).resolves.toBe('no_purchased_credits_in_hold')
+    find.mockClear()
+    const next = getPublicFreeLaneRule()
+    await vi.advanceTimersByTimeAsync(cacheDelay)
+    await expect(next).resolves.toBe('no_purchased_credits_in_hold')
+    expect(find).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})

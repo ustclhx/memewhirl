@@ -14,7 +14,7 @@ import { type FreeLaneRule, resolveFreeLaneRule } from './queue-copy.ts'
  * 读取出错，或整次读取（共享缓存读写与查库）没在 OPTIONAL_READ_DEADLINE_MS 内完成。
  * 调用方拿到 null 时不展示具体排队条件，不能把默认规则当成已确认的购买权益。
  * 查库本身也只等同一截止时间，超时在 getSetting 内抛错，迟到的库值不写缓存；
- * 已读到结果、只是缓存写入慢时，写入交给后台继续，不挡返回。
+ * 整次读取超过截止时间后，这次读取不再发起任何共享缓存写入（见下方 expired），不留后台续写。
  */
 export const getPublicFreeLaneRule = createServerFn({ method: 'GET' })
   .middleware([publicRead])
@@ -26,6 +26,10 @@ export const getPublicFreeLaneRule = createServerFn({ method: 'GET' })
       log.warn('meme.free_lane_rule_read_failed', { error })
       return null
     }
+    // 过了截止时间就不再写共享缓存：超时返回 null 后这次读取作废，迟到的库值不能晚于管理员保存（删除缓存键）
+    // 写回旧规则。截止前已发出的写入照常完成，与 getSetting 的既有并发窗口相同。
+    let expired = false
+    const cache = runtime.cache
     try {
       const store = dbSettingStore(runtime.publicDb)
       const read = getSetting(
@@ -37,18 +41,19 @@ export const getPublicFreeLaneRule = createServerFn({ method: 'GET' })
               return result.value
             },
           },
-          cache: runtime.cache,
+          cache: cache && {
+            get: cache.get.bind(cache),
+            put: (...args: Parameters<typeof cache.put>) =>
+              expired ? Promise.resolve() : cache.put(...args),
+          },
         },
         'meme.freeLaneRule',
       )
       const result = await readWithin(read, OPTIONAL_READ_DEADLINE_MS)
       if (result.done) return resolveFreeLaneRule(result.value)
-      runtime.background?.waitUntil(
-        read.then(
-          () => undefined,
-          (error) => log.warn('meme.free_lane_rule_read_failed', { error }),
-        ),
-      )
+      expired = true
+      // 作废的读取迟到失败时不成为未处理的 rejection；页面水合后补读确认规则
+      read.catch(() => {})
       log.warn('meme.free_lane_rule_read_slow', { deadlineMs: OPTIONAL_READ_DEADLINE_MS })
       return null
     } catch (error) {

@@ -553,7 +553,7 @@ describe('公开定价读取（readMarketingPricing）', () => {
     expect(second.prices).toMatchObject([{ id: 'price-live', available: true }])
   })
 
-  it('模拟支付：快重读（cachedOnly）不连数据库；直读挂起时在首屏截止时间内回落快照，不写共享缓存', async () => {
+  it('模拟支付：首读挂起时在首屏截止时间内回落快照；之后的快重读做限时直读，恢复为可购买的模拟目录，不写共享缓存', async () => {
     vi.resetModules()
     // 模拟支付只在本地/预发构建可开：这里直接让支付就绪结果带 simulated
     vi.doMock('../billing/payment-readiness.server.ts', () => ({
@@ -564,19 +564,35 @@ describe('公开定价读取（readMarketingPricing）', () => {
     const store = sharedStore()
     const { runtime, waitUntil } = runtimeOf(store.cache)
     const config = { PAYMENT_MODE: 'test' } as WebRuntime['config']
-    const db = fakeDb('hang')
-    const quick = await readMarketingPricing({ ...runtime, db, config }, { cachedOnly: true })
-    expect(quick.providers.some((p) => 'simulated' in p && p.simulated)).toBe(true)
-    expect(quick.snapshot).toBe(true)
-    expect(vi.mocked(db.transaction)).not.toHaveBeenCalled()
+    const plan = snapshot.plans[0]
+    const price = snapshot.prices.find((p) => p.planId === plan?.id && p.provider === 'stripe')
+    if (!plan || !price) throw new Error('Missing snapshot credit pack')
+    // 未同步到 Stripe 的积分包价格：只有模拟支付算作可买
+    const db = fakeDb({
+      plans: [plan],
+      prices: [
+        {
+          ...price,
+          providerPriceId: `unsynced:stripe:${price.id}`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    })
+    // 首笔读库挂起，之后立即返回
+    vi.mocked(db.transaction).mockImplementationOnce(() => new Promise(() => {}))
     vi.useFakeTimers()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const pending = readMarketingPricing({ ...runtime, db, config })
     await vi.advanceTimersByTimeAsync(OPTIONAL_READ_DEADLINE_MS)
-    const direct = await pending
-    expect(direct.snapshot).toBe(true)
-    expect(vi.mocked(db.transaction)).toHaveBeenCalledTimes(1)
+    const first = await pending
+    expect(first.snapshot).toBe(true)
+    const quick = await readMarketingPricing({ ...runtime, db, config }, { cachedOnly: true })
+    expect('snapshot' in quick).toBe(false)
+    expect(quick.prices).toMatchObject([{ id: price.id, available: true }])
+    expect(vi.mocked(db.transaction)).toHaveBeenCalledTimes(2)
     await vi.advanceTimersByTimeAsync(5000)
+    expect(store.get).not.toHaveBeenCalled()
     expect(store.put).not.toHaveBeenCalled()
     expect(waitUntil).not.toHaveBeenCalled()
   })

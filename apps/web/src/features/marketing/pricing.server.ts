@@ -16,7 +16,7 @@ type PricingRuntime = Pick<WebRuntime, 'db' | 'config' | 'cache' | 'background'>
  * 共享缓存为空或读取超时、只能用构建快照时带 `snapshot: true`：快照里的价格来自构建期（部署构建没有业务库时是
  * 仓库示例），可买状态都未确认。定价页据此先显示加载态并在水合后重新读取，结构化数据不输出套餐报价。
  * 项目附加数据（project）只在服务端使用，不进入公开响应。
- * `cachedOnly`：水合后的快重读只查内存与共享缓存，不调度读库（不唤醒数据库）。
+ * `cachedOnly`：水合后的快重读只查内存与共享缓存，不调度读库（不唤醒数据库）；模拟支付除外，见 readSimulatedCatalog。
  */
 export async function readMarketingPricing(
   runtime: PricingRuntime,
@@ -33,7 +33,7 @@ export async function readMarketingPricing(
   // 直接查库、不进共享缓存，免得两种目录互相覆盖
   const simulated = providers.some((provider) => 'simulated' in provider && provider.simulated)
   const cached = simulated
-    ? await readSimulatedCatalog(runtime, cachedOnly)
+    ? await readSimulatedCatalog(runtime)
     : await pricingCache.read(runtime, serverPricingSnapshot, { refresh: !cachedOnly })
   const { project: _project, ...catalog } = cached
   return {
@@ -54,12 +54,12 @@ export async function readMarketingPricing(
 }
 
 /**
- * 模拟支付的目录：每次直读业务库，只等首屏截止时间（与共享缓存读取同为 OPTIONAL_READ_DEADLINE_MS），
- * 超时或出错回落构建快照（快照态）。模拟目录不写任何共享缓存。
- * 自动重读策略：快重读（cachedOnly）不连数据库、直接给快照态；小时轮询与访客点「重试」才直读。
+ * 模拟支付的目录（只在本地与预发开启）：每次直读业务库，只等首屏截止时间（与共享缓存读取同为
+ * OPTIONAL_READ_DEADLINE_MS），超时或出错回落构建快照（快照态）。模拟目录不写任何共享缓存。
+ * 自动重读策略：快重读（cachedOnly）同样做一次受截止时间保护的直读——模拟目录没有共享缓存可查，
+ * 不读库就永远拿不到正式目录；首读一时变慢后，自动重读据此恢复。
  */
-async function readSimulatedCatalog(runtime: PricingRuntime, cachedOnly: boolean) {
-  if (cachedOnly) return serverPricingSnapshot
+async function readSimulatedCatalog(runtime: PricingRuntime) {
   const read = readPricingCatalog(runtime.db, undefined, { simulated: true })
   try {
     const result = await readWithin(read, OPTIONAL_READ_DEADLINE_MS)
