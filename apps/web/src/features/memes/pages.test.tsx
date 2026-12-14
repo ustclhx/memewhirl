@@ -388,7 +388,9 @@ describe('没有落地页的预置动作', () => {
     expect(html).toContain(`id="${fixture.id}"`)
     expect(html).toContain(fixture.intro)
     expect(html).toContain(`poster="${fixture.example.poster}"`)
-    expect(html).toContain(`href="/create?meme=${fixture.id}"`)
+    // 指向不收录的生成页，须标成操作入口，否则构建期链接图检查（check:links）判为正文链到不可索引页
+    const cta = html.match(new RegExp(`<a[^>]*href="/create\\?meme=${fixture.id}"[^>]*>`))?.[0]
+    expect(cta).toContain('data-link-zone="action"')
     for (const meme of memes.filter((item) => !hasLanding(item)))
       expect(render(<MemeLanding meme={other} hosted={[]} />)).not.toContain(meme.card.image)
   })

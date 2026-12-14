@@ -97,7 +97,7 @@ function HostedMemeSection({ meme }: { meme: HostedMeme }) {
           </h2>
           <p className="max-w-xl text-heading text-muted-foreground">{meme.intro}</p>
           <BrandButton asChild>
-            <Link to="/create" search={{ meme: meme.id }}>
+            <Link to="/create" search={{ meme: meme.id }} data-link-zone="action">
               {m.memes_landing_cta({ name: meme.name.toLowerCase() })}
             </Link>
           </BrandButton>
