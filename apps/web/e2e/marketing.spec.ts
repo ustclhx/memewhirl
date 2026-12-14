@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { memes } from '../src/features/memes/config.ts'
+import { hasLanding, landingMemes, memePage, memes } from '../src/features/memes/config.ts'
+import { memePageHref, memePath } from '../src/features/memes/layout.ts'
 import { getQueueCopy } from '../src/features/memes/queue-copy.ts'
 import { message } from './fixtures.ts'
 import { defaultLocale, otherLocales, urlPrefix } from './locales.ts'
@@ -18,10 +19,11 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     const choices = page.getByRole('region', { name: message('memes_pick_title') })
     await expect(choices.getByRole('listitem')).toHaveCount(memes.length)
+    // 全部梗都有卡片；预置动作的卡片链到宿主落地页里的区块
     for (const meme of memes) {
       await expect(choices.getByRole('link', { name: new RegExp(meme.name) })).toHaveAttribute(
         'href',
-        `${prefix}/${meme.slug}`,
+        `${prefix}${memePageHref(memePage(meme))}`,
       )
     }
     const examples = page.locator('main video')
@@ -82,6 +84,34 @@ for (const lang of [defaultLocale, ...otherLocales]) {
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     }
+  })
+
+  test(`预置动作在宿主落地页的区块里，不进导航，生成页可选（${lang}）`, async ({ page }) => {
+    const nav = page.getByRole('navigation', {
+      name: message('marketing_nav_label', lang),
+      exact: true,
+    })
+    const hosted = memes.filter((item) => !hasLanding(item))
+    test.skip(hosted.length === 0, '配置里没有预置动作')
+    for (const meme of hosted) {
+      const { slug, hash } = memePage(meme)
+      await page.goto(`${prefix}/${slug}#${hash}`)
+      const section = page.locator(`section#${hash}`)
+      await expect(section.getByRole('heading', { level: 2 })).toHaveText(meme.name)
+      await expect(section.locator('video')).toHaveCount(1)
+      await expect(section.locator(`a[href="${prefix}/create?meme=${meme.id}"]`)).toHaveText(
+        message('memes_landing_cta', lang).replace('{name}', meme.name.toLowerCase()),
+      )
+      await expect(nav.locator(`a[href*="${meme.id}"]`)).toHaveCount(0)
+    }
+    for (const meme of landingMemes)
+      await expect(nav.locator(`a[href="${prefix}${memePath(meme.slug)}"]`)).toHaveCount(1)
+    const [first] = hosted
+    if (!first) return
+    await page.goto(`${prefix}/create?meme=${first.id}`)
+    const picker = page.getByRole('group', { name: message('memes_meme', lang) })
+    await expect(picker.getByRole('radio')).toHaveCount(memes.length)
+    await expect(picker.getByRole('radio', { name: first.name })).toBeChecked()
   })
 
   test(`定价首屏说明一次性购买，常见问题说明排队规则（${lang}）`, async ({ page }) => {

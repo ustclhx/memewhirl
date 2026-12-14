@@ -1,4 +1,4 @@
-import type { MemePublic } from './types.ts'
+import type { HostedMeme, LandingMeme, MemePublic } from './types.ts'
 
 // 梗配置（openspec add-meme-generator-v1）。顺序即首页和生成页的展示顺序。
 // 示例与卡片图只用虚构或卡通形象；正式上线前换成项目自己的示例，保留 AI GENERATED 标注。
@@ -23,13 +23,17 @@ export const memes: readonly MemePublic[] = [
       intro: 'Turn a full-body picture into a short, silent dance video.',
       faq: [
         {
-          q: 'What pictures work?',
+          q: 'What pictures work for Dance?',
           a: 'Show the whole body in the frame. Works with artwork, pet pictures, or photos where everyone is 18+ and agrees.',
         },
         peopleFaq,
         {
           q: 'Does the video have music?',
           a: 'No. Videos are silent, so you can add your own sound when you post.',
+        },
+        {
+          q: 'What pictures work for Headbop?',
+          a: "Use a picture of one person or one pet facing the camera, waist up or full body (no group photos). Cartoons and drawings work too. If it's a photo of a real person, they must be 18+ and agree.",
         },
       ],
     },
@@ -125,8 +129,62 @@ export const memes: readonly MemePublic[] = [
       image: '/memes/sway/card.jpg',
     },
   },
+  {
+    // 跳舞页里的预置动作，暂不开独立落地页
+    id: 'headbop',
+    host: 'dance',
+    name: 'Headbop',
+    title: 'AI Headbop Generator',
+    intro:
+      'Turn a picture of one person or one pet into a short, silent head-nodding video. Waist-up or full body works.',
+    credits: 8,
+    card: {
+      line: 'Make a headbop video from a picture of one person or one pet.',
+      image: '/memes/headbop/card.jpg',
+    },
+    example: {
+      video: '/memes/headbop/example.mp4',
+      poster: '/memes/headbop/poster.jpg',
+      width: 512,
+      height: 910,
+    },
+  },
 ]
 
 export function findMeme(id: string): MemePublic | undefined {
   return memes.find((meme) => meme.id === id)
+}
+
+export function hasLanding(meme: MemePublic): meme is LandingMeme {
+  return meme.host === undefined
+}
+
+/**
+ * 有自己落地页的梗。站点地图、预渲染、导航、分享图、落地页「More memes」和相关页都只从这里取，
+ * 预置动作（HostedMeme）不会产生不存在的地址。
+ */
+export const landingMemes: readonly LandingMeme[] = memes.filter(hasLanding)
+
+/** 梗在公开站上的入口：自己的落地页，或宿主落地页里的区块（hash 为区块锚点） */
+export function memePage(
+  meme: MemePublic,
+  landings: readonly LandingMeme[] = landingMemes,
+): { readonly slug: string; readonly hash?: string } {
+  if (hasLanding(meme)) return { slug: meme.slug }
+  const host = landings.find((item) => item.id === meme.host)
+  if (!host) throw new Error(`Meme ${meme.id} has no landing host`)
+  return { slug: host.slug, hash: meme.id }
+}
+
+/** 宿主落地页里展示的预置动作 */
+export function hostedMemes(
+  host: LandingMeme,
+  catalog: readonly MemePublic[] = memes,
+): readonly HostedMeme[] {
+  return catalog.filter((meme): meme is HostedMeme => meme.host === host.id)
+}
+
+/** 生成页标题 */
+export function memeTitle(meme: MemePublic): string {
+  return hasLanding(meme) ? meme.landing.title : meme.title
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { memePath } from '../layout.ts'
+import { memePage } from '../config.ts'
+import { memePageHref } from '../layout.ts'
 import {
   copyPageLink,
   prepareShareFile,
@@ -41,7 +42,7 @@ export function useResultShare(downloadUrl: string | null, meme: MemePublic) {
   const file = prepared && prepared.url === downloadUrl ? prepared.file : null
   async function onShare() {
     const request = active.current
-    const pageUrl = new URL(memePath(meme.slug), window.location.origin).href
+    const pageUrl = new URL(memePageHref(memePage(meme)), window.location.origin).href
     if (file) {
       const result = await shareVideoFile(navigator, file, pageUrl)
       if (result !== 'failed' || request?.signal.aborted) return

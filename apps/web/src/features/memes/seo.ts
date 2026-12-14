@@ -1,11 +1,11 @@
 import type { SeoPage } from '../seo/metadata.ts'
-import { memes } from './config.ts'
+import { landingMemes } from './config.ts'
 import { memePath } from './layout.ts'
-import type { MemePublic } from './types.ts'
+import type { LandingMeme } from './types.ts'
 
 // 公开页清单只用纯数据与字符串：构建插件（og-images、站点地图）在 Node 中读取，不能依赖运行时文案模块。
 
-export function memeSeoPage(meme: MemePublic, locale: string): SeoPage {
+export function memeSeoPage(meme: LandingMeme, locale: string): SeoPage {
   const path = memePath(meme.slug)
   return {
     path,
@@ -16,7 +16,9 @@ export function memeSeoPage(meme: MemePublic, locale: string): SeoPage {
     anchorShort: `AI ${meme.name}`,
     parent: '/',
     priority: 'money',
-    related: memes.filter((other) => other.id !== meme.id).map((other) => memePath(other.slug)),
+    related: landingMemes
+      .filter((other) => other.id !== meme.id)
+      .map((other) => memePath(other.slug)),
   }
 }
 
@@ -38,6 +40,6 @@ export function reportSeoPage(locale: string): SeoPage {
 }
 
 /** 公开页 → 对应的梗（只有梗页有专属分享图） */
-export function memeForPath(path: string): MemePublic | undefined {
-  return memes.find((meme) => memePath(meme.slug) === path)
+export function memeForPath(path: string): LandingMeme | undefined {
+  return landingMemes.find((meme) => memePath(meme.slug) === path)
 }

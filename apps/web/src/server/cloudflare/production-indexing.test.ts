@@ -129,7 +129,8 @@ vi.mock('../../features/share-cards/page.functions.ts', () => ({
 vi.mock('../../features/i18n/language-controls.tsx', () => ({ LanguageControls: () => null }))
 vi.mock('../../features/theme/theme-toggle.tsx', () => ({ ThemeToggle: () => null }))
 
-import { memes } from '../../features/memes/config.ts'
+import { landingMemes } from '../../features/memes/config.ts'
+import { memePath } from '../../features/memes/layout.ts'
 import { NOINDEX_ROBOTS_TXT, NOINDEX_VALUE } from '../../features/seo/indexing.ts'
 import { registerShareCard } from '../../features/share-cards/registry.ts'
 import { attachWebRuntime } from '../../node/request-runtime.ts'
@@ -296,7 +297,7 @@ const publicPaths = [
   '/legal/terms',
   '/legal/refund',
   '/report',
-  ...memes.map((meme) => `/${meme.slug}`),
+  ...landingMemes.map((meme) => memePath(meme.slug)),
 ]
 const privatePaths = ['/app/me', '/account', '/admin']
 

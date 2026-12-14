@@ -116,6 +116,19 @@ export default defineTemplateConfig({
         secondaryHref: '/pricing',
         secondaryLabel: { en: 'Pricing', zh: '定价' },
       },
+      {
+        title: { en: 'Headbop', zh: '点头舞' },
+        description: {
+          en: 'Make a headbop video from a picture of one person or one pet.',
+          zh: '用一个人或一只宠物的图片做点头舞视频。',
+        },
+        primary: {
+          label: { en: 'Make a headbop video', zh: '做点头舞视频' },
+          href: '/create?meme=headbop',
+        },
+        secondaryHref: '/pricing',
+        secondaryLabel: { en: 'Pricing', zh: '定价' },
+      },
     ],
     // 右下角悬浮 AI 入口：点击跳转 href（未登录先到登录页），不内嵌对话
     aiEntry: { enabled: true, href: '/app' },

@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
 import { staticTrail } from '../features/marketing/page-links.tsx'
-import { memes } from '../features/memes/config.ts'
+import { landingMemes } from '../features/memes/config.ts'
 import { posterPreloads } from '../features/memes/hero.ts'
 import { memeSeoPage } from '../features/memes/seo.ts'
 import { MemeLanding } from '../features/memes/ui/landing.tsx'
@@ -14,7 +14,7 @@ import { getLocale } from '../paraglide/runtime.js'
 // 构建期预渲染（features/marketing/prerender.ts），不读数据库；未知地址 404。
 export const Route = createFileRoute('/$memeSlug')({
   beforeLoad: ({ params }) => {
-    const meme = memes.find((item) => item.slug === params.memeSlug)
+    const meme = landingMemes.find((item) => item.slug === params.memeSlug)
     if (!meme) throw notFound()
     return { meme }
   },

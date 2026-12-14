@@ -2,7 +2,7 @@ import type { AnyRouteMatch } from '@tanstack/react-router'
 import { templateConfig } from '../../server/template-config.ts'
 import { isAppAreaPath } from '../i18n/app-area.ts'
 import { localePath, pageXDefaultLocale } from '../i18n/locale-url.ts'
-import { memes } from '../memes/config.ts'
+import { landingMemes } from '../memes/config.ts'
 import { memePath } from '../memes/layout.ts'
 import { documentTitle } from './document-title.ts'
 import { homePageCopy } from './home-copy.ts'
@@ -204,7 +204,7 @@ export const SITE_OG_IMAGE = '/og.png'
  * 其余页面共用站点通用图，不再为每页渲染默认版式。
  */
 export function ogImagePath(page: Pick<SeoPage, 'path' | 'locale'>): string {
-  return memes.some((meme) => memePath(meme.slug) === page.path)
+  return landingMemes.some((meme) => memePath(meme.slug) === page.path)
     ? `/og/${page.locale}${page.path}.png`
     : SITE_OG_IMAGE
 }

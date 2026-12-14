@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { memes } from '../config.ts'
+import { memes, memeTitle } from '../config.ts'
 import type { GenerateAction, StageState } from '../stage.ts'
 import { CreateLayout, useQueuedRule } from './create-page.tsx'
 import { CreateForm, type UploadState } from './create-view.tsx'
@@ -72,7 +72,7 @@ export function CreatePreview({ state }: { state: CreatePreviewState }) {
   const shareActions = useResultShare(stage.kind === 'result' ? stage.downloadUrl : null, current)
   return (
     <CreateLayout
-      title={current.landing.title}
+      title={memeTitle(current)}
       form={
         <CreateForm
           memes={memes}

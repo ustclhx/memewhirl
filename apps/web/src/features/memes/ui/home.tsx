@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { m } from '../../../paraglide/messages.js'
 import { templateConfig } from '../../../server/template-config.ts'
 import { localized } from '../../marketing/localized.ts'
-import { memes } from '../config.ts'
+import { memePage, memes } from '../config.ts'
 import { homeHeroMemes } from '../hero.ts'
 import { memeGridLayout } from '../layout.ts'
 import type { MemePublic } from '../types.ts'
@@ -95,39 +95,43 @@ export function HomeHero() {
   )
 }
 
-/** 梗卡片：卡片数决定列数与图片比例（layout.ts），整张卡片链到梗页 */
+/** 梗卡片：卡片数决定列数与图片比例（layout.ts），整张卡片链到梗页（预置动作链到宿主页里的区块） */
 export function MemeCards({ items = memes }: { items?: readonly MemePublic[] }) {
   const layout = memeGridLayout(items.length)
   return (
     // biome-ignore lint/a11y/noRedundantRoles: list-none 会让 Safari 读屏丢失列表语义，需显式声明
     <ul role="list" className={`m-0 grid list-none gap-6 p-0 ${layout.gridClass}`}>
-      {items.map((meme) => (
-        <li key={meme.id}>
-          <Link
-            to="/$memeSlug"
-            params={{ memeSlug: meme.slug }}
-            className="group flex h-full flex-col overflow-hidden rounded-lg border bg-card transition-colors hover:border-control-border"
-          >
-            <img
-              src={meme.card.image}
-              alt=""
-              loading="lazy"
-              // 竖图裁成横幅时保留靠上的脸和耳朵；横图保持水平居中。
-              style={{ objectPosition: '50% 25%' }}
-              className={`w-full bg-muted object-cover ${layout.imageClass}`}
-            />
-            <div className="grid gap-2 p-4 md:p-6">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="font-display text-poster-sm uppercase">{meme.name}</h3>
-                <span className="shrink-0 rounded-full bg-lime px-3 py-1 font-semibold text-caption text-lime-foreground">
-                  {m.memes_card_credits({ count: meme.credits })}
-                </span>
+      {items.map((meme) => {
+        const page = memePage(meme)
+        return (
+          <li key={meme.id}>
+            <Link
+              to="/$memeSlug"
+              params={{ memeSlug: page.slug }}
+              {...(page.hash ? { hash: page.hash } : {})}
+              className="group flex h-full flex-col overflow-hidden rounded-lg border bg-card transition-colors hover:border-control-border"
+            >
+              <img
+                src={meme.card.image}
+                alt=""
+                loading="lazy"
+                // 竖图裁成横幅时保留靠上的脸和耳朵；横图保持水平居中。
+                style={{ objectPosition: '50% 25%' }}
+                className={`w-full bg-muted object-cover ${layout.imageClass}`}
+              />
+              <div className="grid gap-2 p-4 md:p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-display text-poster-sm uppercase">{meme.name}</h3>
+                  <span className="shrink-0 rounded-full bg-lime px-3 py-1 font-semibold text-caption text-lime-foreground">
+                    {m.memes_card_credits({ count: meme.credits })}
+                  </span>
+                </div>
+                <p className="text-body text-muted-foreground">{meme.card.line}</p>
               </div>
-              <p className="text-body text-muted-foreground">{meme.card.line}</p>
-            </div>
-          </Link>
-        </li>
-      ))}
+            </Link>
+          </li>
+        )
+      })}
     </ul>
   )
 }
