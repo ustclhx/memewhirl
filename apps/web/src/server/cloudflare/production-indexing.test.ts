@@ -122,6 +122,16 @@ vi.mock('../../features/marketing/content.functions.ts', async (original) => ({
     links: { breadcrumb: [{ label: 'Root', href: '/' }], sections: [] },
   }),
 }))
+vi.mock('../../features/auth/options.functions.ts', () => ({
+  getAuthUiOptions: async () => ({
+    emailPassword: true,
+    emailOtp: false,
+    magicLink: false,
+    oauth: [],
+    turnstileSiteKey: null,
+    lastMethod: null,
+  }),
+}))
 vi.mock('../../features/share-cards/page.functions.ts', () => ({
   getSharePage: async ({ data }: { data: { type: string; token: string } }) =>
     (await import('../../features/share-cards/page.server.ts')).loadSharePage(data),
@@ -300,6 +310,14 @@ const publicPaths = [
   ...landingMemes.map((meme) => memePath(meme.slug)),
 ]
 const privatePaths = ['/app/me', '/account', '/admin']
+const authPaths = [
+  '/login',
+  '/login?redirect=%2Fapp',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+]
 
 beforeEach(() => {
   vi.unstubAllGlobals()
@@ -332,6 +350,16 @@ describe.each(['cloudflare', 'node'] as const)(
         expect(response.status, path).toBe(200)
         const html = await response.text()
         expect(robotsMetaContents(html), path).toEqual([NOINDEX_VALUE])
+      }
+    })
+
+    it('认证流程页（登录含 ?redirect=、注册、找回与重置密码、邮箱验证）真实 HTML 带 noindex, nofollow，且不进站点地图', async () => {
+      const sitemap = await (await fetchEntry(target, '/sitemap.xml')).text()
+      for (const path of authPaths) {
+        expect(sitemap, path).not.toContain(path.split('?')[0] as string)
+        const response = await fetchEntry(target, path)
+        expect(response.status, path).toBe(200)
+        expect(robotsMetaContents(await response.text()), path).toEqual([NOINDEX_VALUE])
       }
     })
 

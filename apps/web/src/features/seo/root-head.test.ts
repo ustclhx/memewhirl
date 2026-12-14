@@ -44,4 +44,31 @@ describe('根布局页面 head', () => {
       expect(robots?.content, pathname).toBe(isPrivate ? 'noindex, nofollow' : undefined)
     }
   })
+
+  it('生产允许收录时：六个认证流程页（含语言前缀、末尾斜杠）输出 noindex，名字相近的公开页不受影响', async () => {
+    vi.stubGlobal('__DEPLOY_ENV__', 'production')
+    vi.stubGlobal('__SEARCH_INDEXING__', 'on')
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    const head = Route.options.head
+    if (!head) throw new Error('Root head is missing')
+    const robotsOf = async (pathname: string) => {
+      const result = await head({ matches: [{ pathname }] } as Parameters<typeof head>[0])
+      return result?.meta?.find((meta) => meta && 'name' in meta && meta.name === 'robots')?.content
+    }
+    for (const base of [
+      '/login',
+      '/register',
+      '/forgot-password',
+      '/reset-password',
+      '/verify-email',
+      '/accept-invitation',
+    ]) {
+      for (const pathname of [base, `${base}/`, `/zh${base}`]) {
+        expect(await robotsOf(pathname), pathname).toBe('noindex, nofollow')
+      }
+    }
+    expect(await robotsOf('/login-help')).toBeUndefined()
+  })
 })
