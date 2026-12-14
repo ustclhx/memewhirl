@@ -110,8 +110,7 @@ for (const lang of [defaultLocale, ...otherLocales]) {
       await page.setViewportSize({ width, height: 900 })
       const last = landingMemes[landingMemes.length - 1]
       if (!last) throw new Error('没有有落地页的梗')
-      const open = () =>
-        page.getByRole('button', { name: message('memes_menu_open', lang), exact: true })
+      const open = () => page.getByLabel(message('memes_menu_open', lang), { exact: true })
       const menu = page.getByRole('navigation', { name: message('memes_menu_title', lang) })
       await page.goto(prefix || '/')
       await hydrated(page)
@@ -139,9 +138,7 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     await expect(nav).toBeVisible()
     for (const meme of landingMemes)
       await expect(nav.locator(`a[href="${prefix}${memePath(meme.slug)}"]`)).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: message('memes_menu_open', lang), exact: true }),
-    ).toBeHidden()
+    await expect(page.getByLabel(message('memes_menu_open', lang), { exact: true })).toBeHidden()
   })
 
   test(`预置动作在宿主落地页的区块里（${lang}）`, async ({ page }) => {
