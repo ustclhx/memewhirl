@@ -29,6 +29,8 @@ export interface LandingMeme extends MemeBase {
     readonly intro: string
     readonly faq: readonly { readonly q: string; readonly a: string }[]
   }
+  /** 生成页大标题；缺省用 landing.title（落地页标题为搜索词写得长时，生成页用短标题） */
+  readonly createTitle?: string
   /** 构建期分享图字段：标签、两行标题（每行不超过 9 个字母）、一句话、配图 */
   readonly og: {
     readonly tag: string

@@ -117,7 +117,7 @@ export function SiteHeader() {
         </Link>
         <nav
           aria-label={m.marketing_nav_label()}
-          className="hidden flex-1 items-center justify-center gap-8 md:flex"
+          className="hidden flex-1 items-center justify-center gap-8 lg:flex"
         >
           {items.map((item) => (
             <Link key={item.key} {...item.link} className={navLink}>
@@ -130,13 +130,13 @@ export function SiteHeader() {
             </Link>
           )}
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-3 md:ml-0">
+        <div className="ml-auto flex shrink-0 items-center gap-3 lg:ml-0">
           <CreditsPill account={account} />
-          <AccountButton account={account} className="hidden md:inline-flex" />
+          <AccountButton account={account} className="hidden lg:inline-flex" />
           {/* 手机菜单：原生 details，不为营销页加载弹层与动效脚本 */}
           <details
             ref={menu}
-            className="group md:hidden"
+            className="group lg:hidden"
             onToggle={(event) => setMenuOpen(event.currentTarget.open)}
             onKeyDown={(event) => {
               // Esc 收起菜单，焦点还给菜单按钮

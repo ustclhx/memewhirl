@@ -364,9 +364,13 @@ describe('没有落地页的预置动作', () => {
     },
   }
 
-  it('配置里的预置动作不进站点地图、预渲染、分享图和相关页', () => {
+  // 含夹具的预置动作目录：配置里暂无预置动作时，排除断言也不会遍历空列表
+  const presets = [...memes, fixture].filter((item) => !hasLanding(item))
+
+  it('预置动作不进站点地图、预渲染、分享图和相关页', () => {
     const pages = projectPages(context)
-    for (const meme of memes.filter((item) => !hasLanding(item))) {
+    expect(presets).toContain(fixture)
+    for (const meme of presets) {
       for (const page of pages) {
         expect(page.path).not.toContain(meme.id)
         for (const related of page.related ?? []) expect(related).not.toContain(meme.id)
@@ -391,7 +395,7 @@ describe('没有落地页的预置动作', () => {
     // 指向不收录的生成页，须标成操作入口，否则构建期链接图检查（check:links）判为正文链到不可索引页
     const cta = html.match(new RegExp(`<a[^>]*href="/create\\?meme=${fixture.id}"[^>]*>`))?.[0]
     expect(cta).toContain('data-link-zone="action"')
-    for (const meme of memes.filter((item) => !hasLanding(item)))
+    for (const meme of presets)
       expect(render(<MemeLanding meme={other} hosted={[]} />)).not.toContain(meme.card.image)
   })
 

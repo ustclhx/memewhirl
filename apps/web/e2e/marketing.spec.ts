@@ -3,7 +3,7 @@ import templateConfig from '../../../template.config.ts'
 import { hasLanding, landingMemes, memePage, memes } from '../src/features/memes/config.ts'
 import { memePageHref, memePath } from '../src/features/memes/layout.ts'
 import { getQueueCopy } from '../src/features/memes/queue-copy.ts'
-import { message } from './fixtures.ts'
+import { hydrated, message } from './fixtures.ts'
 import { defaultLocale, otherLocales, urlPrefix } from './locales.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -86,11 +86,65 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     }
   })
 
-  test(`预置动作在宿主落地页的区块里，不进导航，生成页可选（${lang}）`, async ({ page }) => {
+  test(`导航列出每个有落地页的梗，生成页可选全部梗（${lang}）`, async ({ page }) => {
+    await page.goto(prefix || '/')
     const nav = page.getByRole('navigation', {
       name: message('marketing_nav_label', lang),
       exact: true,
     })
+    for (const meme of landingMemes)
+      await expect(nav.locator(`a[href="${prefix}${memePath(meme.slug)}"]`)).toHaveCount(1)
+    for (const meme of memes.filter((item) => !hasLanding(item)))
+      await expect(nav.locator(`a[href*="${meme.id}"]`)).toHaveCount(0)
+    const last = memes[memes.length - 1]
+    if (!last) throw new Error('梗配置为空')
+    await page.goto(`${prefix}/create?meme=${last.id}`)
+    const picker = page.getByRole('group', { name: message('memes_meme', lang) })
+    await expect(picker.getByRole('radio')).toHaveCount(memes.length)
+    await expect(picker.getByRole('radio', { name: last.name })).toBeChecked()
+  })
+
+  // 菜单与桌面导航在 1024 切换：768、1023 走菜单，1024 起显示桌面导航
+  for (const width of [768, 1023]) {
+    test(`${width} 宽用菜单：能点最后一个梗和账户入口（${lang}）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const last = landingMemes[landingMemes.length - 1]
+      if (!last) throw new Error('没有有落地页的梗')
+      const open = () =>
+        page.getByRole('button', { name: message('memes_menu_open', lang), exact: true })
+      const menu = page.getByRole('navigation', { name: message('memes_menu_title', lang) })
+      await page.goto(prefix || '/')
+      await hydrated(page)
+      await expect(
+        page.getByRole('navigation', { name: message('marketing_nav_label', lang), exact: true }),
+      ).toBeHidden()
+      await open().click()
+      await menu.locator(`a[href="${prefix}${memePath(last.slug)}"]`).click()
+      await expect(page).toHaveURL(`${prefix}${memePath(last.slug)}`)
+      await hydrated(page)
+      await open().click()
+      await page.getByRole('link', { name: message('marketing_nav_sign_in', lang) }).click()
+      await expect(page).toHaveURL(new RegExp(`${prefix}/login`))
+    })
+  }
+
+  test(`1024 宽显示桌面导航，不显示菜单按钮（${lang}）`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 })
+    await page.goto(prefix || '/')
+    await hydrated(page)
+    const nav = page.getByRole('navigation', {
+      name: message('marketing_nav_label', lang),
+      exact: true,
+    })
+    await expect(nav).toBeVisible()
+    for (const meme of landingMemes)
+      await expect(nav.locator(`a[href="${prefix}${memePath(meme.slug)}"]`)).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: message('memes_menu_open', lang), exact: true }),
+    ).toBeHidden()
+  })
+
+  test(`预置动作在宿主落地页的区块里（${lang}）`, async ({ page }) => {
     const hosted = memes.filter((item) => !hasLanding(item))
     test.skip(hosted.length === 0, '配置里没有预置动作')
     for (const meme of hosted) {
@@ -102,16 +156,7 @@ for (const lang of [defaultLocale, ...otherLocales]) {
       await expect(section.locator(`a[href="${prefix}/create?meme=${meme.id}"]`)).toHaveText(
         message('memes_landing_cta', lang).replace('{name}', meme.name.toLowerCase()),
       )
-      await expect(nav.locator(`a[href*="${meme.id}"]`)).toHaveCount(0)
     }
-    for (const meme of landingMemes)
-      await expect(nav.locator(`a[href="${prefix}${memePath(meme.slug)}"]`)).toHaveCount(1)
-    const [first] = hosted
-    if (!first) return
-    await page.goto(`${prefix}/create?meme=${first.id}`)
-    const picker = page.getByRole('group', { name: message('memes_meme', lang) })
-    await expect(picker.getByRole('radio')).toHaveCount(memes.length)
-    await expect(picker.getByRole('radio', { name: first.name })).toBeChecked()
   })
 
   test(`定价首屏说明一次性购买，常见问题说明排队规则（${lang}）`, async ({ page }) => {

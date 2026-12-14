@@ -9,7 +9,7 @@ import { defaultLocale, enabledLocales, urlPrefix } from './locales.ts'
 
 // 页面、站点地图和分享图只输出实际启用的语言（关多语言时只有默认语言）
 const locales = enabledLocales
-// 只有有落地页的梗进公开页、站点地图和分享图；预置动作（如 Headbop）只在宿主页里有区块
+// 只有有落地页的梗进公开页、站点地图和分享图；预置动作只在宿主页里有区块
 const memePaths = landingMemes.map((meme) => memePath(meme.slug))
 const hostedIds = memes.filter((meme) => !hasLanding(meme)).map((meme) => meme.id)
 const publicPaths = [
