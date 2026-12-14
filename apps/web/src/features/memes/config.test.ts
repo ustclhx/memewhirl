@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { log } from '@memewhirl/shared/log'
 import { describe, expect, it, vi } from 'vitest'
-import { hasLanding, landingMemes, memePage, memes } from './config.ts'
+import { findMeme, hasLanding, landingMemes, memePage, memes } from './config.ts'
 import { readMemePrompt } from './prompt.server.ts'
 import { memeServerConfig } from './server-config.server.ts'
 
@@ -24,9 +24,12 @@ describe('梗配置', () => {
     for (const meme of landingMemes) expect(meme.slug).toMatch(/^[a-z0-9-]+$/)
   })
 
+  it('产品决策（事项 282）：Headbop 暂不开独立页，作为跳舞页里的预置动作；开独立页时改这条', () => {
+    expect(findMeme('headbop')).toMatchObject({ host: 'dance' })
+  })
+
   it('预置动作的宿主是有落地页的梗，锚点就是梗 id，不与宿主页已有的区块 id 冲突', () => {
     const hosted = memes.filter((meme) => !hasLanding(meme))
-    expect(hosted.map((meme) => meme.id)).toContain('headbop')
     for (const meme of hosted) {
       const host = landingMemes.find((item) => item.id === meme.host)
       expect(host, `${meme.id} 的 host 必须是有落地页的梗`).toBeDefined()

@@ -166,16 +166,22 @@ export function hasLanding(meme: MemePublic): meme is LandingMeme {
 export const landingMemes: readonly LandingMeme[] = memes.filter(hasLanding)
 
 /** 梗在公开站上的入口：自己的落地页，或宿主落地页里的区块（hash 为区块锚点） */
-export function memePage(meme: MemePublic): { readonly slug: string; readonly hash?: string } {
+export function memePage(
+  meme: MemePublic,
+  landings: readonly LandingMeme[] = landingMemes,
+): { readonly slug: string; readonly hash?: string } {
   if (hasLanding(meme)) return { slug: meme.slug }
-  const host = landingMemes.find((item) => item.id === meme.host)
+  const host = landings.find((item) => item.id === meme.host)
   if (!host) throw new Error(`Meme ${meme.id} has no landing host`)
   return { slug: host.slug, hash: meme.id }
 }
 
 /** 宿主落地页里展示的预置动作 */
-export function hostedMemes(host: LandingMeme): readonly HostedMeme[] {
-  return memes.filter((meme): meme is HostedMeme => meme.host === host.id)
+export function hostedMemes(
+  host: LandingMeme,
+  catalog: readonly MemePublic[] = memes,
+): readonly HostedMeme[] {
+  return catalog.filter((meme): meme is HostedMeme => meme.host === host.id)
 }
 
 /** 生成页标题 */

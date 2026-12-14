@@ -11,8 +11,8 @@ import { signInDestination } from '../auth/auth-client.ts'
 import { isPrerenderedPath } from '../marketing/prerender.ts'
 import { ogImagePath, SITE_OG_IMAGE } from '../seo/metadata.ts'
 import { projectPages } from '../seo/pages.project.ts'
-import { hasLanding, landingMemes, memePage, memes } from './config.ts'
-import { memeGridLayout, memePickerClass } from './layout.ts'
+import { hasLanding, hostedMemes, landingMemes, memePage, memes } from './config.ts'
+import { memeGridLayout, memePath, memePickerClass } from './layout.ts'
 import { reportBody, validateReport } from './report.ts'
 import {
   canShareVideo,
@@ -23,6 +23,7 @@ import {
 } from './share.ts'
 import { generateAction, type MemeTaskView, selectedFormMeme, stageFromTask } from './stage.ts'
 import { MEME_TERMS_VERSION } from './terms.ts'
+import type { HostedMeme } from './types.ts'
 import { CreateForm, type CreateFormProps } from './ui/create-view.tsx'
 import { generationClosedNotice, HomeHero } from './ui/home.tsx'
 import { MemeLanding } from './ui/landing.tsx'
@@ -322,10 +323,12 @@ describe('梗落地页由配置生成', () => {
   it('每个有落地页的梗一页、带专属分享图并预渲染；投诉页与其他页面用通用分享图', () => {
     const pages = projectPages(context)
     for (const meme of landingMemes) {
-      const page = pages.find((item) => item.path === `/${meme.slug}`)
+      const page = pages.find((item) => item.path === memePath(meme.slug))
       expect(page).toMatchObject({ title: meme.landing.title, parent: '/' })
-      expect(ogImagePath({ path: `/${meme.slug}`, locale: 'en' })).toBe(`/og/en/${meme.slug}.png`)
-      expect(isPrerenderedPath(`/${meme.slug}`, ['en'])).toBe(true)
+      expect(ogImagePath({ path: memePath(meme.slug), locale: 'en' })).toBe(
+        `/og/en${memePath(meme.slug)}.png`,
+      )
+      expect(isPrerenderedPath(memePath(meme.slug), ['en'])).toBe(true)
     }
     expect(pages.some((item) => item.path === '/report')).toBe(true)
     expect(isPrerenderedPath('/report', ['en'])).toBe(true)
@@ -339,48 +342,64 @@ describe('没有落地页的预置动作', () => {
   const context = { locale: 'en', defaultLocale: 'en', now: new Date() } as Parameters<
     typeof projectPages
   >[0]
-  const hosted = memes.filter((meme) => !hasLanding(meme))
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
   const render = (node: React.ReactNode) =>
     renderToString(<RouterContextProvider router={router}>{node}</RouterContextProvider>)
+  const [host, other] = landingMemes
+  if (!host || !other) throw new Error('need two landing memes')
+  // 通用行为用测试夹具验证，不依赖配置里当前有哪个预置动作
+  const fixture: HostedMeme = {
+    id: 'fixture-preset',
+    host: host.id,
+    name: 'Fixture',
+    title: 'Fixture preset',
+    intro: 'fixture intro',
+    credits: 8,
+    card: { line: 'fixture line', image: '/fixture/card.jpg' },
+    example: {
+      video: '/fixture/example.mp4',
+      poster: '/fixture/poster.jpg',
+      width: 512,
+      height: 910,
+    },
+  }
 
-  it('不进站点地图、预渲染、分享图和相关页，地址不出现在任何公开页清单', () => {
-    expect(hosted.length).toBeGreaterThan(0)
+  it('配置里的预置动作不进站点地图、预渲染、分享图和相关页', () => {
     const pages = projectPages(context)
-    for (const meme of hosted) {
-      const { slug, hash } = memePage(meme)
+    for (const meme of memes.filter((item) => !hasLanding(item))) {
       for (const page of pages) {
         expect(page.path).not.toContain(meme.id)
         for (const related of page.related ?? []) expect(related).not.toContain(meme.id)
       }
       expect(isPrerenderedPath(`/${meme.id}`, ['en'])).toBe(false)
       expect(ogImagePath({ path: `/${meme.id}`, locale: 'en' })).toBe(SITE_OG_IMAGE)
-      expect(landingMemes.some((item) => item.slug === slug)).toBe(true)
-      expect(hash).toBe(meme.id)
     }
+  })
+
+  it('入口指向宿主落地页的区块锚点', () => {
+    expect(memePage(fixture)).toEqual({ slug: host.slug, hash: fixture.id })
+    expect(() => memePage({ ...fixture, host: 'missing' })).toThrow()
   })
 
   it('宿主落地页有它的区块（示例、说明和生成入口），其他落地页的 More memes 不列它', () => {
-    for (const meme of hosted) {
-      const host = landingMemes.find((item) => item.id === meme.host)
-      if (!host) throw new Error('missing host')
-      const html = render(<MemeLanding meme={host} />)
-      expect(html).toContain(`id="${meme.id}"`)
-      expect(html).toContain(`poster="${meme.example.poster}"`)
-      expect(html).toContain(`href="/create?meme=${meme.id}"`)
-      for (const other of landingMemes.filter((item) => item.id !== host.id))
-        expect(render(<MemeLanding meme={other} />)).not.toContain(meme.card.image)
-    }
+    expect(hostedMemes(host, [...landingMemes, fixture])).toEqual([fixture])
+    expect(hostedMemes(other, [...landingMemes, fixture])).toEqual([])
+    const html = render(<MemeLanding meme={host} hosted={[fixture]} />)
+    expect(html).toContain(`id="${fixture.id}"`)
+    expect(html).toContain(fixture.intro)
+    expect(html).toContain(`poster="${fixture.example.poster}"`)
+    expect(html).toContain(`href="/create?meme=${fixture.id}"`)
+    for (const meme of memes.filter((item) => !hasLanding(item)))
+      expect(render(<MemeLanding meme={other} hosted={[]} />)).not.toContain(meme.card.image)
   })
 
   it('生成页梗选项列出全部梗，包括预置动作', () => {
-    const [meme] = hosted
-    if (!meme) throw new Error('missing hosted meme')
+    const catalog = [...landingMemes, fixture]
     const noop = () => {}
     const html = render(
       <CreateForm
-        memes={memes}
-        meme={meme}
+        memes={catalog}
+        meme={fixture}
         onSelectMeme={noop}
         upload={{ kind: 'empty' }}
         onFile={noop}
@@ -393,8 +412,8 @@ describe('没有落地页的预置动作', () => {
         error={null}
       />,
     )
-    for (const item of memes) expect(html).toContain(`value="${item.id}"`)
-    expect(html).toMatch(new RegExp(`checked="" value="${meme.id}"`))
+    for (const item of catalog) expect(html).toContain(`value="${item.id}"`)
+    expect(html).toMatch(new RegExp(`checked="" value="${fixture.id}"`))
   })
 })
 

@@ -1,5 +1,6 @@
 import { localePrefix, prefixLocale } from '../i18n/locale-url.ts'
 import { landingMemes } from '../memes/config.ts'
+import { memePath } from '../memes/layout.ts'
 
 /**
  * 预渲染范围（openspec add-marketing-i18n-seo design.md 决策 2）：首页、博客、法律页与文档页在构建期
@@ -12,7 +13,7 @@ export const PRERENDERED_PREFIXES = ['/blog', '/legal', '/docs', '/guides'] as c
 
 /** 本项目另外预渲染的公开页：梗落地页（按梗配置生成）与投诉页。都不读数据库。 */
 export const PRERENDERED_PROJECT_PATHS: readonly string[] = [
-  ...landingMemes.map((meme) => `/${meme.slug}`),
+  ...landingMemes.map((meme) => memePath(meme.slug)),
   '/report',
 ]
 

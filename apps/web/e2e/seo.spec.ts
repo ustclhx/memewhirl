@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
 import { hasLanding, landingMemes, memes } from '../src/features/memes/config.ts'
+import { memePath } from '../src/features/memes/layout.ts'
 import { NOINDEX_ROBOTS_TXT, NOINDEX_VALUE } from '../src/features/seo/indexing.ts'
 import { fitsWithBrand } from '../src/features/seo/page-title.ts'
 import { hydrated, message } from './fixtures.ts'
@@ -9,7 +10,7 @@ import { defaultLocale, enabledLocales, urlPrefix } from './locales.ts'
 // 页面、站点地图和分享图只输出实际启用的语言（关多语言时只有默认语言）
 const locales = enabledLocales
 // 只有有落地页的梗进公开页、站点地图和分享图；预置动作（如 Headbop）只在宿主页里有区块
-const memePaths = landingMemes.map((meme) => `/${meme.slug}`)
+const memePaths = landingMemes.map((meme) => memePath(meme.slug))
 const hostedIds = memes.filter((meme) => !hasLanding(meme)).map((meme) => meme.id)
 const publicPaths = [
   '/',

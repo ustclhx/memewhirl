@@ -9,7 +9,14 @@ import { GenerationClosedLine, MemeCards, pageContainer } from './home.tsx'
 import { ExampleTile } from './media.tsx'
 
 /** 梗落地页：两行 h1、导语、生成入口、示例视频、本页的预置动作、常见问题和其他梗（design D10） */
-export function MemeLanding({ meme }: { meme: LandingMeme }) {
+export function MemeLanding({
+  meme,
+  hosted = hostedMemes(meme),
+}: {
+  meme: LandingMeme
+  /** 本页的预置动作；默认取梗配置，测试可传夹具 */
+  hosted?: readonly HostedMeme[]
+}) {
   const others = landingMemes.filter((item) => item.id !== meme.id)
   return (
     <>
@@ -40,7 +47,7 @@ export function MemeLanding({ meme }: { meme: LandingMeme }) {
           </div>
         </div>
       </section>
-      {hostedMemes(meme).map((item) => (
+      {hosted.map((item) => (
         <HostedMemeSection key={item.id} meme={item} />
       ))}
       {meme.landing.faq.length > 0 && (

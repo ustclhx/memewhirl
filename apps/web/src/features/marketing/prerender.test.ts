@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { isPrerenderedPath, prerenderEntryPages } from './prerender.ts'
+import { landingMemes } from '../memes/config.ts'
+import { memePath } from '../memes/layout.ts'
+import { isPrerenderedPath, PRERENDERED_PROJECT_PATHS, prerenderEntryPages } from './prerender.ts'
 
 const locales = ['en', 'zh']
 
@@ -17,6 +19,13 @@ describe('预渲染范围（tasks.md 3.1、3.3）', () => {
     for (const path of ['/pricing', '/zh/pricing', '/login', '/app', '/blogger', '/fr/blog']) {
       expect(isPrerenderedPath(path, locales), path).toBe(false)
     }
+  })
+
+  it('项目预渲染页恰好是有落地页的梗与投诉页，预置动作不产生地址', () => {
+    expect([...PRERENDERED_PROJECT_PATHS].sort()).toEqual(
+      [...landingMemes.map((meme) => memePath(meme.slug)), '/report'].sort(),
+    )
+    for (const path of PRERENDERED_PROJECT_PATHS) expect(path).toMatch(/^\/[a-z0-9-]+$/)
   })
 
   it('入口为各语言首页：默认语言无前缀', () => {
