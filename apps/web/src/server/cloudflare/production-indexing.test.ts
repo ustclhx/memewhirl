@@ -184,16 +184,12 @@ async function renderThroughRealRouter(request: Request): Promise<Response> {
   const leafRoute = leaf ? router.routesById[leaf.routeId] : undefined
   const renderHtml = async () => {
     await router.load()
-    // 与 Start 处理器一致：路由加载得到重定向（如带末尾斜杠的地址）时直接返回 307 与 Location，不渲染页面
+    // 与 Start 处理器一致：路由加载得到重定向（如带末尾斜杠的地址）时直接返回路由器给出的原始响应，
+    // 状态、Location 和其他头都不重建，这样真实跳转状态或头变动时断言能看到
     const serverResult = (
-      router as unknown as {
-        _serverResult?: { type: string; redirect?: { options: { href?: string; status?: number } } }
-      }
+      router as unknown as { _serverResult?: { type: string; redirect?: Response } }
     )._serverResult
-    if (serverResult?.type === 'redirect' && serverResult.redirect) {
-      const { href, status } = serverResult.redirect.options
-      return new Response(null, { status: status ?? 307, headers: { location: href ?? '/' } })
-    }
+    if (serverResult?.type === 'redirect' && serverResult.redirect) return serverResult.redirect
     const broken = router.state.matches.find(
       (match) => match.status === 'error' || match.status === 'notFound',
     )
