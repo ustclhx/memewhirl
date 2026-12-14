@@ -1,7 +1,7 @@
 import type { AnyRouteMatch } from '@tanstack/react-router'
 import { templateConfig } from '../../server/template-config.ts'
 import { isAppAreaPath } from '../i18n/app-area.ts'
-import { localePath, pageXDefaultLocale } from '../i18n/locale-url.ts'
+import { localePath, pageXDefaultLocale, prefixLocale } from '../i18n/locale-url.ts'
 import { landingMemes } from '../memes/config.ts'
 import { memePath } from '../memes/layout.ts'
 import { documentTitle } from './document-title.ts'
@@ -182,9 +182,33 @@ export function staticPage(path: string, locale: string): SeoPage {
   }
 }
 
-/** 私密区域和整站不收录（features/seo/indexing.ts）时输出 robots noindex；预渲染页在构建时写入同一结果 */
+/**
+ * 认证与账号流程页（登录、注册、找回与重置密码、邮箱验证、邀请）：公开可达但不该被收录。
+ * 它们不属于应用区前缀（APP_AREA_PREFIXES 同时决定语言路由，不能加），所以只在这里按 SEO 判断。
+ */
+export const AUTH_PAGE_PATHS = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/accept-invitation',
+] as const
+
+/** 去掉语言前缀后是否为认证流程页；pathname 不含查询参数，带 ?redirect= 的地址同样命中 */
+export function isAuthPagePath(pathname: string): boolean {
+  const [, first = '', ...rest] = pathname.split('/')
+  // 不看 i18n.enabled：多语言开关以后打开时，带前缀的认证页也立即覆盖
+  const bare = prefixLocale(first, templateConfig.i18n.locales) ? `/${rest.join('/')}` : pathname
+  const normalized = bare.length > 1 ? bare.replace(/\/+$/, '') : bare
+  return AUTH_PAGE_PATHS.some((path) => normalized === path)
+}
+
+/** 私密区域、认证流程页和整站不收录（features/seo/indexing.ts）时输出 robots noindex；预渲染页在构建时写入同一结果 */
 export function privateMeta(path: string, indexing: boolean = searchIndexingAllowed()) {
-  return isAppAreaPath(path) || !indexing ? [{ name: 'robots', content: NOINDEX_VALUE }] : []
+  return isAppAreaPath(path) || isAuthPagePath(path) || !indexing
+    ? [{ name: 'robots', content: NOINDEX_VALUE }]
+    : []
 }
 
 /** URL 由根 loader 读取运行时 APP_URL，下发客户端后也用于路由切换。 */

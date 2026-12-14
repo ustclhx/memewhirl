@@ -50,6 +50,7 @@ import {
 } from './features/notifications/operations.ts'
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
 import { noindexRobotsResponse, searchIndexingAllowed } from './features/seo/indexing.ts'
+import { isAuthPagePath } from './features/seo/metadata.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from './security-headers.ts'
@@ -101,7 +102,8 @@ export default {
       analyticsOrigin: plausibleSite(templateConfig.features.analytics, env)?.origin,
       clarity: Boolean(templateConfig.analytics.clarityProjectId.trim()),
       pvuv: pvuvSite(templateConfig.features.analytics, env) !== null,
-      noindex: !searchIndexingAllowed(),
+      // 认证流程页（含 /login/ 这类先 307 再跳转的地址）按原始请求路径加头：根布局 head 拦不到重定向响应
+      noindex: !searchIndexingAllowed() || isAuthPagePath(new URL(request.url).pathname),
     }
     return withSecurityNonce(nonce, () =>
       withLogContext(context, async () => {
