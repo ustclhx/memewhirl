@@ -196,7 +196,7 @@ export const AUTH_PAGE_PATHS = [
 ] as const
 
 /** 去掉语言前缀后是否为认证流程页；pathname 不含查询参数，带 ?redirect= 的地址同样命中 */
-function isAuthPagePath(pathname: string): boolean {
+export function isAuthPagePath(pathname: string): boolean {
   const [, first = '', ...rest] = pathname.split('/')
   // 不看 i18n.enabled：多语言开关以后打开时，带前缀的认证页也立即覆盖
   const bare = prefixLocale(first, templateConfig.i18n.locales) ? `/${rest.join('/')}` : pathname

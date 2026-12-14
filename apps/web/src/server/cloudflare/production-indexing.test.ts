@@ -184,6 +184,16 @@ async function renderThroughRealRouter(request: Request): Promise<Response> {
   const leafRoute = leaf ? router.routesById[leaf.routeId] : undefined
   const renderHtml = async () => {
     await router.load()
+    // 与 Start 处理器一致：路由加载得到重定向（如带末尾斜杠的地址）时直接返回 307 与 Location，不渲染页面
+    const serverResult = (
+      router as unknown as {
+        _serverResult?: { type: string; redirect?: { options: { href?: string; status?: number } } }
+      }
+    )._serverResult
+    if (serverResult?.type === 'redirect' && serverResult.redirect) {
+      const { href, status } = serverResult.redirect.options
+      return new Response(null, { status: status ?? 307, headers: { location: href ?? '/' } })
+    }
     const broken = router.state.matches.find(
       (match) => match.status === 'error' || match.status === 'notFound',
     )
@@ -310,6 +320,15 @@ const publicPaths = [
   ...landingMemes.map((meme) => memePath(meme.slug)),
 ]
 const privatePaths = ['/app/me', '/account', '/admin']
+const slashRedirects: [string, string][] = [
+  ['/login/', '/login'],
+  ['/login/?redirect=%2Fapp', '/login?redirect=%2Fapp'],
+  ['/register/', '/register'],
+  ['/forgot-password/', '/forgot-password'],
+  ['/reset-password/', '/reset-password'],
+  ['/verify-email/', '/verify-email'],
+  ['/accept-invitation/', '/accept-invitation'],
+]
 const authPaths = [
   '/login',
   '/login?redirect=%2Fapp',
@@ -355,11 +374,39 @@ describe.each(['cloudflare', 'node'] as const)(
 
     it('认证流程页（登录含 ?redirect=、注册、找回与重置密码、邮箱验证）真实 HTML 带 noindex, nofollow，且不进站点地图', async () => {
       const sitemap = await (await fetchEntry(target, '/sitemap.xml')).text()
+      // 按 <loc> 解析出路径后精确比对，不误伤 /login-help 这类将来可收录的相近路径
+      const sitemapPaths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+        (match) => new URL(match[1] as string).pathname,
+      )
+      expect(sitemapPaths.length).toBeGreaterThan(0)
+      for (const path of [...authPaths.map((p) => p.split('?')[0] as string), '/accept-invitation'])
+        expect(sitemapPaths, path).not.toContain(path)
       for (const path of authPaths) {
-        expect(sitemap, path).not.toContain(path.split('?')[0] as string)
         const response = await fetchEntry(target, path)
         expect(response.status, path).toBe(200)
         expect(robotsMetaContents(await response.text()), path).toEqual([NOINDEX_VALUE])
+      }
+    })
+
+    it('带末尾斜杠的认证地址：307 第一跳保留 Location 与查询参数，并带 X-Robots-Tag；最终页面也带 noindex', async () => {
+      for (const [from, location] of slashRedirects) {
+        const first = await fetchEntry(target, from)
+        expect(first.status, from).toBe(307)
+        expect(first.headers.get('location'), from).toBe(location)
+        expect(first.headers.get('x-robots-tag'), from).toBe(NOINDEX_VALUE)
+        const final = await fetchEntry(target, location)
+        expect(final.headers.get('x-robots-tag'), location).toBe(NOINDEX_VALUE)
+        if (!location.startsWith('/accept-invitation')) {
+          expect(final.status, location).toBe(200)
+          expect(robotsMetaContents(await final.text()), location).toEqual([NOINDEX_VALUE])
+        }
+      }
+    })
+
+    it('名字相近但不在认证列表里的路径不带 X-Robots-Tag', async () => {
+      for (const path of ['/login-help', '/registered', '/pricing']) {
+        const response = await fetchEntry(target, path)
+        expect(response.headers.get('x-robots-tag'), path).toBeNull()
       }
     })
 
