@@ -2,15 +2,15 @@ import { BrandButton } from '@memewhirl/ui/project'
 import { Link } from '@tanstack/react-router'
 import { m } from '../../../paraglide/messages.js'
 import { PageBreadcrumb, staticTrail } from '../../marketing/page-links.tsx'
-import { memes } from '../config.ts'
+import { hostedMemes, landingMemes } from '../config.ts'
 import { memePath } from '../layout.ts'
-import type { MemePublic } from '../types.ts'
+import type { HostedMeme, LandingMeme } from '../types.ts'
 import { GenerationClosedLine, MemeCards, pageContainer } from './home.tsx'
 import { ExampleTile } from './media.tsx'
 
-/** 梗落地页：两行 h1、导语、生成入口、示例视频、常见问题和其他梗（design D10） */
-export function MemeLanding({ meme }: { meme: MemePublic }) {
-  const others = memes.filter((item) => item.id !== meme.id)
+/** 梗落地页：两行 h1、导语、生成入口、示例视频、本页的预置动作、常见问题和其他梗（design D10） */
+export function MemeLanding({ meme }: { meme: LandingMeme }) {
+  const others = landingMemes.filter((item) => item.id !== meme.id)
   return (
     <>
       <section className="pt-6">
@@ -40,6 +40,9 @@ export function MemeLanding({ meme }: { meme: MemePublic }) {
           </div>
         </div>
       </section>
+      {hostedMemes(meme).map((item) => (
+        <HostedMemeSection key={item.id} meme={item} />
+      ))}
       {meme.landing.faq.length > 0 && (
         <section aria-labelledby="faq-title" className="pt-16">
           <div className={`${pageContainer} grid gap-12`}>
@@ -70,5 +73,35 @@ export function MemeLanding({ meme }: { meme: MemePublic }) {
         </section>
       )}
     </>
+  )
+}
+
+/** 宿主页里的预置动作区块：示例、一句说明和生成入口；首页卡片经锚点 #<id> 链到这里 */
+function HostedMemeSection({ meme }: { meme: HostedMeme }) {
+  return (
+    <section id={meme.id} aria-labelledby={`${meme.id}-title`} className="scroll-mt-4 pt-16">
+      <div className={`${pageContainer} grid items-center gap-12 lg:grid-cols-2`}>
+        <div className="grid content-start justify-items-start gap-6">
+          <h2
+            id={`${meme.id}-title`}
+            className="font-display text-poster-md uppercase md:text-poster-lg"
+          >
+            {meme.name}
+          </h2>
+          <p className="max-w-xl text-heading text-muted-foreground">{meme.intro}</p>
+          <BrandButton asChild>
+            <Link to="/create" search={{ meme: meme.id }}>
+              {m.memes_landing_cta({ name: meme.name.toLowerCase() })}
+            </Link>
+          </BrandButton>
+          <p className="text-body text-muted-foreground">
+            {m.memes_card_credits({ count: meme.credits })}
+          </p>
+        </div>
+        <div className="flex justify-center lg:justify-end">
+          <ExampleTile meme={meme} />
+        </div>
+      </div>
+    </section>
   )
 }

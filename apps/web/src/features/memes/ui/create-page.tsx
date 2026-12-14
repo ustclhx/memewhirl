@@ -6,7 +6,7 @@ import { sessionEndMessage } from '../../auth/session-end.ts'
 import { usePageLocale } from '../../i18n/page-locale.ts'
 import { getMemeAccount, type MemeAccount } from '../account.functions.ts'
 import { publishAccount } from '../account-events.ts'
-import { findMeme, memes } from '../config.ts'
+import { findMeme, memes, memeTitle } from '../config.ts'
 import { acceptTerms, getMemeTask, MEME_TERMS_VERSION, submitMeme } from '../generate.functions.ts'
 import { createPath } from '../layout.ts'
 import { fetchTaskProgress, pollMemeTask } from '../polling.ts'
@@ -352,7 +352,7 @@ export function CreatePage({
 
   return (
     <CreateLayout
-      title={meme.landing.title}
+      title={memeTitle(meme)}
       form={
         <CreateForm
           memes={memes}

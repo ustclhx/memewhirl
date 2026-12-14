@@ -15,4 +15,9 @@ export const memeServerConfig: Readonly<Record<MemeId, MemeServer>> = {
     modelKey: 'meme-dance',
     fixedParams: {},
   },
+  // 跳舞页里的预置动作，同一模型和定价
+  headbop: {
+    modelKey: 'meme-dance',
+    fixedParams: {},
+  },
 }

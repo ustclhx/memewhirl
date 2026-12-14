@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ImageResponse } from 'cf-workers-og/node'
-import type { MemePublic } from '../src/features/memes/types.ts'
+import type { LandingMeme } from '../src/features/memes/types.ts'
 
 const brand = {
   stage: '#0c0c10',
@@ -19,7 +19,7 @@ const brand = {
 const displayFont = { fontFamily: 'Anton', fontWeight: 400 } as const
 const bodyFont = 'Archivo'
 
-type OgCopy = Omit<MemePublic['og'], 'tag' | 'image'> & { tag?: string }
+type OgCopy = Omit<LandingMeme['og'], 'tag' | 'image'> & { tag?: string }
 type OgImage = { src: string; width: number; height: number }
 type OgRenderOptions = { publicDir: string; siteName: string }
 

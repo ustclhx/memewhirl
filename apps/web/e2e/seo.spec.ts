@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { memes } from '../src/features/memes/config.ts'
+import { hasLanding, landingMemes, memes } from '../src/features/memes/config.ts'
 import { NOINDEX_ROBOTS_TXT, NOINDEX_VALUE } from '../src/features/seo/indexing.ts'
 import { fitsWithBrand } from '../src/features/seo/page-title.ts'
 import { hydrated, message } from './fixtures.ts'
@@ -8,7 +8,9 @@ import { defaultLocale, enabledLocales, urlPrefix } from './locales.ts'
 
 // 页面、站点地图和分享图只输出实际启用的语言（关多语言时只有默认语言）
 const locales = enabledLocales
-const memePaths = memes.map((meme) => `/${meme.slug}`)
+// 只有有落地页的梗进公开页、站点地图和分享图；预置动作（如 Headbop）只在宿主页里有区块
+const memePaths = landingMemes.map((meme) => `/${meme.slug}`)
+const hostedIds = memes.filter((meme) => !hasLanding(meme)).map((meme) => meme.id)
 const publicPaths = [
   '/',
   '/pricing',
@@ -177,6 +179,7 @@ test('地图发布过滤、robots 与 构建期 PNG 输出', async ({ request })
   }
   for (const path of ['/app', '/admin', '/api', 'draft-example', 'scheduled-example'])
     expect(xml).not.toContain(path)
+  for (const id of hostedIds) expect(xml).not.toContain(id)
   // 非正式站禁止抓取全站；正式站的禁止路径与站点地图由 production-indexing.test.ts 检查
   expect(await (await request.get('/robots.txt')).text()).toBe(NOINDEX_ROBOTS_TXT)
   // 梗页各有专属分享图，其余公开页共用 public/og.png（metadata.ts 的 ogImagePath）

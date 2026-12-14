@@ -7,7 +7,7 @@ import { templateConfig } from '../../server/template-config.ts'
 import { signedInHint } from '../i18n/home-locale.ts'
 import { getMemeAccount, type MemeAccount } from '../memes/account.functions.ts'
 import { onAccount } from '../memes/account-events.ts'
-import { memes } from '../memes/config.ts'
+import { landingMemes } from '../memes/config.ts'
 import { site } from './site.ts'
 
 // 触屏上链接自身上下内边距撑到 44（20 + 12 × 2），文字与左右间距不变；鼠标设备不变（add-ui-touch-targets 5.8）
@@ -49,8 +49,8 @@ export function useHeaderAccount(): MemeAccount | null {
 
 function navItems() {
   return [
-    // 导航按梗配置生成：加梗只改配置
-    ...memes.map((meme) => ({
+    // 导航按梗配置生成：加梗只改配置；预置动作没有自己的页面，不进导航
+    ...landingMemes.map((meme) => ({
       key: meme.id,
       label: m.memes_nav_label({ name: meme.name }),
       link: { to: '/$memeSlug' as const, params: { memeSlug: meme.slug } },

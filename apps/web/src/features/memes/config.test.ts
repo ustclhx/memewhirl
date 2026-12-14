@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { log } from '@memewhirl/shared/log'
 import { describe, expect, it, vi } from 'vitest'
-import { memes } from './config.ts'
+import { hasLanding, landingMemes, memePage, memes } from './config.ts'
 import { readMemePrompt } from './prompt.server.ts'
 import { memeServerConfig } from './server-config.server.ts'
 
@@ -18,18 +18,30 @@ describe('梗配置', () => {
   it('公开与服务器两份 id 一一对应，id 与 slug 唯一且格式正确', () => {
     const ids = memes.map((meme) => meme.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(new Set(memes.map((meme) => meme.slug)).size).toBe(memes.length)
+    expect(new Set(landingMemes.map((meme) => meme.slug)).size).toBe(landingMemes.length)
     expect(Object.keys(memeServerConfig).sort()).toEqual([...ids].sort())
-    for (const meme of memes) {
-      expect(meme.id).toMatch(/^[a-z0-9-]+$/)
-      expect(meme.slug).toMatch(/^[a-z0-9-]+$/)
+    for (const meme of memes) expect(meme.id).toMatch(/^[a-z0-9-]+$/)
+    for (const meme of landingMemes) expect(meme.slug).toMatch(/^[a-z0-9-]+$/)
+  })
+
+  it('预置动作的宿主是有落地页的梗，锚点就是梗 id，不与宿主页已有的区块 id 冲突', () => {
+    const hosted = memes.filter((meme) => !hasLanding(meme))
+    expect(hosted.map((meme) => meme.id)).toContain('headbop')
+    for (const meme of hosted) {
+      const host = landingMemes.find((item) => item.id === meme.host)
+      expect(host, `${meme.id} 的 host 必须是有落地页的梗`).toBeDefined()
+      expect(memePage(meme)).toEqual({ slug: host?.slug, hash: meme.id })
+      expect(['faq', 'faq-title', 'more-title']).not.toContain(meme.id)
     }
+    for (const meme of landingMemes) expect(memePage(meme)).toEqual({ slug: meme.slug })
   })
 
   it('示例、卡片与分享图文件都存在，分享图标题每行不超过 9 个字母', () => {
-    for (const meme of memes) {
-      for (const path of [meme.example.video, meme.example.poster, meme.card.image, meme.og.image])
+    for (const meme of memes)
+      for (const path of [meme.example.video, meme.example.poster, meme.card.image])
         expect(existsSync(`${publicDir}${path}`), path).toBe(true)
+    for (const meme of landingMemes) {
+      expect(existsSync(`${publicDir}${meme.og.image}`), meme.og.image).toBe(true)
       for (const line of meme.og.title)
         expect(line.replace(/\s/g, '').length).toBeLessThanOrEqual(9)
     }
@@ -55,6 +67,7 @@ describe('梗配置', () => {
       dance: 'fixture dance',
       hug: 'fixture hug',
       sway: 'fixture sway',
+      headbop: 'fixture headbop',
     }
     const secret = JSON.stringify(fixtures)
     for (const meme of memes) {

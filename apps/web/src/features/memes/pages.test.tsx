@@ -11,7 +11,7 @@ import { signInDestination } from '../auth/auth-client.ts'
 import { isPrerenderedPath } from '../marketing/prerender.ts'
 import { ogImagePath, SITE_OG_IMAGE } from '../seo/metadata.ts'
 import { projectPages } from '../seo/pages.project.ts'
-import { memes } from './config.ts'
+import { hasLanding, landingMemes, memePage, memes } from './config.ts'
 import { memeGridLayout, memePickerClass } from './layout.ts'
 import { reportBody, validateReport } from './report.ts'
 import {
@@ -32,18 +32,22 @@ import { uploadMemePicture } from './upload.ts'
 // 梗生成第一版页面（openspec add-meme-generator-v1 任务组 5）的纯逻辑：版式、舞台状态、分享、落地页清单、投诉校验
 
 describe('Pick a meme 版式按卡片数决定', () => {
-  it('两张两列 16:9，三张及以上三列 4:3，手机始终一列', () => {
+  it('两张两列 16:9，三张三列 4:3，四张平板两列、宽桌面四列，五张起三列，手机始终一列', () => {
     expect(memeGridLayout(2)).toMatchObject({ columns: 2, imageClass: 'aspect-video' })
     expect(memeGridLayout(2).gridClass).toBe('grid-cols-1 md:grid-cols-2')
     expect(memeGridLayout(3)).toMatchObject({ columns: 3, imageClass: 'aspect-4/3' })
     expect(memeGridLayout(3).gridClass).toBe('grid-cols-1 md:grid-cols-3')
-    expect(memeGridLayout(4).columns).toBe(3)
+    expect(memeGridLayout(4)).toMatchObject({ columns: 4, imageClass: 'aspect-4/3' })
+    expect(memeGridLayout(4).gridClass).toBe('grid-cols-1 md:grid-cols-2 xl:grid-cols-4')
+    expect(memeGridLayout(5).columns).toBe(3)
     expect(memeGridLayout(1).gridClass).toBe('grid-cols-1 md:grid-cols-2')
   })
 
-  it('生成页梗选项按个数等分', () => {
+  it('生成页梗选项：三个以内一行，四个两行两列，五个起每行三个', () => {
     expect(memePickerClass(2)).toBe('grid-cols-2')
     expect(memePickerClass(3)).toBe('grid-cols-3')
+    expect(memePickerClass(4)).toBe('grid-cols-2')
+    expect(memePickerClass(5)).toBe('grid-cols-3')
   })
 })
 
@@ -315,9 +319,9 @@ describe('梗落地页由配置生成', () => {
     typeof projectPages
   >[0]
 
-  it('每个梗一页、带专属分享图并预渲染；投诉页与其他页面用通用分享图', () => {
+  it('每个有落地页的梗一页、带专属分享图并预渲染；投诉页与其他页面用通用分享图', () => {
     const pages = projectPages(context)
-    for (const meme of memes) {
+    for (const meme of landingMemes) {
       const page = pages.find((item) => item.path === `/${meme.slug}`)
       expect(page).toMatchObject({ title: meme.landing.title, parent: '/' })
       expect(ogImagePath({ path: `/${meme.slug}`, locale: 'en' })).toBe(`/og/en/${meme.slug}.png`)
@@ -328,6 +332,69 @@ describe('梗落地页由配置生成', () => {
     expect(isPrerenderedPath('/create', ['en'])).toBe(false)
     expect(ogImagePath({ path: '/', locale: 'en' })).toBe(SITE_OG_IMAGE)
     expect(ogImagePath({ path: '/pricing', locale: 'en' })).toBe(SITE_OG_IMAGE)
+  })
+})
+
+describe('没有落地页的预置动作', () => {
+  const context = { locale: 'en', defaultLocale: 'en', now: new Date() } as Parameters<
+    typeof projectPages
+  >[0]
+  const hosted = memes.filter((meme) => !hasLanding(meme))
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+  const render = (node: React.ReactNode) =>
+    renderToString(<RouterContextProvider router={router}>{node}</RouterContextProvider>)
+
+  it('不进站点地图、预渲染、分享图和相关页，地址不出现在任何公开页清单', () => {
+    expect(hosted.length).toBeGreaterThan(0)
+    const pages = projectPages(context)
+    for (const meme of hosted) {
+      const { slug, hash } = memePage(meme)
+      for (const page of pages) {
+        expect(page.path).not.toContain(meme.id)
+        for (const related of page.related ?? []) expect(related).not.toContain(meme.id)
+      }
+      expect(isPrerenderedPath(`/${meme.id}`, ['en'])).toBe(false)
+      expect(ogImagePath({ path: `/${meme.id}`, locale: 'en' })).toBe(SITE_OG_IMAGE)
+      expect(landingMemes.some((item) => item.slug === slug)).toBe(true)
+      expect(hash).toBe(meme.id)
+    }
+  })
+
+  it('宿主落地页有它的区块（示例、说明和生成入口），其他落地页的 More memes 不列它', () => {
+    for (const meme of hosted) {
+      const host = landingMemes.find((item) => item.id === meme.host)
+      if (!host) throw new Error('missing host')
+      const html = render(<MemeLanding meme={host} />)
+      expect(html).toContain(`id="${meme.id}"`)
+      expect(html).toContain(`poster="${meme.example.poster}"`)
+      expect(html).toContain(`href="/create?meme=${meme.id}"`)
+      for (const other of landingMemes.filter((item) => item.id !== host.id))
+        expect(render(<MemeLanding meme={other} />)).not.toContain(meme.card.image)
+    }
+  })
+
+  it('生成页梗选项列出全部梗，包括预置动作', () => {
+    const [meme] = hosted
+    if (!meme) throw new Error('missing hosted meme')
+    const noop = () => {}
+    const html = render(
+      <CreateForm
+        memes={memes}
+        meme={meme}
+        onSelectMeme={noop}
+        upload={{ kind: 'empty' }}
+        onFile={noop}
+        signInHref={null}
+        rights={false}
+        onRights={noop}
+        action={{ kind: 'generate', disabled: true }}
+        submitting={false}
+        onGenerate={noop}
+        error={null}
+      />,
+    )
+    for (const item of memes) expect(html).toContain(`value="${item.id}"`)
+    expect(html).toMatch(new RegExp(`checked="" value="${meme.id}"`))
   })
 })
 
@@ -457,7 +524,7 @@ describe('生成页上传', () => {
 })
 
 describe('真实生成暂未开放', () => {
-  const meme = memes[0]
+  const meme = landingMemes[0]
   if (!meme) throw new Error('missing meme')
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
   const render = (node: React.ReactNode) =>
