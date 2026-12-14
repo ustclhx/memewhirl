@@ -23,17 +23,13 @@ export const memes: readonly MemePublic[] = [
       intro: 'Turn a full-body picture into a short, silent dance video.',
       faq: [
         {
-          q: 'What pictures work for Dance?',
+          q: 'What pictures work?',
           a: 'Show the whole body in the frame. Works with artwork, pet pictures, or photos where everyone is 18+ and agrees.',
         },
         peopleFaq,
         {
           q: 'Does the video have music?',
           a: 'No. Videos are silent, so you can add your own sound when you post.',
-        },
-        {
-          q: 'What pictures work for Headbop?',
-          a: "Use a picture of one person or one pet facing the camera, waist up or full body (no group photos). Cartoons and drawings work too. If it's a photo of a real person, they must be 18+ and agree.",
         },
       ],
     },
@@ -130,23 +126,51 @@ export const memes: readonly MemePublic[] = [
     },
   },
   {
-    // 跳舞页里的预置动作，暂不开独立落地页
     id: 'headbop',
-    host: 'dance',
+    slug: 'head-bop-animation',
     name: 'Headbop',
-    title: 'AI Headbop Generator',
-    intro:
-      'Turn a picture of one person or one pet into a short, silent head-nodding video. Waist-up or full body works.',
     credits: 8,
     card: {
-      line: 'Make a headbop video from a picture of one person or one pet.',
+      line: 'Make a headbop animation from one picture.',
       image: '/memes/headbop/card.jpg',
+    },
+    createTitle: 'AI Headbop Generator',
+    landing: {
+      title: 'Head Bop Animation Maker – Headbop AI',
+      h1: ['HEAD BOP', 'ANIMATION'],
+      intro:
+        'Turn one picture of a pet, a cartoon or a person into a short, silent headbop animation. The head nods in place while the body stays still.',
+      faq: [
+        {
+          q: 'What does the headbop look like?',
+          a: 'The head nods up and down in place and the shoulders bounce lightly. The rest of the body stays still.',
+        },
+        {
+          q: 'What pictures work with this headbop maker?',
+          a: "Use one pet, cartoon or person facing the camera, waist up or full body. No group photos. Cartoons and drawings work best. Pets sometimes turn their head. If it's a photo of a real person, they must be 18+ and agree.",
+        },
+        peopleFaq,
+        {
+          q: 'How do I make a headbop animation?',
+          a: "Upload your picture, check the permission box and press Generate. Download the video once it's ready.",
+        },
+        {
+          q: 'Does the video have music?',
+          a: 'No. Videos are silent, so you can add your own sound when you post.',
+        },
+      ],
     },
     example: {
       video: '/memes/headbop/example.mp4',
       poster: '/memes/headbop/poster.jpg',
       width: 512,
       height: 910,
+    },
+    og: {
+      tag: 'HEAD BOP',
+      title: ['MAKE A', 'HEADBOP'],
+      line: 'Make a headbop animation from one picture.',
+      image: '/memes/headbop/card.jpg',
     },
   },
 ]
@@ -186,5 +210,5 @@ export function hostedMemes(
 
 /** 生成页标题 */
 export function memeTitle(meme: MemePublic): string {
-  return hasLanding(meme) ? meme.landing.title : meme.title
+  return hasLanding(meme) ? (meme.createTitle ?? meme.landing.title) : meme.title
 }

@@ -119,8 +119,8 @@ export default defineTemplateConfig({
       {
         title: { en: 'Headbop', zh: '点头舞' },
         description: {
-          en: 'Make a headbop video from a picture of one person or one pet.',
-          zh: '用一个人或一只宠物的图片做点头舞视频。',
+          en: 'Make a headbop animation from one picture.',
+          zh: '用一张图片做点头舞动画。',
         },
         primary: {
           label: { en: 'Make a headbop video', zh: '做点头舞视频' },

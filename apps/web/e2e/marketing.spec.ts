@@ -86,11 +86,25 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     }
   })
 
-  test(`预置动作在宿主落地页的区块里，不进导航，生成页可选（${lang}）`, async ({ page }) => {
+  test(`导航列出每个有落地页的梗，生成页可选全部梗（${lang}）`, async ({ page }) => {
+    await page.goto(prefix || '/')
     const nav = page.getByRole('navigation', {
       name: message('marketing_nav_label', lang),
       exact: true,
     })
+    for (const meme of landingMemes)
+      await expect(nav.locator(`a[href="${prefix}${memePath(meme.slug)}"]`)).toHaveCount(1)
+    for (const meme of memes.filter((item) => !hasLanding(item)))
+      await expect(nav.locator(`a[href*="${meme.id}"]`)).toHaveCount(0)
+    const last = memes[memes.length - 1]
+    if (!last) throw new Error('梗配置为空')
+    await page.goto(`${prefix}/create?meme=${last.id}`)
+    const picker = page.getByRole('group', { name: message('memes_meme', lang) })
+    await expect(picker.getByRole('radio')).toHaveCount(memes.length)
+    await expect(picker.getByRole('radio', { name: last.name })).toBeChecked()
+  })
+
+  test(`预置动作在宿主落地页的区块里（${lang}）`, async ({ page }) => {
     const hosted = memes.filter((item) => !hasLanding(item))
     test.skip(hosted.length === 0, '配置里没有预置动作')
     for (const meme of hosted) {
@@ -102,16 +116,7 @@ for (const lang of [defaultLocale, ...otherLocales]) {
       await expect(section.locator(`a[href="${prefix}/create?meme=${meme.id}"]`)).toHaveText(
         message('memes_landing_cta', lang).replace('{name}', meme.name.toLowerCase()),
       )
-      await expect(nav.locator(`a[href*="${meme.id}"]`)).toHaveCount(0)
     }
-    for (const meme of landingMemes)
-      await expect(nav.locator(`a[href="${prefix}${memePath(meme.slug)}"]`)).toHaveCount(1)
-    const [first] = hosted
-    if (!first) return
-    await page.goto(`${prefix}/create?meme=${first.id}`)
-    const picker = page.getByRole('group', { name: message('memes_meme', lang) })
-    await expect(picker.getByRole('radio')).toHaveCount(memes.length)
-    await expect(picker.getByRole('radio', { name: first.name })).toBeChecked()
   })
 
   test(`定价首屏说明一次性购买，常见问题说明排队规则（${lang}）`, async ({ page }) => {
