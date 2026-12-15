@@ -117,7 +117,7 @@ manifest 与 lockfile 仅增加 platform workspace 依赖。共享入口及后�
 
 `WebRuntime.files` 注入 `Capability<Storage>`，`publicDb` 为惰性的公开读 facade。文件 HTTP 与 RPC 在副作用前检查文件能力，媒体提交 POST 也先检查存储，Node 在 C 之前明确返回 503，无任务/预扣。Cloudflare storage 工厂在 web/jobs entry 装配；R2/FixedLengthStream 细节仅由 `@memewhirl/storage/cloudflare` 导出。C 的 `Storage`/`MediaOutputCopier` 接口见 [storage README](../packages/storage/README.md)，本批验证及 Node 生产预渲染的组 5 边界见 验收说明（模板维护资料；请为本项目建立相应记录）。
 
-公开定价先读实例内存与共享缓存，缺少目录时展示构建快照。后台刷新通过 `WebRuntime.background` 延续并借用 Database，不终止进程池。构建快照由脚本关闭自有池。语言处理在账号区域与 `/_serverFn/` 请求（来源页不是公开页时）读取会话以取账号语言；声明为公开读取的 server function（`server/public-read.ts` 的 `publicRead`，浏览器调用时带 `x-memewhirl-public-read` 请求头；服务端另把请求的函数 ID 与构建时按登记表生成的 ID 集合精确比对（函数 ID 沿用框架默认值，不改写），确认它登记在 `server/public-read-functions.ts`，未登记的函数带了请求头也照常处理账号语言）不读会话，按语言 Cookie 或默认语言继续，带会话的访客在公开页上的读取不连接数据库；其余没有来源页的 server function 最多等 500 毫秒账号语言。读取失败（数据库不可达等，401/403 以外的错误）时按无账号语言继续并记 `i18n.account_locale_read_failed` 警告，不让请求失败。growth 限流使用请求 runtime 的可信 IP 与 auth policy，发信依赖缺失时在业务写入前拒绝。
+公开定价先读实例内存与共享缓存，缺少目录时展示构建快照。后台刷新通过 `WebRuntime.background` 延续并借用 Database，不终止进程池。构建快照由脚本关闭自有池。语言处理在账号区域与 `/_serverFn/` 请求（来源页不是公开页时）读取会话以取账号语言。声明为公开读取的 server function（`server/public-read.ts` 的 `publicRead`）要同时满足两点才跳过会话：浏览器调用时带 `x-memewhirl-public-read: 1` 请求头，且服务端把请求的函数 ID 与构建时按登记表生成的 ID 集合精确比对（函数 ID 沿用框架默认值，不改写），确认它登记在 `server/public-read-functions.ts`；未登记的函数带了请求头也照常按原规则处理账号语言。满足时语言中间件不查会话，语言取同源公开来源页地址的语言，没有可用的同源来源页才按语言 Cookie、默认语言，也不因语言识别连接数据库；函数仍按自身逻辑读取数据（定价快重读只查缓存，不读库）。其余没有来源页的 server function 最多等 500 毫秒账号语言。读取失败（数据库不可达等，401/403 以外的错误）时按无账号语言继续并记 `i18n.account_locale_read_failed` 警告，不让请求失败。growth 限流使用请求 runtime 的可信 IP 与 auth policy，发信依赖缺失时在业务写入前拒绝。
 
 ## C：Node 存储、邮件与观测接线
 
@@ -128,7 +128,7 @@ jobs 仅注入删除能力，批量 key 逐个等待删除。十分钟维护只�
 存储工厂、copier 与 C→B 5.3/5.4 交接见 文件验收（模板维护资料；请为本项目建立相应记录）。
 
 Node SMTP 由 jobs composition 显式选择并注入既有 EmailSender；web 继续只负责持久入队，
-CF 的 log/resend 通道不变。原初次加五次重试、混合批次独立确认、终态先持久 DLQ 再确认
+CF 的 log/resend/cloudflare 通道不受影响。原初次加五次重试、混合批次独立确认、终态先持久 DLQ 再确认
 沿用 B，SMTP 稳定 Message-ID 不承诺幂等。详情见 jobs 接线（模板维护资料；请为本项目建立相应记录）。
 
 Node 早期 ESM 入口在加载应用前初始化唯一进程 observer。web 在 bootstrap、Nitro、Start

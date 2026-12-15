@@ -265,7 +265,7 @@ GRANT pg_read_all_data TO readonly;
 
 可选：web 的 `INDEXNOW_KEY`、`BOOTSTRAP_ADMIN_EMAILS`；web 的 `RESEND_API_KEY`（web 不走 Resend 时不需要）；两端的 `AI_GATEWAY_TOKEN` 或直连 Provider key、`FAL_KEY` 等在开通对应功能时追加。jobs 不读 `BETTER_AUTH_SECRET`，不要配置。`R2_ACCOUNT_ID`、`R2_FILES_BUCKET` 是两端 `wrangler.jsonc` 的 vars（账号留空由资源解析补齐，`check-wrangler-envs` 检查两端一致），不作为 secret。
 
-OAuth 回调使用 §1a 的生产域名。文件与备份 R2 token 分开；同一绑定名只声明为 secret 或 var 之一。支付 secrets 仅在确认 live 账户、webhook 与生产支付清单后配置，详见 [支付联通](p2-payment-integration.md)。邮件 DNS 与服务商 Verified 状态需独立核验。
+OAuth 回调使用 §1a 的生产域名。文件与备份 R2 token 分开；同一绑定名只声明为 secret 或 var 之一。支付 secrets 仅在确认 live 账户、webhook 与生产支付清单后配置，详见 [支付联通](p2-payment-integration.md)。邮件 DNS 与服务商 Verified 状态需独立核验（cloudflare 通道用 `wrangler email sending list <域名>` 查）。
 
 **首发**：两个生产 Worker 还不存在时**不要**用 `wrangler secret put` 预设密钥——它会先建出空 Worker，发布流程就会把它当作已有生产、去读一个不存在的健康版本而拒绝首发。改为把两份 JSON（键为 secret 名，值为真值）从权限 600 的文件经 stdin 写入 GitHub `production` environment，发布流程判定首发后用 `wrangler deploy --secrets-file` 随首次部署一起上传，部署后删除临时文件：
 
