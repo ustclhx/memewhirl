@@ -10,6 +10,7 @@ import {
 } from '../../features/auth/auth-layout.tsx'
 import { authErrorMessage } from '../../features/auth/errors.ts'
 import { optionalUuid } from '../../features/routing/search.ts'
+import { documentTitle } from '../../features/seo/document-title.ts'
 import {
   actionResult,
   activateWorkspace,
@@ -30,6 +31,9 @@ export const Route = createFileRoute('/(auth)/accept-invitation')({
   loaderDeps: ({ search }) => search,
   loader: ({ context }) => context.invitationPage,
   staleTime: 0,
+  head: () => ({
+    meta: [{ title: documentTitle(m.auth_accept_invitation()) }],
+  }),
   component: InvitationPage,
 })
 function InvitationPage() {

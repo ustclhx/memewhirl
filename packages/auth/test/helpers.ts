@@ -54,6 +54,9 @@ export function mockTurnstile() {
   })
 }
 
+/** Better Auth 库日志与接口异常经 auth-log.ts 只输出事件名与错误类别，不带原消息 */
+export const AUTH_ERROR_LOG = /"event":"auth\.(library_log|api_error)"/
+
 /**
  * 静音当前测试中预期出现的错误日志（Better Auth 的 ERROR 日志、better-call 的 SERVER_ERROR）。
  * 只吞掉与任一 pattern 匹配的 `console.error`，其他错误照常输出，不会掩盖非预期错误；
@@ -74,8 +77,15 @@ export function silenceExpectedErrors(...patterns: RegExp[]) {
 export function testUsers(prefix: string, tld = 'example') {
   const domain = `${newId()}.${prefix}.auth-test.${tld}`
   const createdOrgs: string[] = []
+  // 规则依赖真实域名（如 gmail.com）的用例用 emailAt 记下完整地址，清理时一并删除
+  const exactEmails: string[] = []
   return {
     email: (name: string) => `${name}-${newId()}@${domain}`,
+    emailAt(name: string, emailDomain: string) {
+      const address = `${name}-${newId()}@${emailDomain}`
+      exactEmails.push(address)
+      return address
+    },
     createdOrgs,
     start() {
       // Retained for existing test lifecycle callers; cleanup is scoped by ownership.
@@ -86,10 +96,12 @@ export function testUsers(prefix: string, tld = 'example') {
       const sql = createDb(env.HYPERDRIVE).$client
       const users = await sql<
         { id: string }[]
-      >`select id from "user" where email like ${`%@${domain}`}`
+      >`select id from "user" where email like ${`%@${domain}`} or email in ${sql(['', ...exactEmails])}`
       const ids = users.map((u) => u.id)
       // Each file owns a unique domain. Never erase challenges/manifests from parallel files.
       await sql`delete from verification where identifier like ${`%@${domain}%`} or value like ${`%@${domain}%`}`
+      for (const address of exactEmails)
+        await sql`delete from verification where identifier like ${`%${address}%`} or value like ${`%${address}%`}`
       if (ids.length) await sql`delete from verification where value in ${sql(ids)}`
       if (ids.length === 0) return
       await sql`delete from session where user_id in ${sql(ids)}`
@@ -137,6 +149,8 @@ export interface SetupOptions {
   readonly maxSeats?: number
   /** siteverify 超时（默认 8 s）；超时用例取很小的值 */
   readonly turnstileTimeoutMs?: number
+  /** 请求走 createAuth 返回的哪个入口（两者应等价），默认 handler */
+  readonly entry?: 'handler' | 'fetch'
 }
 
 /**
@@ -200,7 +214,7 @@ export function setup(options: SetupOptions = {}) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     auth = makeAuth(createCloudflareRequestMetadata(req).clientIp)
-    return auth.handler(req)
+    return options.entry === 'fetch' ? auth.fetch(req) : auth.handler(req)
   }
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     request('POST', path, body, headers)
