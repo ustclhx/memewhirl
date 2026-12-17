@@ -52,14 +52,26 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
     await setSmokePriceActive(true)
   }
   await page.getByRole('button', { name: 'Simulate payment' }).click()
-  await expect(page.getByText('Available credits: 100', { exact: false })).toBeVisible()
+  // 余额数字在独立元素里，精确比较，避免「100,000」满足「100」
+  await expect(
+    page
+      .locator('p')
+      .filter({ hasText: message('billing_page_available') })
+      .locator('strong'),
+  ).toHaveText('100')
 
   await page.goto('/pricing')
   await buy.click()
   await expect(page).toHaveURL(/\/billing-return\?/, { timeout: 20_000 })
   await expect(page.getByText('$4.99', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Cancel', exact: true }).click()
-  await expect(page.getByText('Available credits: 100', { exact: false })).toBeVisible()
+  // 余额数字在独立元素里，精确比较，避免「100,000」满足「100」
+  await expect(
+    page
+      .locator('p')
+      .filter({ hasText: message('billing_page_available') })
+      .locator('strong'),
+  ).toHaveText('100')
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(2)
   // 一笔已付、一笔取消的待付款：之后打开或刷新积分包链接都不能再建订单（含待付款）。
   const orders = await countSmokePurchases(email)

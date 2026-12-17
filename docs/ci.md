@@ -27,6 +27,8 @@
 | `full` | PR 有「可以合并」标签；main 上不能复用的 push；手动运行 | 全部任务（整套检查） |
 | `reuse` | main 上的 push，提交树与其 PR 最近一次成功 CI 测过的合并树完全相同 | 跳过全部重任务，直接成功并触发 staging |
 
+- `plan.mjs` 另输出的 `node`（模板用它决定 Node 目标三项何时运行）在本项目不使用：`ci.yml` 不含这三项（见 §1），`changes` 也不为解析 Selfhost 路径表安装依赖。
+
 - **合并前整套检查**用标签触发：协调者审阅后给 PR 打「可以合并」标签（`labeled` 事件），本次运行走 `full`；之后同一 PR 的每次推送都带着标签，继续走 `full`。
   选标签而不是合并队列：合并由协调者手工逐个进行，标签不需要分支保护也能用，合并队列还要求 workflow 改听 `merge_group` 事件。标签名由 `plan.mjs` 的 `READY_LABEL` 决定，改名时同步本文与仓库标签。
 - 打标签的整套运行在同一棵合并树上产生 `tested-tree <T>`，合并后 main 的 push 据此 `reuse`，不再重跑；没打标签直接合并时 main 回退 `full`，仍在部署前跑全套。
@@ -168,6 +170,7 @@
 ## 9. 新增或修改 workflow 的检查清单
 
 - 有 `pull_request` 触发时：需要路径过滤吗？过滤后 main 是否仍有覆盖（路径过滤的 workflow 在发版标签上必跑）？
+  超过几分钟的重任务是否只随「可以合并」标签跑（标签条件照 `ci.yml` 的整套检查写，标签字面量由 `workflows.test.mjs` 核对）？
 - 新 job 属于快检查还是只在 `full` 跑；`tested` 与 `result` 的 `needs` 已同步。
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
