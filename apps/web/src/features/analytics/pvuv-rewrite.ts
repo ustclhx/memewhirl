@@ -416,13 +416,12 @@ export function rewritePvuvUrl(value: unknown, options: PvuvRewriteOptions): str
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
   if (!isOwnUrl(url, base, options)) return relative ? null : url.origin
-  // 应用区只留前缀，查询参数（含 utm_*）一律不带；无法解码等畸形路径按模板规则折叠，查询照常
+  // 能认出应用区前缀（含畸形子路径、语言前缀、编码变体）就只留前缀，查询参数（含 utm_*）一律不带；
+  // 认不出应用区的畸形地址按模板规则折叠，查询照常
   const route = pvuvRoute(url.pathname, options.locales)
-  const appArea =
-    !route.malformed &&
-    (options.appAreaPrefixes ?? PVUV_APP_AREA_PREFIXES).some((prefix) =>
-      routeHasPrefix(route, prefix),
-    )
+  const appArea = (options.appAreaPrefixes ?? PVUV_APP_AREA_PREFIXES).some((prefix) =>
+    routeHasPrefix(route, prefix),
+  )
   const query = appArea ? '' : keptQuery(url.searchParams, options)
   const path = `${rewritePvuvPath(url.pathname, options)}${query}`
   return relative ? path : `${url.origin}${path}`

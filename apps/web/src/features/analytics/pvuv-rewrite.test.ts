@@ -652,6 +652,32 @@ describe('rewritePvuvReport', () => {
     }
   })
 
+  it('能认出应用区前缀的来源（畸形子路径、语言前缀、编码变体）一律不带查询，公开页照常保留 utm', () => {
+    // 路径按模板规则改写：含连续斜杠的整条折叠为 /:token，其余只留应用区前缀
+    for (const [path, expected] of [
+      ['/app//demo?utm_source=example', '/:token'],
+      ['/app/%ZZ?utm_source=example', '/app'],
+      ['/zh/app//x?utm_source=example', '/:token'],
+      ['/zh/app/%ZZ?utm_source=example', '/app'],
+      ['/%61pp//x?utm_source=example', '/:token'],
+      ['/%61pp/x?utm_source=example', '/app'],
+      ['/APP/x?utm_source=example', '/app'],
+    ] as const) {
+      const out = rewritePvuvReport(
+        JSON.stringify(event({ u: `${origin}/`, r: `${origin}${path}` })),
+        options,
+      )
+      expect(JSON.parse(out as string).r, path).toBe(`${origin}${expected}`)
+    }
+    expect(rewritePvuvUrl(`${origin}/pricing?utm_source=example`, options)).toBe(
+      `${origin}/pricing?utm_source=example`,
+    )
+    // 认不出应用区的畸形地址沿用模板规则：折叠无法解码的段，查询照常
+    expect(rewritePvuvUrl(`${origin}/%ZZ/x?utm_source=example`, options)).toBe(
+      `${origin}/:token/x?utm_source=example`,
+    )
+  })
+
   it('自定义事件属性：列出的地址键（landing_path、href 等）改写，普通值保留', () => {
     const out = rewritePvuvReport(
       JSON.stringify(
