@@ -70,7 +70,14 @@ function renderPageImage(page: { path: string; locale: string; title: string }) 
 }
 
 /** WASM 与完整字体只在 Node 构建阶段使用，PNG 作为客户端静态资源输出。 */
-export function ogImages({ indexing }: { indexing: boolean }): Plugin {
+export function ogImages({
+  indexing,
+  emitHeaders = true,
+}: {
+  indexing: boolean
+  /** Node 自托管不读 _headers（Nitro 会把它当公开静态文件下发），传 false 不输出 */
+  emitHeaders?: boolean
+}): Plugin {
   return {
     name: 'saas:og-images',
     enforce: 'pre',
@@ -92,11 +99,13 @@ export function ogImages({ indexing }: { indexing: boolean }): Plugin {
           source: await image,
         })
       }
-      this.emitFile({
-        type: 'asset',
-        fileName: '_headers',
-        source: staticHeaders(indexing),
-      })
+      if (emitHeaders) {
+        this.emitFile({
+          type: 'asset',
+          fileName: '_headers',
+          source: staticHeaders(indexing),
+        })
+      }
     },
     configureServer(server) {
       server.middlewares.use(async (request, response, next) => {
