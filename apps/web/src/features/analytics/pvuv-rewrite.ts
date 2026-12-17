@@ -26,6 +26,7 @@ import {
   isPvuvAppAreaPath,
   PVUV_APP_AREA_PREFIXES,
   pvuvRoute,
+  routeHasPrefix,
   routeSegment,
   routeStartsWith,
   sameRouteSegment,
@@ -415,14 +416,14 @@ export function rewritePvuvUrl(value: unknown, options: PvuvRewriteOptions): str
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
   if (!isOwnUrl(url, base, options)) return relative ? null : url.origin
-  // 应用区只留前缀，查询参数（含 utm_*）一律不带
-  const query = isPvuvAppAreaPath(
-    url.pathname,
-    options.locales,
-    options.appAreaPrefixes ?? PVUV_APP_AREA_PREFIXES,
-  )
-    ? ''
-    : keptQuery(url.searchParams, options)
+  // 应用区只留前缀，查询参数（含 utm_*）一律不带；无法解码等畸形路径按模板规则折叠，查询照常
+  const route = pvuvRoute(url.pathname, options.locales)
+  const appArea =
+    !route.malformed &&
+    (options.appAreaPrefixes ?? PVUV_APP_AREA_PREFIXES).some((prefix) =>
+      routeHasPrefix(route, prefix),
+    )
+  const query = appArea ? '' : keptQuery(url.searchParams, options)
   const path = `${rewritePvuvPath(url.pathname, options)}${query}`
   return relative ? path : `${url.origin}${path}`
 }
