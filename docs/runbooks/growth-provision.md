@@ -2,6 +2,8 @@
 
 `pnpm growth:provision` 为已部署的站点签发管理员 MCP 只读令牌、接入 Plausible 和 pvuv、验证 Google Search Console（GSC）和 Bing Webmaster 站点并提交站点地图。它也可补交 IndexNow，并生成供增长官取数的标识清单。
 
+上线前的完整卡点清单见[新站上线卡点](launch-gate.md)，本手册只负责其中的增长数据源接入。
+
 建站顺序为 `create-project` → `deploy:resources`（Cloudflare）→ 首次部署 → `growth:provision`。首次部署成功后，在项目根目录、本机 macOS 图形界面会话中运行。所选环境须已迁移数据库，站点地图须可访问，启用了管理员 MCP 时其端点须能响应 `ping`。凭据放本机钥匙串。增长接入出错时，可修复后单独重跑，发布流水线照常运行。参见 [部署准备](../07-infrastructure.md#0-部署准备)。
 
 生产整站收录开关（`SEARCH_INDEXING`，见[生产数据库与发布 §1b](production-neon.md#1b-收录开关)）关闭时，线上 robots.txt 禁止全站抓取、不列站点地图，`gsc` 和 `bing` 两步先读线上 robots.txt，未开放即记为「不适用」，不验证站点、不提交站点地图，也不计入退出码；此时也不建 `INDEXNOW_KEY`。上线初期只接管理员令牌和统计，负责人同意开放收录、生产改为 `on` 发布后，再运行 `pnpm growth:provision --env production --only gsc,bing,indexnow --apply`。
@@ -122,7 +124,7 @@ pnpm growth:provision --apply
 
 #### 从项目自有实现迁移
 
-acme 等已有自有 pvuv 代码的项目，在同一个 PR 中先删除项目自有的加载器（内联脚本或 `f.js` 标签）、它的事件调用、自有的上报改写与 CSP 项，再启用模板变量。项目特有的带令牌路径或含地址的事件属性，加到 `pvuv-loader.ts` 的 `pvuvRewrite` 的 `tokenPaths`、`urlFields` 中。模板的实现在插入 `f.js` 前改写上报请求（`pvuv-rewrite.ts` 与 `pvuv-transport.ts` 与 acme 的同名文件相同），并且不在敏感页加载脚本（设计说明（模板维护资料；请为本项目建立相应记录） 决策 7「敏感地址」）。两套同时存在会重复加载 `f.js`，`check-site-isolation` 发现同一页面有多个 `f.js` 来源时会报错，自有加载器也计入。
+acme 等已有自有 pvuv 代码的项目，在同一个 PR 中先删除项目自有的加载器（内联脚本或 `f.js` 标签）、它的事件调用、自有的上报改写与 CSP 项，再启用模板变量。项目特有的带令牌路径或含地址的事件属性，加到 `pvuv-loader.ts` 的 `pvuvRewrite` 的 `tokenPaths`、`urlFields`（只含站内路径的属性加到 `pathFields`）中。模板的实现在插入 `f.js` 前改写上报请求（`pvuv-transport.ts` 与 `pvuv-rewrite.ts` 源自 acme 的同名文件；模板 0.24.2 起改写规则加入路由段判定 `pvuv-route.ts`，与 acme 不再相同，同步时以模板为准），并且不在敏感页加载脚本（设计说明（模板维护资料；请为本项目建立相应记录） 决策 7「敏感地址」）。两套同时存在会重复加载 `f.js`，`check-site-isolation` 发现同一页面有多个 `f.js` 来源时会报错，自有加载器也计入。
 
 1. 运行 `pnpm growth:provision --env production --only pvuv`，确认每个域名查到的 site ID 与自有代码中的一致。
 2. 运行 `pnpm growth:provision --env production --only pvuv --apply --write-config`，写入 `PVUV_SITES`。
