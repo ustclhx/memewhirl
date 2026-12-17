@@ -14,7 +14,14 @@ import {
   seedStudioWorkspace,
 } from '../../../plugins/studio/test/works-fixtures.ts'
 import templateConfig from '../../../template.config.ts'
-import { adminMessage, fillMessage, fixtureDb, message, register, simulateClientIp } from './fixtures.ts'
+import {
+  adminMessage,
+  fillMessage,
+  fixtureDb,
+  message,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // openspec add-media-studio 任务 7.4：举报达到阈值自动隐藏 → 后台「被举报」栏恢复 → 回到画廊；
