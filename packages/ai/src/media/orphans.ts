@@ -30,6 +30,15 @@ export const MEDIA_WORKFLOW_START_FAILED = {
   message: 'Media task could not start',
 } as const
 
+/** 孤立候选的业务条件（不含时间窗）：非梗视频、排队中且没有任何提交痕迹；资格判断与越界计数共用 */
+const orphanShaped = and(
+  isNull(aiTask.memeId),
+  eq(aiTask.status, 'queued'),
+  isNull(aiTask.startedAt),
+  isNull(aiTask.providerJobId),
+  sql`coalesce(${aiTask.output}->>'submissionAttempted', 'false') <> 'true'`,
+) as SQL
+
 /**
  * 孤立候选的完整资格，全部以数据库时钟判断；定时扫描、幂等重放的预检与加锁复核共用：
  * 排队中且没有任何提交痕迹（执行器取得执行权时会把任务置为 running，见 media-runner），
@@ -41,11 +50,7 @@ export const MEDIA_WORKFLOW_START_FAILED = {
  */
 const orphanEligibleAt = (clock: SQL) =>
   and(
-    isNull(aiTask.memeId),
-    eq(aiTask.status, 'queued'),
-    isNull(aiTask.startedAt),
-    isNull(aiTask.providerJobId),
-    sql`coalesce(${aiTask.output}->>'submissionAttempted', 'false') <> 'true'`,
+    orphanShaped,
     sql`${aiTask.createdAt} >= ${bulkJobFloorSql}`,
     sql`${aiTask.createdAt} <= ${clock} - make_interval(secs => ${MEDIA_ORPHAN_GRACE_MS / 1000})`,
     sql`${aiTask.deadlineAt} > ${clock}`,
@@ -142,7 +147,8 @@ export async function runMediaOrphanReclaim(
   const cap = options.cap ?? MEDIA_ORPHAN_RECLAIM_CAP
   const { dbNow, outOfRange } = await probeBulkJob(
     db,
-    sql`select count(*) from ${aiTask} where ${aiTask.memeId} is null and ${aiTask.status}='queued' and ${aiTask.startedAt} is null and ${aiTask.createdAt}<${bulkJobFloorSql}`,
+    // 越界计数与候选同一业务条件，只把日期下限换成越界分支：已有提交痕迹的旧任务本来就不会被领取，不计入告警
+    sql`select count(*) from ${aiTask} where ${and(orphanShaped, sql`${aiTask.createdAt} < ${bulkJobFloorSql}`)}`,
   )
   const verdict = checkBulkJobTime({
     appNow: now,

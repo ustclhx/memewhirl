@@ -23,7 +23,7 @@ import {
   cutoffBefore,
 } from '@memewhirl/shared/bulk-job'
 import { log } from '@memewhirl/shared/log'
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
 import { settleMediaTask } from './tasks.ts'
 
 const WORKFLOW_RECHECK_MS = 60_000
@@ -203,7 +203,7 @@ export async function drainMemeQueue(db: Database, workflow: MemeWorkflow) {
   const { dbNow: now, outOfRange } = await probeBulkJob(
     db,
     sql`select count(*) from ai_task
-      where meme_id is not null and (status = 'queued' or (priority = 'free' and status = 'running'))
+      where meme_id is not null and status in ('queued', 'running')
       and (created_at < ${BULK_JOB_TIME_FLOOR.toISOString()}::timestamptz or created_at > now()
         or (workflow_instance_id is not null and
           (updated_at < ${BULK_JOB_TIME_FLOOR.toISOString()}::timestamptz or updated_at > now())))`,
@@ -241,10 +241,9 @@ export async function drainMemeQueue(db: Database, workflow: MemeWorkflow) {
   const needsRecheck = and(
     inRange,
     isNotNull(aiTask.workflowInstanceId),
-    or(
-      unsubmitted,
-      and(eq(aiTask.priority, 'free'), inArray(aiTask.status, ['queued', 'running'])),
-    ),
+    // 已领取的排队与运行中任务都复查，含付费：执行器取得执行权时就置为 running（模板 0.24.3），
+    // 服务商明确拒绝后、结算前工作流结束的任务只能靠这里退分。已开始的只在工作流结束或缺失时结算
+    inArray(aiTask.status, ['queued', 'running']),
     gte(aiTask.updatedAt, BULK_JOB_TIME_FLOOR),
     lte(aiTask.updatedAt, recheck),
   )
@@ -361,10 +360,7 @@ async function queueHasWork(tx: CreditsTransaction, exceptId?: string) {
     .where(
       and(
         isNotNull(aiTask.memeId),
-        or(
-          eq(aiTask.status, 'queued'),
-          and(eq(aiTask.priority, 'free'), eq(aiTask.status, 'running')),
-        ),
+        inArray(aiTask.status, ['queued', 'running']),
         exceptId ? sql`${aiTask.id} <> ${exceptId}` : undefined,
       ),
     )

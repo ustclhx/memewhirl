@@ -395,6 +395,48 @@ it('releases a terminated free workflow and starts its oldest waiter on the same
     expect(released?.status).toBe('released')
   }))
 
+it('releases a paid running claim whose workflow failed before any provider job or submission mark', () =>
+  fixture(async (tx, id) => {
+    // 执行器取得执行权即置 running；服务商明确拒绝后清除提交标记，工作流在结算前失败
+    const stopped = { ...queueTask(id, 'paid', true), startedAt: sql`now() - interval '6 minutes'` }
+    const live = { ...queueTask(id, 'paid', true), startedAt: sql`now() - interval '6 minutes'` }
+    await grant(tx, { workspaceId: id, source: 'signup', sourceRef: newId(), amount: 4 })
+    const holds = []
+    for (const task of [stopped, live])
+      holds.push(
+        await hold(tx, {
+          workspaceId: id,
+          userId: id,
+          amount: 2,
+          refType: 'ai_task',
+          refId: task.id,
+        }),
+      )
+    await tx.insert(aiTask).values([
+      { ...stopped, status: 'running', holdId: holds[0]?.id },
+      { ...live, status: 'running', holdId: holds[1]?.id },
+    ])
+    const workflow = {
+      create: vi.fn(async (_input: { id: string }) => ({})),
+      get: vi.fn(async (workflowId: string) => ({
+        status: async () => ({ status: workflowId === stopped.id ? 'failed' : 'running' }),
+      })),
+    }
+    await drainMemeQueue(tx as unknown as Database, workflow)
+    expect(workflow.get).toHaveBeenCalledWith(stopped.id)
+    expect(workflow.get).toHaveBeenCalledWith(live.id)
+    expect(workflow.create).not.toHaveBeenCalled()
+    const [failed] = await tx.select().from(aiTask).where(eq(aiTask.id, stopped.id))
+    const [running] = await tx.select().from(aiTask).where(eq(aiTask.id, live.id))
+    expect(failed).toMatchObject({ status: 'failed', creditsCharged: 0 })
+    expect(running).toMatchObject({ status: 'running' })
+    const reservations = await tx.select().from(creditHold).where(eq(creditHold.workspaceId, id))
+    expect(Object.fromEntries(reservations.map((row) => [row.id, row.status]))).toEqual({
+      [holds[0]?.id ?? '']: 'released',
+      [holds[1]?.id ?? '']: 'held',
+    })
+  }))
+
 it('retries only a confirmed missing, unsubmitted claim while preserving an unreachable workflow', () =>
   fixture(async (tx, id) => {
     const missing = queueTask(id, 'paid', true)

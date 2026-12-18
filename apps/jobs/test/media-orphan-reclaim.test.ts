@@ -14,6 +14,7 @@ import { getCreditBalance, grant, hold } from '@memewhirl/credits'
 import { aiTask, createDb, member, organization, scoped, user } from '@memewhirl/db'
 import { isWorkflowInstanceMissing, type WorkflowStep } from '@memewhirl/platform'
 import { AppError } from '@memewhirl/shared'
+import { BULK_JOB_TIME_FLOOR } from '@memewhirl/shared/bulk-job'
 import { afterAll, expect, it, vi } from 'vitest'
 import {
   type MediaRunnerDeps,
@@ -305,6 +306,26 @@ it('梗视频任务（免费通道按设计排队等启动）不核对、不结�
   expect(asked).toEqual([])
   expect(await state(meme)).toMatchObject(untouched)
   expect(result.reclaimed).toBe(0)
+})
+
+it('越界告警只计没有提交痕迹的排队任务：已有作业号与提交标记的旧任务不计入', async () => {
+  const outOfRange = async () =>
+    (await reclaim(async () => false, undefined, [])).guard.tripped.find(
+      (trip) => trip.reason === 'rows-out-of-range',
+    )?.count ?? 0
+  const before = await outOfRange()
+  const old = new Date(BULK_JOB_TIME_FLOOR.getTime() - 86_400_000)
+  const submitted = await orphan({
+    task: { createdAt: old, providerJobId: 'job', output: { submissionAttempted: true } },
+  })
+  try {
+    expect(await outOfRange()).toBe(before)
+    const clean = await orphan({ task: { createdAt: old } })
+    expect(await outOfRange()).toBe(before + 1)
+    await sql`delete from ai_task where id=${clean.taskId}`
+  } finally {
+    await sql`delete from ai_task where id=${submitted.taskId}`
+  }
 })
 
 it('每轮上限生效：按建单时间从早到晚处理，超出的留到下一轮', async () => {
