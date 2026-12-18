@@ -290,7 +290,9 @@ it('宽限期内、已有提交痕迹或已过截止时间的任务不核对', a
 })
 
 it('梗视频任务（免费通道按设计排队等启动）不核对、不结算，由梗队列处理', async () => {
-  const meme = await orphan({ task: { memeId: 'dance', priority: 'free', workflowInstanceId: null } })
+  const meme = await orphan({
+    task: { memeId: 'dance', priority: 'free', workflowInstanceId: null },
+  })
   const asked: string[] = []
   const result = await reclaim(
     async (instanceId) => {
