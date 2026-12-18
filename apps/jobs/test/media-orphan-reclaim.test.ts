@@ -289,6 +289,22 @@ it('宽限期内、已有提交痕迹或已过截止时间的任务不核对', a
   expect(await state(fresh)).toMatchObject(untouched)
 })
 
+it('梗视频任务（免费通道按设计排队等启动）不核对、不结算，由梗队列处理', async () => {
+  const meme = await orphan({ task: { memeId: 'dance', priority: 'free', workflowInstanceId: null } })
+  const asked: string[] = []
+  const result = await reclaim(
+    async (instanceId) => {
+      asked.push(instanceId)
+      return true
+    },
+    undefined,
+    [meme.workspaceId],
+  )
+  expect(asked).toEqual([])
+  expect(await state(meme)).toMatchObject(untouched)
+  expect(result.reclaimed).toBe(0)
+})
+
 it('每轮上限生效：按建单时间从早到晚处理，超出的留到下一轮', async () => {
   // 本用例的三条比前面用例留下的候选建单都早，按建单时间排在最前
   const older = await orphan({ ageMs: MEDIA_ORPHAN_GRACE_MS + 30 * 60_000 })
