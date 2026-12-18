@@ -28,6 +28,7 @@
 | `reuse` | main 上的 push，提交树与其 PR 最近一次成功 CI 测过的合并树完全相同 | 跳过全部重任务，直接成功并触发 staging |
 
 - `plan.mjs` 另输出的 `node`（模板用它决定 Node 目标三项何时运行）在本项目不使用：`ci.yml` 不含这三项（见 §1），`changes` 也不为解析 Selfhost 路径表安装依赖。
+  `ci.yml` 的 `changes` 作业 `plan` 步骤因此把 `CI_NODE_JOBS` 声明为 `''`：`plan.mjs` 只读这个声明、不在运行时解析 YAML，`node` 一律为 false，带标签的 PR 不读路径表，计划说明不提 Node 目标；声明与实际 job 一致由 `scripts/ci/workflows.test.mjs`（`pnpm check`）核对。Nightly 的 Node 目标三项不经 `plan.mjs`，照常每周运行。
 
 - **合并前整套检查**用标签触发：协调者审阅后给 PR 打「可以合并」标签（`labeled` 事件），本次运行走 `full`；之后同一 PR 的每次推送都带着标签，继续走 `full`。
   选标签而不是合并队列：合并由协调者手工逐个进行，标签不需要分支保护也能用，合并队列还要求 workflow 改听 `merge_group` 事件。标签名由 `plan.mjs` 的 `READY_LABEL` 决定，改名时同步本文与仓库标签。
