@@ -21,6 +21,39 @@ export async function hydrated(page: Page) {
 }
 
 /**
+ * 定价页冷缓存时先返回构建快照（加载骨架），水合后按 1/2/4/8 秒（各 0.5–1.5 倍，合计最多约 22 秒，见 pricing-live.ts）
+ * 快重读直到拿到正式目录；数据库首次读取失败时缓存 60 秒后才再读（REFRESH_RETRY_MS，pricing-cache.server.ts）。
+ * 水合最多 30 秒，所以总等待取 120 秒：水合 30 + 快重读 22 + 一次读库失败后的重试 60，余量约 8 秒。
+ * 目录已就绪时不增加等待：链接一出现就返回。
+ */
+const PRICING_READY_TIMEOUT_MS = 120_000
+
+/**
+ * 打开定价页并等到正式目录显示：骨架消失，并且给定积分包的购买链接都已出现（不传则只等骨架消失）。
+ * 超时说明冷目录没有就绪（价格目录没写入、停用，或读库一直失败），不是页面本身的断言失败。
+ */
+export async function gotoPricingReady(
+  page: Page,
+  path = '/pricing',
+  credits: readonly number[] = [],
+) {
+  // 冷目录的等待上限超过默认的单个用例时限，只给本用例加上这段
+  test.setTimeout(test.info().timeout + PRICING_READY_TIMEOUT_MS)
+  await page.goto(path)
+  const reason = '定价目录未就绪：冷缓存重读和读库重试用尽后仍没有正式目录'
+  await expect(
+    page.getByRole('status', { name: message('pricing_page_loading') }),
+    reason,
+  ).toHaveCount(0, {
+    timeout: PRICING_READY_TIMEOUT_MS,
+  })
+  for (const count of credits)
+    await expect(page.locator(`a[href="/app?pack=credits_${count}"]`), reason).toBeVisible({
+      timeout: PRICING_READY_TIMEOUT_MS,
+    })
+}
+
+/**
  * 页面标题（设计规范 §6）：侧边栏布局下只在顶部条的 h1（没有导航项的子页面经 AppShellBar 设置，水合后出现），
  * 正文不再渲染页面级标题 `bodyTitle`；顶部布局下由正文渲染。
  */

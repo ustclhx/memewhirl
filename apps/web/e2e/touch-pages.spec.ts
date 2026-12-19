@@ -20,6 +20,7 @@ import { actor } from './billing-actions-helper.ts'
 import {
   adminMessage,
   fixtureDb,
+  gotoPricingReady,
   grantStepUp,
   hydrated,
   message,
@@ -468,7 +469,7 @@ const cases: PageCase[] = [
     name: 'pricing-packs',
     devices: ['mobile', 'desktop'],
     async open(page) {
-      await page.goto('/pricing')
+      await gotoPricingReady(page, '/pricing', [100, 300, 750])
       await hydrated(page)
       await expect(page.getByRole('link', { name: /^Buy (100|300|750) credits$/ })).toHaveCount(3)
       await expect(page.getByRole('group', { name: 'Billing period' })).toHaveCount(0)

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
 import { expect, type Page, test } from '@playwright/test'
-import { fixtureDb, register, simulateClientIp } from './fixtures.ts'
+import { fixtureDb, gotoPricingReady, register, simulateClientIp } from './fixtures.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 // 首发购买目录不受误上架影响。保留窄屏布局和历史账务覆盖。
@@ -71,7 +71,9 @@ test('误上架后，账单、购买深链和公开定价仍只提供三档首�
     await expect(packs).toContainText('unavailable')
     await expect(page).toHaveURL(/\/billing\?pack=/)
 
-    await page.goto('/pricing')
+    await gotoPricingReady(page, '/pricing', [100, 300, 750])
+    // 冷缓存的首屏是快照，结构化数据只在服务端返回正式目录时输出；目录就绪后重新加载，读到的是写入后的目录
+    await gotoPricingReady(page, '/pricing', [100, 300, 750])
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.locator('a[aria-label^="Buy "]')).toHaveCount(3)
     await expect(page.getByText('Sections Pack', { exact: true })).toHaveCount(0)

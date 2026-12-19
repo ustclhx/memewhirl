@@ -22,27 +22,4 @@ export default async function catalogSetup() {
     await db.$client.end()
   }
   deleteLocalCacheKey(PRICING_CACHE_KEY)
-  await warmPricingCache()
-}
-
-/**
- * 首次访问 /pricing 时缓存为空，页面先返回构建期快照，同时在后台读库；读库完成前的响应里没有积分包。
- * 分片后哪个用例先访问定价页不再固定，这里在用例开始前访问一次并等到积分包出现，
- * 之后所有用例读到的都是本轮写入的目录。服务器尚未就绪的配置（连不上）跳过，保持原有行为。
- */
-async function warmPricingCache() {
-  const port = readLocalEnv('WEB_PORT') ?? '3000'
-  const url = `http://localhost:${port}/pricing`
-  const deadline = Date.now() + 60_000
-  while (Date.now() < deadline) {
-    let html: string
-    try {
-      html = await (await fetch(url)).text()
-    } catch {
-      return
-    }
-    if (html.includes('/app?pack=credits_100')) return
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
-  throw new Error('E2E catalog setup: /pricing 在 60 秒内没有出现积分包')
 }

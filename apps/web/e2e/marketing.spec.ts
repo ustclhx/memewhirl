@@ -3,7 +3,7 @@ import templateConfig from '../../../template.config.ts'
 import { hasLanding, landingMemes, memePage, memes } from '../src/features/memes/config.ts'
 import { memePageHref, memePath } from '../src/features/memes/layout.ts'
 import { getQueueCopy } from '../src/features/memes/queue-copy.ts'
-import { hydrated, message } from './fixtures.ts'
+import { gotoPricingReady, hydrated, message } from './fixtures.ts'
 import { defaultLocale, otherLocales, urlPrefix } from './locales.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -157,7 +157,7 @@ for (const lang of [defaultLocale, ...otherLocales]) {
   })
 
   test(`定价首屏说明一次性购买，常见问题说明排队规则（${lang}）`, async ({ page }) => {
-    await page.goto(`${prefix}/pricing`)
+    await gotoPricingReady(page, `${prefix}/pricing`, [100, 300, 750])
     const subtitle = page.getByRole('heading', { level: 1 }).locator('+ p')
     const copies = [
       getQueueCopy('has_valid_payment', lang),
