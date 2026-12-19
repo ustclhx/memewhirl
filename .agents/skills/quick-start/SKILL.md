@@ -34,9 +34,21 @@ selfhost 媒体选择 Node 已支持的 fal；workers-ai 是 Cloudflare 绑定�
 
 完成条件：名称/目录合法，所有开关已明确，组合满足依赖关系；缺少决定项目形态的信息时先收集。
 
-## 2. 非交互生成与离线自检
+## 2. 预览、非交互生成与离线自检
 
-例如以下 Cloudflare 文本项目（按用户选择替换公开值）：
+先用完整参数加 `--plan --json` 预览，不写任何文件（`--json` 必须给出 `--name` 与 `--domain`）：
+
+```sh
+pnpm create-project --plan --json --name acme --domain acme.example --target cloudflare --output ../acme \
+  --locale zh --support-email support@acme.example \
+  --billing-enabled true --credits-enabled true --marketing true --i18n true \
+  --ai text --media-providers '' --features blog,waitlist \
+  --billing stripe --oauth '' --turnstile false --multi-tenant true
+```
+
+把目标目录、启用与跳过的插件及原因、web / jobs 的绑定与要配置的密钥名给用户核对。`ok` 为 false 时按
+`conflicts` 换目录或改参数后重新预览，不删除或覆盖已有目录；跳过的插件与用户意图不符时先调整开关。
+预览通过后，以相同参数去掉 `--plan` 和 `--json` 执行生成。上例（Cloudflare 文本项目，按用户选择替换公开值）对应：
 
 ```sh
 pnpm create-project --name acme --domain acme.example --target cloudflare --output ../acme \
@@ -140,7 +152,7 @@ selfhost 目标的此步骤仍使用仓库 `pnpm dev` 的本地 workerd 联调�
 | Cloudflare R2 桶与受限 S3 token | AI/文件能力 / 空间存储配额 | R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY：使用它们的 app `.dev.vars`；R2_ACCOUNT_ID、R2_FILES_BUCKET 为 vars，FILES 为绑定，文本项目也保留清理用桶；selfhost 使用R2时按 [deploy-selfhost §3](../deploy-selfhost/SKILL.md#3-获授权后初始化与配置) 加载外部S3 overlay |
 | selfhost 已有 PG/Valkey、S3 与 SMTP 服务凭据 | 目标/功能开关 / 同上 | 服务器受限 secret 文件与允许的 `_FILE`（以 `packages/config/src/node-schema.ts` 为准）：DATABASE_URL、VALKEY_URL、S3_ACCESS_KEY_ID、S3_SECRET_ACCESS_KEY、SMTP_PASSWORD 等；endpoint/bucket、SMTP_HOST/PORT/TLS_MODE 是环境配置；按 [deploy-selfhost](../deploy-selfhost/SKILL.md) §1–§5核对bundle装配、`compose.s3.yaml`、复用主机、独立凭据副本与健康预算 |
 | Sentry 项目 Client Keys 与上传 token | 无 / 无 | SENTRY_DSN：web/jobs secret；SENTRY_ENVIRONMENT 是 vars；SENTRY_AUTH_TOKEN/ORG/PROJECT 仅 CI source map 上传 |
-| Cloudflare 部署 token、数据库 migrator 凭据 | 无 / 无 | CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID、STAGING_MIGRATION_DATABASE_URL：GitHub staging environment；本地 migrator 用 MIGRATION_DATABASE_URL，不写业务运行时设置 |
+| Cloudflare 部署 token、数据库 migrator 凭据 | 无 / 无 | CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID、PRODUCTION_MIGRATION_DATABASE_URL：GitHub production environment（新项目不带预发）；本地 migrator 用 MIGRATION_DATABASE_URL，不写业务运行时设置 |
 
 线上 Cloudflare 使用对应 Worker 的 Wrangler secrets；本地文件不会自动上传。
 selfhost 使用 `deploy/selfhost/secrets.example`、受限文件和当前允许的 `_FILE`，不要凭空为每个键拼 `_FILE`。
@@ -176,7 +188,7 @@ selfhost 使用 `deploy/selfhost/secrets.example`、受限文件和当前允许�
 输出目录、选择摘要、每项实际命令/退出码和证据；把「生成/安装/typecheck/unit」与
 「PG/迁移/登录/管理员/AI」分列为通过、跳过或未验收。外部验收未做时说明缺口。
 
-- 生成拒绝：核对 --output、名称/域名与开关关系，不覆盖已有目录。
+- 生成拒绝：先用 `--plan --json` 看 `conflicts`，核对 --output、名称/域名与开关关系，不覆盖已有目录。
 - frozen-lockfile 失败：核对 Node >=22 与根 packageManager 的 pnpm 版本，保留第一条失败，不修改锁文件绕过。
 - filter 无包：从副本 manifest 重读 scope；数据库不可达：核对 PG healthy、端口、库名与 app/migrator 权限。
 - OAuth/Turnstile 或邮件失败：核对选中功能及实际回调/发件域名；AI 403 核对套餐授权，余额错误核对积分，

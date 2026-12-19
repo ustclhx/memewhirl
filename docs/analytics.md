@@ -78,7 +78,7 @@ order by payments desc;
 
 | 变量（公开，非密钥） | 含义 |
 |---|---|
-| `PLAUSIBLE_DOMAIN` | 本环境的 site_id：生产 `<项目名>`，staging `<项目名>-staging` |
+| `PLAUSIBLE_DOMAIN` | 本环境的 site_id：生产 `<项目名>`；带预发的项目 staging 用 `<项目名>-staging` |
 | `PLAUSIBLE_HOST` | 自建实例地址，如 `https://plausible.example` |
 
 - Cloudflare：写在 `apps/web/wrangler.jsonc` 与 `apps/jobs/wrangler.jsonc` 对应环境的 `vars`，两者须一致；jobs 还需要 `APP_URL`。
@@ -86,7 +86,6 @@ order by payments desc;
 
 两个变量任一为空时不注入脚本，也不发送服务端事件。首触归因不依赖它们，仍然写库。
 
-模板仓库自身的 staging 已接入 `https://plausible.example`（site `memewhirl-staging`），production 两个变量为空，不启用。
 
 ### 多站（按访问域名选择 site）
 
@@ -125,11 +124,11 @@ order by payments desc;
 
 ### 新站开通
 
-首次部署成功后，运行 `pnpm growth:provision --only plausible` 查看计划，核对环境和 site 后用同一命令加 `--apply`。只开通一个环境时同时指定 `--env production` 或 `--env staging`。 [凭据与步骤](runbooks/growth-provision.md#plausible)
+首次部署成功后，运行 `pnpm growth:provision --only plausible` 查看计划，核对环境和 site 后用同一命令加 `--apply`。命令只处理 `wrangler.jsonc` 中实际存在的环境（新项目只有 production）；带预发的项目只开通一个环境时同时指定 `--env production` 或 `--env staging`。 [凭据与步骤](runbooks/growth-provision.md#plausible)
 
 SSH 或 RPC 不可用时，按以下步骤在 Plausible 实例后台手工开通。
 
-1. 为已配置的生产和 staging site ID 分别添加站点。 [添加站点](https://plausible.io/docs/add-website)（2026-12-02 核对）
+1. 为已配置的生产 site ID（带预发时另有 staging）分别添加站点。 [添加站点](https://plausible.io/docs/add-website)（2026-12-02 核对）
 2. 在 Goals 中添加 `sign_up`、`upload`、`generate_start`、`generate_success`、`generate_fail`、`paywall_view`、`checkout_start`、`payment_success`。添加后事件目标才会显示在仪表盘。 [目标](https://plausible.io/docs/goal-conversions)（2026-12-02 核对）
 3. 在 Site settings 启用 `source`、`landing_path`、`locale`、`plan`、`device` 五个自定义属性。 [自定义属性](https://plausible.io/docs/custom-props/introduction)（2026-12-02 核对）
 
@@ -144,12 +143,12 @@ SSH 或 RPC 不可用时，按以下步骤在 Plausible 实例后台手工开通
 
 | 检查 | 时机 | 内容 |
 |---|---|---|
-| `scripts/production/check-wrangler-envs.mjs` | `pnpm check` | staging 与生产不得共用 `APP_URL` / `PLAUSIBLE_DOMAIN`，也不得共用 `PLAUSIBLE_SITES` 映射中的任一 site（含对方的兜底）；映射必须能解析；web 与 jobs 的站点变量（含 `PLAUSIBLE_SITES`）一致 |
-| `scripts/staging/check-site-isolation.mjs <环境> <URL>` | 部署后，失败则阻断发布 | sitemap（含子地图）、robots、canonical、hreflang、`og:url`、favicon 都属于本环境 `APP_URL` 且可访问；期望的 site 按被检查 URL 的域名在映射中查找，未登记时取 `PLAUSIBLE_DOMAIN`。单站页面比较脚本的 `data-domain`；多站页面读取内联配置 `#memewhirl-plausible`，校验它为本域名解析出的 site 与 `scriptUrl` 的实例地址。期望为空时页面不得出现脚本或内联配置 |
+| `scripts/production/check-wrangler-envs.mjs` | `pnpm check` | 带预发的项目：staging 与生产不得共用 `APP_URL` / `PLAUSIBLE_DOMAIN`，也不得共用 `PLAUSIBLE_SITES` 映射中的任一 site（含对方的兜底）；映射必须能解析；web 与 jobs 的站点变量（含 `PLAUSIBLE_SITES`）一致 |
+| `scripts/deploy/check-site-isolation.mjs <环境> <URL>` | 部署后，失败则阻断发布 | sitemap（含子地图）、robots、canonical、hreflang、`og:url`、favicon 都属于本环境 `APP_URL` 且可访问；期望的 site 按被检查 URL 的域名在映射中查找，未登记时取 `PLAUSIBLE_DOMAIN`。单站页面比较脚本的 `data-domain`；多站页面读取内联配置 `#memewhirl-plausible`，校验它为本域名解析出的 site 与 `scriptUrl` 的实例地址。期望为空时页面不得出现脚本或内联配置 |
 
 pvuv 同样由 `check-wrangler-envs` 校验映射格式和环境间 site ID 隔离。`check-site-isolation` 按访问域名核对 `#memewhirl-pvuv` 解析出的 site，期望为空时不得有该配置，同一页面发现两个 pvuv 脚本时也报错。
 
-新项目的 staging `APP_URL` 默认是 `https://staging.<域名>`，部署前改成实际地址，否则门禁会失败。selfhost 的部署流程尚未接入这个脚本（它从 `wrangler.jsonc` 读取期望值）。
+新项目不带预发。用 `--staging on` 重新生成（只供 template-sync 保护老项目）时 staging `APP_URL` 默认是 `https://staging.<域名>`，部署前改成实际地址，否则门禁会失败。selfhost 的部署流程尚未接入这个脚本（它从 `wrangler.jsonc` 读取期望值）。
 
 ## 6. llms.txt、IndexNow 与答案页
 
@@ -173,7 +172,7 @@ pvuv 默认关闭。在 web 的对应环境配置下列公开值，Cloudflare �
 | `PVUV_SITE` / `analytics.pvuvSite` | 单站的 site ID。多站时作为未登记域名的兜底，留空则未登记的域名不统计。 |
 | `PVUV_SITES` / `analytics.pvuvSites` | 多站映射，格式为 `host=siteId,host=siteId`。域名比较规则沿用 Plausible，转小写并去掉端口、末尾的点和开头的 `www.`。 |
 
-浏览器按实际访问域名选 site。应用区、后台与接口路径，以及地址里带令牌或回跳地址的认证页与分享页（重置密码、接受邀请、登录、注册、找回密码、邮箱验证、`/s/…`，含语言前缀）不加载脚本或上报；这些地址返回 404 时（如 `/s`、`/s/sample`、`/zh/app/…`、非管理员访问 `/admin/…`）服务端按访客实际请求的路径判断，同样不输出 pvuv 配置，普通不存在的公开地址照常输出。判断前路径先反复解码、还原编码斜杠（`%2F`）与点段、忽略大小写与语言前缀（`pvuv-route.ts` 的 `pvuvRouteKeys`），只用于判断，正常路径上报时保留原样。pvuv 的脚本会上报完整地址，模板在加载它之前改写发往上报地址的请求：本站地址只保留 origin、路径（分享页 `/s/…` 与分享卡片 `/share-card/…` 前缀之后整体、UUID、长串标识、JWT 与含 `@` 的段折叠为 `:token`，应用区只留前缀）和 `utm_*` 参数（另保留 pvuv 识别机器人用的 `__pvhp=1`），去掉 hash，外站地址只留 origin。脚本已在运行时客户端跳进应用区、上面这些认证页与分享页（含语言前缀、编码与大小写变体）或无法解码的地址时，这一页的事件整条丢弃（与是否加载脚本同一判定，`pvuv-route.ts` 的 `isPvuvBlockedPath`），下一页把它当来源时只留到敏感前缀，前缀后的段一律不保留（`/login/…` 记成 `/login/:token`，分享页 `/s/:token`、应用区只留前缀；编码斜杠、多重编码这类按段对不齐的写法整条记成 `/:token`）。自定义事件的首触落地路径 `landing_path` 只记路径；没有首触记录（缺省值 `(none)`）时不发送这个字段。其他字段里出现地址时，删除该字段或丢弃这一条事件，丢弃次数记在页面的 `window.__pvuvDropped` 中。改写规则在 `apps/web/src/features/analytics/pvuv-rewrite.ts`，分享类路由（`/s`、`/share-card`）内置折叠，含地址的事件属性在 `pvuv-loader.ts` 的 `pvuvRewrite` 中配置。关闭 `features.analytics`（设为 `false`）或访客开启 DNT / GPC 时也不加载。
+浏览器按实际访问域名选 site。应用区、后台与接口路径，以及地址里带令牌或回跳地址的认证页与分享页（重置密码、接受邀请、登录、注册、找回密码、邮箱验证、分享页 `/s/…`、分享卡片 `/share-card/…`，含语言前缀）不加载脚本或上报；这些地址返回 404 时（如 `/s`、`/s/sample`、`/share-card/sample/…`、`/zh/app/…`、非管理员访问 `/admin/…`）服务端按访客实际请求的路径判断，同样不输出 pvuv 配置，普通不存在的公开地址照常输出。判断前路径先反复解码、还原编码斜杠（`%2F`）与点段、忽略大小写与语言前缀（`pvuv-route.ts` 的 `pvuvRouteKeys`），只用于判断，正常路径上报时保留原样。pvuv 的脚本会上报完整地址，模板在加载它之前改写发往上报地址的请求：本站地址只保留 origin、路径（分享页 `/s/…` 与分享卡片 `/share-card/…` 前缀之后整体、UUID、长串标识、JWT 与含 `@` 的段折叠为 `:token`，应用区只留前缀）和 `utm_*` 参数（另保留 pvuv 识别机器人用的 `__pvhp=1`），去掉 hash，外站地址只留 origin。脚本已在运行时客户端跳进应用区、上面这些认证页、分享页与分享卡片（含语言前缀、编码与大小写变体）或无法解码的地址时，这一页的事件整条丢弃（与是否加载脚本同一判定，`pvuv-route.ts` 的 `isPvuvBlockedPath`），下一页把它当来源时只留到敏感前缀，前缀后的段一律不保留（`/login/…` 记成 `/login/:token`，分享页 `/s/:token`、分享卡片 `/share-card/:token`、应用区只留前缀；编码斜杠、多重编码这类按段对不齐的写法整条记成 `/:token`）。自定义事件的首触落地路径 `landing_path` 只记路径；没有首触记录（缺省值 `(none)`）时不发送这个字段。其他字段里出现地址时，删除该字段或丢弃这一条事件，丢弃次数记在页面的 `window.__pvuvDropped` 中。改写规则在 `apps/web/src/features/analytics/pvuv-rewrite.ts`，敏感前缀默认取 `pvuv-route.ts` 的 `PVUV_SENSITIVE_PATHS`；改写或门禁传入自定义 `sensitivePaths` 时替换默认列表，但分享页 `/s` 与分享卡片 `/share-card` 两个分享前缀（`PVUV_SHARE_PATHS`）仍然生效。含地址的事件属性在 `pvuv-loader.ts` 的 `pvuvRewrite` 中配置。关闭 `features.analytics`（设为 `false`）或访客开启 DNT / GPC 时也不加载。
 
 符合条件的公开页会等浏览器空闲再加载统计，避免与首屏渲染和首次交互争抢主线程。浏览器支持 `requestIdleCallback` 时设置 4 秒超时，否则在页面加载完成后延迟 1.5 秒。到时才下载 `pvuv-loader.ts`，先安装上报改写闸，确认生效后再插入一次 `f.js`。未配置 pvuv 时，传输闸与改写规则不进入任何页面的水合包。
 

@@ -30,31 +30,35 @@ export const MEDIA_WORKFLOW_START_FAILED = {
   message: 'Media task could not start',
 } as const
 
-/** 孤立候选的业务条件（不含时间窗）：非梗视频、排队中且没有任何提交痕迹；资格判断与越界计数共用 */
-const orphanShaped = and(
-  isNull(aiTask.memeId),
-  eq(aiTask.status, 'queued'),
-  isNull(aiTask.startedAt),
-  isNull(aiTask.providerJobId),
-  sql`coalesce(${aiTask.output}->>'submissionAttempted', 'false') <> 'true'`,
-) as SQL
-
 /**
- * 孤立候选的完整资格，全部以数据库时钟判断；定时扫描、幂等重放的预检与加锁复核共用：
- * 排队中且没有任何提交痕迹（执行器取得执行权时会把任务置为 running，见 media-runner），
- * 建单时间不早于下限且已过宽限期，尚未到截止时间（到期的归预扣回收按超时结算）。
+ * 孤立任务除建单下限之外的共同条件，全部以数据库时钟判断：
+ * 非梗视频、排队中且没有任何提交痕迹（执行器取得执行权时会把任务置为 running，见 media-runner），
+ * 已过宽限期，尚未到截止时间（到期的归预扣回收按超时结算）。
+ * 候选资格与越界告警计数都由它派生，只差建单时间与下限的比较方向，两处口径不会分叉。
  * `clock` 是比较用的数据库时钟：扫描与预检用语句时间 now()；加锁复核用 clock_timestamp()，
  * 因为 now() 是事务开始时间，等锁期间越过截止的任务会被误判为仍未到期。
  * 梗视频任务（meme_id 非空）不在此列：免费通道按设计最多排队 30 分钟才启动工作流，
  * 由梗队列（meme-queue.ts 的 drainMemeQueue）每分钟核对实例、补启动或超时结算。
  */
-const orphanEligibleAt = (clock: SQL) =>
+const orphanShapeAt = (clock: SQL) =>
   and(
-    orphanShaped,
-    sql`${aiTask.createdAt} >= ${bulkJobFloorSql}`,
+    isNull(aiTask.memeId),
+    eq(aiTask.status, 'queued'),
+    isNull(aiTask.startedAt),
+    isNull(aiTask.providerJobId),
+    sql`coalesce(${aiTask.output}->>'submissionAttempted', 'false') <> 'true'`,
     sql`${aiTask.createdAt} <= ${clock} - make_interval(secs => ${MEDIA_ORPHAN_GRACE_MS / 1000})`,
     sql`${aiTask.deadlineAt} > ${clock}`,
   ) as SQL
+
+/** 孤立候选的完整资格：共同条件加「建单时间不早于下限」；定时扫描、幂等重放的预检与加锁复核共用 */
+const orphanEligibleAt = (clock: SQL) =>
+  and(orphanShapeAt(clock), sql`${aiTask.createdAt} >= ${bulkJobFloorSql}`) as SQL
+/** 越界告警：共同条件相同、只是建单时间早于下限，本该是候选却因下限没处理的任务 */
+const orphanOutOfRange = and(
+  orphanShapeAt(sql`now()`),
+  sql`${aiTask.createdAt} < ${bulkJobFloorSql}`,
+) as SQL
 const orphanEligible = orphanEligibleAt(sql`now()`)
 
 /** 任务此刻是否是孤立候选（按数据库时钟）；还要查工作流实例才能确定 */
@@ -119,7 +123,7 @@ export function reclaimOrphanedMediaTask(
 export interface MediaOrphanReclaimResult {
   /** 确认工作流不存在并已结算的任务数 */
   reclaimed: number
-  /** 实例查询或结算出错的任务数；这些任务恢复领取前的核对时间，下一轮优先重查 */
+  /** 实例查询或结算出错的任务数；这些任务保留本轮核对时间，租约过后排到队尾重查 */
   failed: number
   guard: BulkJobOutcome
 }
@@ -127,10 +131,10 @@ export interface MediaOrphanReclaimResult {
 /**
  * 定时回收孤立媒体任务：建单与预扣已提交、工作流却没有启动（提交请求在两步之间被中断）。
  * 候选按上次核对时间（任务行的 orphan_checked_at，从未核对的最先）、再按建单时间升序，
- * 每轮限量原子领取并记下本轮核对时间，核对时间还在租约内的不再领取（仍持租约的任务不会被另一轮领取，出错恢复的下一轮可再被领取）；
- * 实例一直存在的任务排到最后，不会让后面的候选永远轮不到；查询或结算出错的恢复领取前的
- * 核对时间，下一轮优先重查。进度只在任务行上，不依赖缓存。
- * `isMissing` 只有实例明确不存在才返回 true；查询失败与实例存在都不改动任务，也不重新提交。
+ * 每轮限量原子领取并记下本轮核对时间，核对时间还在租约内的不再领取（仍持租约的任务不会被另一轮领取）；
+ * 实例一直存在与查询或结算出错的任务都不改业务状态、不退积分，保留本轮核对时间，租约（15 分钟）结束后按核对时间排到队尾重查：
+ * 持续出错的一批不会每轮占满上限，后面真正中断的任务照常轮到。进度只在任务行上，不依赖缓存。
+ * `isMissing` 只有实例明确不存在才返回 true；查询失败与实例存在都只留下本轮核对时间，不改业务状态、不退积分，也不重新提交。
  */
 export async function runMediaOrphanReclaim(
   db: Database,
@@ -147,13 +151,7 @@ export async function runMediaOrphanReclaim(
   const cap = options.cap ?? MEDIA_ORPHAN_RECLAIM_CAP
   const { dbNow, outOfRange } = await probeBulkJob(
     db,
-    // 越界计数与候选同一业务条件和截止条件，只把日期下限换成越界分支：
-    // 已有提交痕迹或已过截止（归预扣回收按超时结算）的旧任务本来就不会被领取，不计入告警
-    sql`select count(*) from ${aiTask} where ${and(
-      orphanShaped,
-      sql`${aiTask.createdAt} < ${bulkJobFloorSql}`,
-      sql`${aiTask.deadlineAt} > now()`,
-    )}`,
+    sql`select count(*) from ${aiTask} where ${orphanOutOfRange}`,
   )
   const verdict = checkBulkJobTime({
     appNow: now,
@@ -175,8 +173,8 @@ export async function runMediaOrphanReclaim(
       : sql`false`
     : undefined
   // 原子领取：同一条语句里挑出候选并记下本轮核对时间。核对时间还在租约内的不领取，
-  // 仍持租约（15 分钟内刚领取）的任务不会被另一轮领取；出错恢复的任务下一轮可再被领取
-  // （SKIP LOCKED 只是让同时领取的两条语句互不等待，正确性靠租约）。返回领取前的核对时间，出错时恢复它
+  // 仍持租约（15 分钟内刚领取）的任务不会被另一轮领取；出错的任务也保留本轮核对时间，租约过后排到队尾重查
+  // （SKIP LOCKED 只是让同时领取的两条语句互不等待，正确性靠租约）。返回领取前的核对时间，只用来按领取顺序处理
   const claimed = (await db.execute(sql`
     with picked as (
       select ${aiTask.id} as id, ${aiTask.orphanCheckedAt} as prev
@@ -194,15 +192,13 @@ export async function runMediaOrphanReclaim(
     from picked where ${aiTask.id} = picked.id
     returning ${aiTask.id} as id, ${aiTask.workspaceId} as workspace_id,
       ${aiTask.workflowInstanceId} as workflow_instance_id,
-      ${aiTask.createdAt}::text as created_at, picked.prev::text as prev,
-      ${aiTask.orphanCheckedAt}::text as checked_at
+      ${aiTask.createdAt}::text as created_at, picked.prev::text as prev
   `)) as unknown as {
     id: string
     workspace_id: string
     workflow_instance_id: string | null
     created_at: string
     prev: string | null
-    checked_at: string
   }[]
   // returning 不保证顺序：按领取时的顺序逐条处理（时间文本同格式，可按字典序比较）
   const candidates = [...claimed].sort(
@@ -215,26 +211,6 @@ export async function runMediaOrphanReclaim(
   const settle = options.settle ?? reclaimOrphanedMediaTask
   let reclaimed = 0
   let failed = 0
-  // 出错时恢复领取前的核对时间，下一轮优先重查、不推迟退积分；之后又被领取过的不动
-  const restore = (candidate: (typeof candidates)[number]) =>
-    db
-      .update(aiTask)
-      .set({
-        orphanCheckedAt: candidate.prev === null ? null : sql`${candidate.prev}::timestamptz`,
-        updatedAt: sql`${aiTask.updatedAt}`,
-      })
-      .where(
-        and(
-          eq(aiTask.id, candidate.id),
-          sql`${aiTask.orphanCheckedAt} = ${candidate.checked_at}::timestamptz`,
-        ),
-      )
-      .catch((restoreError: unknown) =>
-        log.warn('ai.media.orphan_restore_failed', {
-          taskId: candidate.id,
-          errorName: restoreError instanceof Error ? restoreError.name : typeof restoreError,
-        }),
-      )
   // 每条的查询与结算各自隔离：单条出错只记日志，不回滚别的、不中断整轮
   for (const candidate of candidates) {
     let missing: boolean
@@ -246,7 +222,6 @@ export async function runMediaOrphanReclaim(
         taskId: candidate.id,
         errorName: error instanceof Error ? error.name : typeof error,
       })
-      await restore(candidate)
       continue
     }
     if (!missing) continue
@@ -268,7 +243,6 @@ export async function runMediaOrphanReclaim(
         taskId: candidate.id,
         errorName: error instanceof Error ? error.name : typeof error,
       })
-      await restore(candidate)
     }
   }
   return {

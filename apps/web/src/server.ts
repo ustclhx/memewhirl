@@ -63,11 +63,14 @@ import { renderPage } from './server/render.ts'
 import { withRequestedPath } from './server/request-path.server.ts'
 import { getWebRuntime, type WebRuntime, withWebRuntime } from './server/runtime.ts'
 import { SENTRY_TEST_PATH, sentryTest } from './server/sentry-test.ts'
+import { guardServerFnPath } from './server/server-fn-guard.ts'
 import { templateConfig } from './server/template-config.ts'
 
 export * from './plugins.worker.gen.ts'
 
-const startHandler = createStartHandler((context) => renderPage(context, captureServerError))
+const startHandler = guardServerFnPath(
+  createStartHandler((context) => renderPage(context, captureServerError)),
+)
 
 const worker = instrumentWeb({
   fetch(request, env, ctx) {
@@ -320,6 +323,7 @@ function createCloudflareWebRuntime(
         }
       : { available: false },
     pluginStatus: pluginBindingStatus(env),
+    ...(env.CF_VERSION_METADATA?.id && { workerVersionId: env.CF_VERSION_METADATA.id }),
     // 分享卡片的数据中心级缓存；写入放进 waitUntil，不阻塞本次响应。
     shareCardCache: {
       available: true,

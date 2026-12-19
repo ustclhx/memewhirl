@@ -19,7 +19,7 @@
   // 本地开发时 localConnectionString 指向主 checkout 的 memewhirl_dev；
   // Orca worktree 中由 scripts/dev.mjs（或 web 的 vite.config.ts）从 .env.worktree 读取
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE(_CACHED) 覆盖。
-  // 顶层 id 为占位值，只用于本地开发；staging 见 env.staging（阶段一，docs/07 §0）。
+  // 顶层 id 为占位值，只用于本地开发；线上资源见 env 下各环境（docs/07 §0）。
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
@@ -77,8 +77,8 @@
     "crons": ["* * * * *", "*/5 * * * *", "0 3 * * *", "0 * * * *", "*/10 * * * *", "0 4 * * *"]
   },
   // hyperdrive / workflows / queues 不会从顶层继承，每个环境都要重新声明。
-  // 资源名带 -staging 后缀，避免与以后的 production 冲突。
   "env": {
+    // 预发（只有模板与保留预发的项目有；新生成的项目不带）：资源名带 -staging 后缀，避免与 production 冲突。
     "staging": {
       "name": "memewhirl-jobs-staging",
       // 真实生成开关与 web 的 vars.MEME_GENERATION 取同一值（check-wrangler-envs 检查）；本地开发不设视为开放

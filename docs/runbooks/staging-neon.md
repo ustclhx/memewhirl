@@ -81,7 +81,7 @@ psql "$NEON_APP_URL" -X -c "select p.key, pp.provider, pp.amount, pp.currency, p
 ```sh
 pnpm --filter @memewhirl/jobs deploy:staging
 APP_VERSION="$(git rev-parse HEAD)" pnpm --filter @memewhirl/web deploy:staging
-node scripts/staging/wait-healthy.mjs "${STAGING_URL:?先设置本项目 staging URL}/api/health" "$(git rev-parse HEAD)"
+node scripts/deploy/wait-healthy.mjs "${STAGING_URL:?先设置本项目 staging URL}/api/health" "$(git rev-parse HEAD)"
 STAGING_URL="$STAGING_URL" pnpm --filter @memewhirl/web exec playwright test --project staging
 ```
 
