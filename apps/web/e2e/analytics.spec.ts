@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import templateConfig from '../../../template.config.ts'
-import { fixtureDb, hydrated, message, register, simulateClientIp } from './fixtures.ts'
+import {
+  fixtureDb,
+  gotoPricingReady,
+  hydrated,
+  message,
+  register,
+  simulateClientIp,
+} from './fixtures.ts'
 import { localePath, otherLocales } from './locales.ts'
 import { stubTurnstile } from './turnstile.ts'
 
@@ -105,7 +112,7 @@ test('答案页结论置顶并输出 FAQ 结构化数据，进入站点地图', 
 test('定价页有站点导航，购买积分包未登录经登录页并带回所选包；首页有注册与生成入口；404 有回导航', async ({
   page,
 }) => {
-  await page.goto('/pricing')
+  await gotoPricingReady(page, '/pricing', [100])
   // 页头有两份导航：桌面宽度显示主导航，手机菜单里的那份收起
   const header = page.getByRole('banner')
   await expect(header.locator('nav:visible')).toHaveCount(1)

@@ -21,6 +21,99 @@ export async function hydrated(page: Page) {
 }
 
 /**
+ * 打开定价页到正式目录就绪的总截止（导航、水合、就绪共用）：
+ * 水合最多 30 秒（与 hydrated 相同）+ 冷缓存时快重读的等待最多约 22.5 秒（1/2/4/8 秒各 ×1.5，pricing-live.ts）
+ * + 余量 7.5 秒 = 60 秒。读库失败不在这里硬等：快重读用尽后页面进入失败页（pricing-live.ts 的 unavailable），
+ * 下一次自动读取是每小时一次，等不到恢复，所以见到失败页立即报错。目录已就绪时链接一出现就返回。
+ */
+const PRICING_READY_TIMEOUT_MS = 60_000
+
+/**
+ * 打开定价页并等到正式目录显示。页面有三种状态，按页面语言（html lang）的文案区分：
+ * 加载中（骨架，role=status）、加载失败（错误提示，立即报错说明是定价读库失败）、正式目录。
+ * 给了积分档时，正式目录还要有这些档位的购买链接；不给时要出现实际积分包或「即将上线」空态才算成功。
+ * 超过总截止仍在加载中，说明冷目录没有就绪。
+ */
+export async function gotoPricingReady(
+  page: Page,
+  path = '/pricing',
+  credits: readonly number[] = [],
+) {
+  // 每个用例只加一次这段时限，重复调用不叠加
+  const info = test.info()
+  if (!info.annotations.some((item) => item.type === 'pricing-ready-timeout')) {
+    info.annotations.push({ type: 'pricing-ready-timeout' })
+    test.setTimeout(info.timeout + PRICING_READY_TIMEOUT_MS)
+  }
+  const deadline = Date.now() + PRICING_READY_TIMEOUT_MS
+  const remaining = () => Math.max(deadline - Date.now(), 1)
+  // 每次页面读取都受剩余预算约束：读取挂起也不会越过总截止
+  const within = <T>(read: Promise<T>) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('定价页读取超过总截止')), remaining())
+    })
+    return Promise.race([read, expired]).finally(() => clearTimeout(timer))
+  }
+  await page.goto(path, { timeout: remaining() })
+  await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: remaining() })
+  const lang =
+    (await within(page.locator('html').getAttribute('lang', { timeout: remaining() }))) ??
+    templateConfig.i18n.defaultLocale
+  const probe = {
+    loading: message('pricing_page_loading', lang),
+    error: message('pricing_page_error_title', lang),
+    empty: message('pricing_page_empty_title', lang),
+  }
+  type PricingPageState = {
+    state: 'loading' | 'error' | 'catalog' | 'empty' | 'unknown'
+    packs: string[]
+  }
+  // 一次读出互斥状态：同一份 DOM 里判断，不会在两次查询之间从加载切到失败而误判
+  const read = () =>
+    within(
+      page.evaluate((names): PricingPageState => {
+        const texts = [...document.querySelectorAll('h1, h2, h3, [role="alert"], [role="alert"] *')]
+        const hasText = (text: string) => texts.some((el) => el.textContent?.trim() === text)
+        const packs = [...document.querySelectorAll('a[href^="/app?pack=credits_"]')].map(
+          (el) => el.getAttribute('href') ?? '',
+        )
+        const isLoading = [...document.querySelectorAll('[role="status"]')].some(
+          (el) => el.getAttribute('aria-label') === names.loading,
+        )
+        if (hasText(names.error)) return { state: 'error', packs }
+        if (isLoading) return { state: 'loading', packs }
+        if (packs.length > 0) return { state: 'catalog', packs }
+        if (hasText(names.empty)) return { state: 'empty', packs }
+        return { state: 'unknown', packs }
+      }, probe),
+    )
+  const wanted = credits.map((count) => `/app?pack=credits_${count}`)
+  let last: PricingPageState = { state: 'unknown', packs: [] }
+  while (Date.now() < deadline) {
+    last = await read()
+    if (last.state === 'error')
+      throw new Error(
+        `定价页显示「${probe.error}」（${page.url()}）：可能是定价读库失败，也可能是路由错误页，不是页面断言问题`,
+      )
+    const ready =
+      wanted.length > 0
+        ? last.state === 'catalog' && wanted.every((href) => last.packs.includes(href))
+        : last.state === 'catalog' || last.state === 'empty'
+    if (ready) {
+      if (Date.now() > deadline) break
+      return
+    }
+    await page.waitForTimeout(Math.min(250, remaining()))
+  }
+  throw new Error(
+    last.state === 'loading'
+      ? '定价目录未就绪：总截止内一直是加载骨架（冷缓存没有拿到正式目录）'
+      : `定价页在总截止内没有出现预期内容：状态 ${last.state}，积分包链接 [${last.packs.join('、')}]，期望 [${wanted.join('、')}]`,
+  )
+}
+
+/**
  * 页面标题（设计规范 §6）：侧边栏布局下只在顶部条的 h1（没有导航项的子页面经 AppShellBar 设置，水合后出现），
  * 正文不再渲染页面级标题 `bodyTitle`；顶部布局下由正文渲染。
  */

@@ -8,6 +8,7 @@ import { documentTitle } from '../src/features/seo/document-title.ts'
 import {
   expectPageTitle,
   fixtureDb,
+  gotoPricingReady,
   hydrated,
   message,
   register,
@@ -18,7 +19,7 @@ import { stubTurnstile } from './turnstile.ts'
 test('public pricing describes unavailable payments without a checkout success', async ({
   page,
 }) => {
-  await page.goto('/pricing')
+  await gotoPricingReady(page)
   // 首屏标题随套餐分组变化（订阅与积分包 / 只有订阅 / 只有积分包），只断言 h1 存在
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByRole('heading', { name: message('pricing_page_faq_title') })).toBeVisible()
