@@ -31,7 +31,7 @@ const PRICING_READY_TIMEOUT_MS = 60_000
 /**
  * 打开定价页并等到正式目录显示。页面有三种状态，按页面语言（html lang）的文案区分：
  * 加载中（骨架，role=status）、加载失败（错误提示，立即报错说明是定价读库失败）、正式目录。
- * 给了积分档时，正式目录还要有这些档位的购买链接；不给时只要求不在加载中、没有失败。
+ * 给了积分档时，正式目录还要有这些档位的购买链接；不给时要出现实际积分包或「即将上线」空态才算成功。
  * 超过总截止仍在加载中，说明冷目录没有就绪。
  */
 export async function gotoPricingReady(
@@ -47,31 +47,69 @@ export async function gotoPricingReady(
   }
   const deadline = Date.now() + PRICING_READY_TIMEOUT_MS
   const remaining = () => Math.max(deadline - Date.now(), 1)
+  // 每次页面读取都受剩余预算约束：读取挂起也不会越过总截止
+  const within = <T>(read: Promise<T>) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('定价页读取超过总截止')), remaining())
+    })
+    return Promise.race([read, expired]).finally(() => clearTimeout(timer))
+  }
   await page.goto(path, { timeout: remaining() })
   await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: remaining() })
   const lang =
-    (await page.locator('html').getAttribute('lang')) ?? templateConfig.i18n.defaultLocale
-  const loading = page.getByRole('status', { name: message('pricing_page_loading', lang) })
-  const failed = page.getByText(message('pricing_page_error_title', lang), { exact: true })
-  let missing: number[] = [...credits]
+    (await within(page.locator('html').getAttribute('lang', { timeout: remaining() }))) ??
+    templateConfig.i18n.defaultLocale
+  const probe = {
+    loading: message('pricing_page_loading', lang),
+    error: message('pricing_page_error_title', lang),
+    empty: message('pricing_page_empty_title', lang),
+  }
+  type PricingPageState = {
+    state: 'loading' | 'error' | 'catalog' | 'empty' | 'unknown'
+    packs: string[]
+  }
+  // 一次读出互斥状态：同一份 DOM 里判断，不会在两次查询之间从加载切到失败而误判
+  const read = () =>
+    within(
+      page.evaluate((names): PricingPageState => {
+        const texts = [...document.querySelectorAll('h1, h2, h3, [role="alert"], [role="alert"] *')]
+        const hasText = (text: string) => texts.some((el) => el.textContent?.trim() === text)
+        const packs = [...document.querySelectorAll('a[href^="/app?pack=credits_"]')].map(
+          (el) => el.getAttribute('href') ?? '',
+        )
+        const isLoading = [...document.querySelectorAll('[role="status"]')].some(
+          (el) => el.getAttribute('aria-label') === names.loading,
+        )
+        if (hasText(names.error)) return { state: 'error', packs }
+        if (isLoading) return { state: 'loading', packs }
+        if (packs.length > 0) return { state: 'catalog', packs }
+        if (hasText(names.empty)) return { state: 'empty', packs }
+        return { state: 'unknown', packs }
+      }, probe),
+    )
+  const wanted = credits.map((count) => `/app?pack=credits_${count}`)
+  let last: PricingPageState = { state: 'unknown', packs: [] }
   while (Date.now() < deadline) {
-    if ((await failed.count()) > 0)
+    last = await read()
+    if (last.state === 'error')
       throw new Error(
-        '定价页显示加载失败：定价读库失败（快重读用尽后仍没有正式目录），不是页面断言问题',
+        `定价页显示「${probe.error}」（${page.url()}）：可能是定价读库失败，也可能是路由错误页，不是页面断言问题`,
       )
-    if ((await loading.count()) === 0) {
-      missing = []
-      for (const count of credits)
-        if ((await page.locator(`a[href="/app?pack=credits_${count}"]`).count()) === 0)
-          missing.push(count)
-      if (missing.length === 0) return
+    const ready =
+      wanted.length > 0
+        ? last.state === 'catalog' && wanted.every((href) => last.packs.includes(href))
+        : last.state === 'catalog' || last.state === 'empty'
+    if (ready) {
+      if (Date.now() > deadline) break
+      return
     }
-    await page.waitForTimeout(250)
+    await page.waitForTimeout(Math.min(250, remaining()))
   }
   throw new Error(
-    (await loading.count()) > 0
+    last.state === 'loading'
       ? '定价目录未就绪：总截止内一直是加载骨架（冷缓存没有拿到正式目录）'
-      : `定价页已显示正式目录，但缺少积分包链接：${missing.join('、')}`,
+      : `定价页在总截止内没有出现预期内容：状态 ${last.state}，积分包链接 [${last.packs.join('、')}]，期望 [${wanted.join('、')}]`,
   )
 }
 

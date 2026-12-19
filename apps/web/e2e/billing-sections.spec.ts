@@ -144,15 +144,24 @@ test('误上架后，账单、购买深链和公开定价仍只提供三档首�
     expect(products).toEqual(['credits_100', 'credits_300', 'credits_750'])
     await expectNoHorizontalScroll(page)
   } finally {
-    // 名称改回去后再刷新一次，免得同一服务器上后面的用例读到临时名称
-    if (originalName !== undefined) {
-      await sql`update plan set name=${originalName} where key='credits_100'`
-      await admin?.refresh().catch(() => undefined)
+    try {
+      // 名称改回去后再刷新一次，并核对公开页已显示原名：刷新失败或没生效都要报错，免得后面的用例读到临时名称。
+      // 验证失败时下面的 finally 仍然关闭上下文、清理临时数据。
+      if (originalName !== undefined) {
+        await sql`update plan set name=${originalName} where key='credits_100'`
+        if (admin) {
+          await admin.refresh()
+          await gotoPricingReady(page, '/pricing', [100, 300, 750])
+          await expect(page.getByText(originalName, { exact: true })).toBeVisible()
+          await expect(page.getByText(markerName, { exact: true })).toHaveCount(0)
+        }
+      }
+    } finally {
+      await admin?.close().catch(() => undefined)
+      await sql`delete from plan_price where provider_price_id like ${`${offerPrefix}%`}`
+      await sql`delete from plan_price where plan_id in (${subPlan}, ${packPlan})`
+      await sql`delete from plan where id in (${subPlan}, ${packPlan})`
+      await sql.end()
     }
-    await admin?.close().catch(() => undefined)
-    await sql`delete from plan_price where provider_price_id like ${`${offerPrefix}%`}`
-    await sql`delete from plan_price where plan_id in (${subPlan}, ${packPlan})`
-    await sql`delete from plan where id in (${subPlan}, ${packPlan})`
-    await sql.end()
   }
 })
