@@ -1,7 +1,7 @@
 name: Deploy production
 
 # production-deployment spec：只在 main 上手动触发并指定 v* tag；被发布的提交必须在 main 上且已成功发布到 staging，
-# 门禁与回滚检查（首发放行，已有生产须健康版本且回滚兼容）通过后按「解析资源（只查找）→ 构建 → 迁移 → jobs → web → 健康完整 SHA → 只读冒烟」串行执行。
+# 门禁与回滚检查（首发放行，已有生产须健康版本且回滚兼容）通过后按「解析资源（只查找）→ 构建 → 迁移 → jobs → web → 健康完整 SHA → 线上版本核对 → 只读冒烟」串行执行。
 # 回滚从 main 的当前 workflow 执行并指定 tag，门禁脚本不取自旧 tag。
 # production 环境需要项目负责人审批；生产只能在 main 上手动触发并输入确认语，合并和推 tag 都不会上生产。
 on:
@@ -58,7 +58,7 @@ jobs:
             exit 1
           fi
 
-      - name: Resolve version tag and verify main, staging and CI
+      - name: Resolve version tag and verify main, CI and staging (if present)
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -169,7 +169,7 @@ jobs:
           CLOUDFLARE_ENV: production
           WRANGLER_DEPLOY_CONFIG: wrangler.deploy.json
           APP_VERSION: ${{ env.DEPLOY_SHA }}
-          # 与 staging 相同：预渲染只用不可达的本地占位连接，绝不指向真实数据库。
+          # 预渲染只用不可达的本地占位连接，绝不指向真实数据库。
           CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: 'postgres://app:app@127.0.0.1:1/unused'
           CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_CACHED: 'postgres://app:app@127.0.0.1:1/unused'
         run: pnpm --filter @memewhirl/web build
@@ -209,11 +209,13 @@ jobs:
           MIGRATION_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}
         run: node "$RELEASE_TOOLS/migrate.mjs"
 
+      # 两次部署各自把上传的 Worker 名与版本 ID 写进输出文件，供部署后的版本核对比对
       - name: Deploy built jobs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           APP_VERSION: ${{ env.DEPLOY_SHA }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-jobs.ndjson
         run: |
           extra=()
           if [ -n "${JOBS_SECRETS_FILE:-}" ]; then extra=(--secrets-file "$JOBS_SECRETS_FILE"); fi
@@ -225,6 +227,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-web.ndjson
         run: |
           extra=()
           if [ -n "${WEB_SECRETS_FILE:-}" ]; then extra=(--secrets-file "$WEB_SECRETS_FILE"); fi
@@ -235,12 +238,33 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/web-secrets.json" "$RUNNER_TEMP/jobs-secrets.json"
 
+      # 门禁脚本取自被发布的提交；回滚到脚本迁入 scripts/deploy/ 之前的旧 tag 时用旧路径
       - name: Confirm deployment health and version
-        run: node scripts/staging/wait-healthy.mjs "$PRODUCTION_URL/api/health" "$DEPLOY_SHA"
+        run: |
+          script=scripts/deploy/wait-healthy.mjs
+          [ -f "$script" ] || script=scripts/staging/wait-healthy.mjs
+          node "$script" "$PRODUCTION_URL/api/health" "$DEPLOY_SHA"
+
+      # 线上跑的就是这次构建：web 与 jobs 的当前部署都只有这次上传的一个版本、占 100%，
+      # web 健康接口回报的 Worker 版本 ID 与控制面一致（只读 Cloudflare API，有限次重试等边缘传播）。
+      # 脚本取自 main 的发布工具；回滚到还没有 version_metadata 绑定的旧 tag 时不探测健康接口的版本字段，只核对控制面。
+      # 不加 if / continue-on-error：失败必须阻止发布。两个输出路径与本命令是固定写法，
+      # scripts/ci/workflows.test.mjs 逐字比对其中的约定常量，改动时两边一起改。
+      - name: Verify active Worker versions
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          node "$RELEASE_TOOLS/../deploy/verify-activation.mjs"
+          --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson"
+          --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json
 
       # P0 门禁：sitemap / canonical / 分析脚本不得指向他站（docs/analytics.md）
       - name: Check site isolation
-        run: node scripts/staging/check-site-isolation.mjs production "$PRODUCTION_URL"
+        run: |
+          script=scripts/deploy/check-site-isolation.mjs
+          [ -f "$script" ] || script=scripts/staging/check-site-isolation.mjs
+          node "$script" production "$PRODUCTION_URL"
 
       # 本地 action 必须位于 workspace，使用发布工具版本，兼容较旧的回滚 tag。
       - name: Prepare Chromium installer

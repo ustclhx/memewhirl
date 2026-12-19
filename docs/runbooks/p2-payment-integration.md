@@ -1,13 +1,15 @@
-# P2 支付联通与 staging 验收
+# P2 支付测试模式联通与验收
+
+> 测试模式联通的环境：不带预发的项目只在本地（回调经 Cloudflare quick tunnel 转到本地，见 [上线门禁](./launch-gate.md) §0），正式环境不设测试模式，开放收款时按 [生产切换清单](../05-billing.md#8-支付模式与生产切换清单) 直接配 live；带预发的项目另在 staging 联通。
 
 ## 2. 凭据名称与配置
 
 | 用途 | 必须使用的变量 | 来源 / 约束 |
 |---|---|---|
 | web、jobs 运行时 | `STRIPE_SECRET_KEY` | 测试环境密钥，代码拒绝非 `sk_test_` 前缀 |
-| web、jobs 运行时 | `STRIPE_WEBHOOK_SECRET` | staging Stripe endpoint 的 `whsec_…`；不是 CLI 本地 listener secret |
+| web、jobs 运行时 | `STRIPE_WEBHOOK_SECRET` | 所联通环境 Stripe endpoint 的 `whsec_…`（本地用 `stripe listen` 时为它给出的 secret） |
 | web、jobs 运行时 | `PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET` | sandbox REST App；工厂固定 sandbox |
-| web、jobs 运行时 | `PAYPAL_WEBHOOK_ID` | 同一 App、同一 staging URL 的已注册 Webhook ID，不是事件 ID |
+| web、jobs 运行时 | `PAYPAL_WEBHOOK_ID` | 同一 App、同一回调地址（本地 quick tunnel 或预发 URL）的已注册 Webhook ID，不是事件 ID |
 | 本机 sync CLI | `BILLING_SYNC_MODE=test`、`STRIPE_SECRET_KEY` | 测试开关与同一 Stripe 测试环境的 secret key |
 | 本机 sync CLI | `PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET` | 只在 `billing.providers` 含 PayPal 时必填（MemeWhirl 暂停 PayPal 期间不需要）；同一 PayPal sandbox App；CLI 不要求 Webhook ID |
 | 本机 seed / sync CLI | `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` | 直连目标 staging 的 **app** DML 连接，不能误用本 worktree 开发库或生产库 |
@@ -21,7 +23,7 @@ chmod 600 .env.local
 
 根目录 [.env.example](../../.env.example) 只含键和空占位符；`.env.local` 已被 `.gitignore` 忽略。按用途填写：价格同步（`billing:sync`）只要 `BILLING_SYNC_MODE=test`、`STRIPE_SECRET_KEY` 和启用了 PayPal 时的 PayPal 两项；本地 Worker 运行时要启用渠道的全部运行时变量（Stripe 两项、PayPal 三项）；预发部署预检按 `scripts/staging` 核对两个预发 Worker 的密钥名称（目前仍要求 Stripe 两项和 PayPal 三项，与是否暂停 PayPal 无关）。无需 Stripe publishable key：当前结账使用服务端创建的托管 Checkout。PayPal 买家密码只用于沙箱登录，不填入 Worker 配置。Webhook secret / ID 必须对应实际接收 URL：本地 Stripe CLI listener 的 secret 与 staging endpoint 的 secret 不能混用。
 
-`pnpm billing:seed`、`pnpm billing:sync` 自动读取根目录 `.env.local`，进程环境优先；数据库连接未填写时回退到 `.env.worktree`。同步 staging 前必须明确填写或注入目标 staging 的 app 连接，核对库名后再执行。每个 Orca worktree 单独创建自己的 `.env.local`；该文件不通过 `项目维护约定` 自动复制，避免把 staging 数据库连接带入开发分支。数据库和端口继续由 `.env.worktree` 隔离。
+`pnpm billing:seed`、`pnpm billing:sync` 自动读取根目录 `.env.local`，进程环境优先；数据库连接未填写时回退到 `.env.worktree`。同步线上测试库（带预发项目的 staging）前必须明确填写或注入目标库的 app 连接，核对库名后再执行。每个 Orca worktree 单独创建自己的 `.env.local`；该文件不通过 `项目维护约定` 自动复制，避免把 staging 数据库连接带入开发分支。数据库和端口继续由 `.env.worktree` 隔离。
 
 `pnpm --filter @memewhirl/web dev` 与 `pnpm --filter @memewhirl/jobs dev` 启动时，将五个支付变量写入对应 app 已忽略的 `.dev.vars` 管理区块，供 Cloudflare 本地运行时读取；原有认证配置保留。只需维护根目录 `.env.local`，不需要手动重复填写两个 app。进程环境覆盖本地文件；留空会清除旧的管理区块值，删除 `.env.local` 且未显式设置任何支付进程变量时，再次启动会移除该区块。构建/部署不执行此同步，也不会自动上传本地凭据。OAuth mock 与邮件 log 设置保持原配置。
 

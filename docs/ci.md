@@ -1,6 +1,6 @@
 # CI 规范
 
-目标：PR 检查约 5 分钟内出结果，合并到 staging 约 3 分钟；整套检查每个 PR 只在合并前跑，控制 Actions 用量。改 workflow 前先读本文。
+目标：PR 检查约 5 分钟内出结果，合并到 staging（模板与带预发的项目）约 3 分钟；整套检查每个 PR 只在合并前跑，控制 Actions 用量。改 workflow 前先读本文。
 衍生项目同步模板时沿用同一套规则；项目自己新增的 workflow 也按本文写。
 
 ## 1. 合并前必须通过的检查
@@ -40,7 +40,7 @@
 - `reuse` 的条件全部满足才成立：提交恰好是一个本仓库 PR 的合并提交；该 PR head 最近一次 CI 已完成且成功；
   该次运行恰好有一个成功的 `tested-tree <T>` job；`T` 等于本次提交树。PR 合并后 main 有其他提交时自然回退 `full`。
 - 手动运行 `ci.yml` 并填 `probe_sha` 可只打印某个提交的复用判断（本次运行仍为 `full`，不部署）。
-- 被跳过的 job 不影响 workflow 结论；`deploy-staging` 只看 CI 是否成功。
+- 被跳过的 job 不影响 workflow 结论；带预发的仓库，`deploy-staging` 只看 CI 是否成功。
 
 ## 3. 任务拆分与缓存
 
@@ -56,6 +56,21 @@
   不重复构建、不需要数据库，模板约 30 个地址实测约 5 秒。本地冒烟跑的是 `vite dev`，没有生产产物，不放在那里。
   Turbo 缓存命中时恢复的 `dist` 不含 `.dev.vars`（刻意不缓存），检查脚本会按 `.dev.vars.example` 临时补一份。
   `vite preview` 还读取 Cloudflare 插件写出的 `.wrangler/deploy/config.json`，因此它在 web 的 build `outputs` 中，缓存命中时一并恢复。
+- `build` 随后跑 Worker 服务端预算 `pnpm check:worker-budget`（`scripts/check-worker-budget.mjs`，只在 `full` 跑，两个 Worker 合计约 20 秒）：
+  用 `pnpm build` 的产物生成与上传相同的包（web 用 `dist/server/wrangler.json`，jobs 用 `dist/index.js` 加 `--no-bundle`，
+  都不从源码重新打包，构建缓存命中、没有插件生成文件的干净工作区也能跑），再用官方的 `wrangler check startup --worker`
+  在执行机上的 workerd 里执行入口模块顶层代码并录 CPU 剖析（[命令说明](https://developers.cloudflare.com/workers/wrangler/commands/workers/#startup)，
+  2026-12-18 按锁定的 wrangler 4.146 的 `--help` 与官方文档核对）。某个 Worker 在 `scripts/worker-budget.json` 写 `null` 只报告。
+  - **体积**（确定值，硬性阻断）：gzip 按部署日志 `Total Upload … / gzip` 的同一算法（其余模块在前、入口在最后拼接后整体压缩）算出，
+    超过 `gzipKiB` 即失败；未压缩体积另按平台上限 64 MiB 检查（[Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)：
+    未压缩 64 MiB、启动 1 秒，没有压缩后上限，2026-12-18 核对）。上限按实测加约一成余量（2026-12-18 GitHub 执行机：
+    web 4923 KiB → 5400 KiB，jobs 831 KiB → 950 KiB）；确属必要的增长在同一 PR 调高并在说明里写原因，衍生项目按自己的实测改。
+  - **启动耗时**（本机测量，只防严重退化）：同一个包测 3 次取最小值，每次的实测值都打在日志里供看趋势。
+    同一包多次测量波动很大（关闭插件的生成项目 jobs 5 次 92–175 ms），贴着实测值设上限会偶发失败，
+    所以 `startupMs` 以平台的 1 秒上限为准留一半安全余量，两个 Worker 都是 500 ms；超过它说明顶层代码已接近会被平台拒绝部署的程度。
+  - 超限时输出最大的上传模块、按 source map 汇总的来源包（读构建目录里的 `.map`）与启动时自身耗时最多的脚本，
+    并上传 `worker-startup-profiles` 剖析文件（拖进 Chrome DevTools 或 VS Code 看火焰图）。
+    查谁变大了：在本分支与 main 上分别 `pnpm build && pnpm check:worker-budget --report`（通过预算也列出这些清单，不判失败），对比两份列表。
 - `test-web` 最后一步 `pnpm check:without-plugins`（只在 `full` 跑，单测要该 job 装的 Chromium）：临时改写 `template.config.ts` 去掉全部可选插件，跑 web 类型检查与单元测试，拦住依赖某个插件存在的核心测试。
   多语言打开时，再只编译默认语言，重跑覆盖 web 源码与测试的 `tsc -p tsconfig.json`，提前发现测试假设存在第二种语言的问题。
   这一步复用已安装的依赖和生成的路由、内容，必须放在该 job 最后，结束后恢复配置并重新生成插件注册文件和文案。
@@ -86,7 +101,7 @@
 
 - 每个 PR 触发的 workflow 都设 `concurrency`，PR 上 `cancel-in-progress: true`：同分支新推送（或打标签）自动取消旧运行。
 - main push 与发布调用不得被取消：按 SHA 或 `run_id` 分组，`cancel-in-progress` 只在 `pull_request` 时为真。
-  被取消的 main CI 会让该 SHA 永远不部署、不能发布。
+  被取消的 main CI 没有成功结论，该 SHA 过不了常规发布（`live` 阶段的生产发布要求成功 CI；紧急修复只能手动触发 `deploy-production` 并填写原因来绕过 CI）。
 - 固定分组且不取消时，GitHub 默认每组只保留**一个**排队中的 run，较早排队的会被较新的替换（状态为 cancelled）。
   部署与发布（`deploy-staging`、`deploy-production`）因此加 `queue: max`：排队的 run 按先来后到逐个执行（最多 100 个），
   连续合并时每个提交都部署，staging 的成功记录不会丢（生产发布要求该 SHA 有成功的 staging 部署）。
@@ -105,25 +120,32 @@
 
 | 配置 | PR CI | nightly | 其他 |
 | --- | --- | --- | --- |
-| `playwright.config.ts`（默认，离线） | 否 | `e2e-full` 全量（定义在可复用的 `e2e-full.yml`）；本项目未开多空间，不跑多空间专项 | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（main 上手动触发） |
+| `playwright.config.ts`（默认，离线） | 否 | `e2e-full` 全量（分 3 片并行，定义在可复用的 `e2e-full.yml`）；本项目未开多空间，不跑多空间专项 | `staging` project 在 `deploy-staging`，`production` project 在 `deploy-production`（main 上手动触发） |
 | `playwright.smoke.config.ts` | 否 | 否 | 本项目按需本地运行，时机见 §1 |
-| `playwright.subject-chat.config.ts` | 否 | `e2e-full` 的一步 | — |
-| `playwright.disconnect.config.ts` | 否 | `e2e-full` 的一步 | 改对话流式输出、断连或 hold 回收时本地先跑 |
-| `playwright.agents.config.ts` | 否 | `e2e-full` 的一步；插件解析结果中没有 agents 时跳过 | 改 agents 插件或升级其 SDK 时本地先跑 |
-| `playwright.two-factor.config.ts` | 否 | `e2e-full` 的一步 | 改登录页、两步验证或升级 Better Auth 时本地先跑 |
+| `playwright.subject-chat.config.ts` | 否 | `e2e-full` 中 other configs job 的一步 | — |
+| `playwright.disconnect.config.ts` | 否 | `e2e-full` 中 other configs job 的一步 | 改对话流式输出、断连或 hold 回收时本地先跑 |
+| `playwright.agents.config.ts` | 否 | `e2e-full` 中 other configs job 的一步；插件解析结果中没有 agents 时跳过 | 改 agents 插件或升级其 SDK 时本地先跑 |
+| `playwright.two-factor.config.ts` | 否 | `e2e-full` 中 other configs job 的一步 | 改登录页、两步验证或升级 Better Auth 时本地先跑 |
 | `playwright.selfhost.config.ts` | 否 | 否 | 本项目不使用自托管，不运行 |
 | `playwright.pvuv.config.ts` | 否 | 否（nightly 只跑 `pvuv-fjs-check` 哈希巡检） | 按需，时机见下 |
 | `playwright.touch-targets.config.ts` | 否 | 否 | 按需截图，时机见下 |
 | `playwright.stripe.config.ts`（`e2e-live/`） | 否 | 否 | 需要真实 Stripe 测试凭据与 `stripe listen`，时机见下 |
 
-- `e2e-full` 的各步骤互不影响：前一步失败时后续照常运行，每步有自己的 `--output` 与 HTML 报告子目录
-  （全量在 `test-results/`、`playwright-report/` 根，其余在同名子目录，失败时一并上传）。只能在全量步骤之后追加新步骤，
-  Playwright 运行前会清空自己的输出目录。`notify-failure` 的 issue 标题列出失败步骤，如 `e2e-full（chat-disconnect） 失败`，
-  正文写出每步结果；括号为空说明失败在安装、构建等 e2e 之外的步骤。job 超时或被取消（结果为 `cancelled`）同样开 issue，
+- `e2e-full` 由并行的几个 job 组成，每个 job 有自己的 runner、临时数据库和 dev 服务器，不跑生产构建（CI 的 `build` 已覆盖）：
+  - **全量 3 片**（`e2e-full (1/3)` … `(3/3)`）：默认配置 `workers: 1` 串行（认证入口按 IP 限流），单个 runner 跑完 158 条要 23–33 分钟，
+    按测试文件 `--shard` 分 3 片；每片多出约 1 分钟的安装与迁移。用例必须不依赖其他文件留下的数据（分片后各自从空库开始）。
+    Playwright 按用例条数、文件名顺序连续切片，耗时最长的 admin-*、ai-chat、ai-media 都落在第 1 片，它最慢（2026-12-18 实测：centralus 13 分 2 秒，另两片 6–8 分钟；eastus 15 分 32 秒，另两片 9–10 分钟）。
+    用例增多后最慢一片接近 20 分钟时加片数，不调大时限。
+  - **other configs**：subject-chat、disconnect、agents、two-factor 四套独立配置各自启动 dev 服务器，合计约 9–10 分钟，
+    在同一个 job 里依次跑。各步骤互不影响：前一步失败时后续照常运行，每步写自己的 `--output` 与 HTML 报告子目录。新增独立配置追加到这个 job。
+  - **results**：几秒钟的汇总，读全量分片合起来的结论与各配置步骤的结果，作为可复用 workflow 的 outputs（matrix 的 outputs 只留最后一个成功分片的值，不能用来报失败）。
+- 时限：3 个分片与 other configs 各 30 分钟；results 只读结论，5 分钟。最慢的是第 1 片，同一份代码随机房不同：2026-12-18 分到 centralus 时 13 分 2 秒，分到 eastus 时 15 分 32 秒（eastus 一向慢约 30%），离时限约一倍余量。所有步骤都用 `list` 报告逐条打印用例耗时，变慢时从日志直接找出慢用例。失败时上传报告：
+  全量每片一个 artifact `playwright-full-report-and-traces-<片号>`，其余配置在 `playwright-configs-report-and-traces` 的同名子目录。
+- `notify-failure` 的 issue 标题列出未通过的部分及其结论，如 `e2e-full（2/3 超时或被取消） 超时或被取消`、`e2e-full（chat-disconnect 失败） 失败`：
+  片号取自本次运行的 job 记录，other configs 超时、步骤来不及写结果时按 job 记录里的步骤补出配置名（文案由 `scripts/ci/nightly-failure.mjs` 生成，有单元测试；片数与步骤名和 `e2e-full.yml` 一致也由该测试核对，发版闸门按同一份片数核验），正文写出每一片与每套配置的结果；括号为空说明失败在安装等 e2e 之外的步骤。job 超时或被取消（结果为 `cancelled`）同样开 issue，
   标为「超时或被取消」，正文提示看最后在跑的步骤与耗时。取消时 job 可能来不及写出步骤结果（正文记为「无结果」，标题也可能没有括号里的步骤名），
   Playwright 报告也只在失败时上传，以该 job 的日志为准。
-- 在 `e2e-full` 中，disconnect 与 agents 本地实测各约 2 分钟（agents 含首次编译，webServer 超时 240 秒），two-factor 约 3 分钟，
-  不另起 runner，省去重复的安装与迁移。
+- 本项目用 GitHub 托管执行机（公开仓库不注册自建执行机，见 §8），这几个 job 并行跑。
 
 按需配置不进 CI，下列改动在本地运行并在 PR 描述写明结果：
 
@@ -176,4 +198,5 @@
 - 设置了正确的 `concurrency`（PR 取消、main 不取消）。
 - 是否引入新的串行长步骤？超过 2 分钟的步骤先考虑并行或缓存。
 - 不在公开仓库使用 `self-hosted` 或 `pull_request_target`（§8，`scripts/ci/workflows.test.mjs` 检查）；部署与发布类固定分组加 `queue: max`（§4）。
-- 合并后核对 main 的 CI、staging 部署与发布流水线结论。
+- 生产发布（`deploy-production.yml`）的线上版本核对：jobs / web 两步部署的 `WRANGLER_OUTPUT_FILE_PATH` 与 `Verify active Worker versions` 的命令都是固定写法，与 `scripts/ci/workflows.test.mjs` 里的约定常量逐字一致；核对步骤在健康检查之后、冒烟之前无条件运行（不带 `if`、不 `continue-on-error`）。改写法时同时改这两处。核对脚本自己拒绝重复参数和 `--jobs` / `--web` 指向同一文件。
+- 合并后核对 main 的 CI、staging 部署（带预发的仓库）与发布流水线结论。

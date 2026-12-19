@@ -19,12 +19,15 @@
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
 
+  // 当前 Worker 版本 ID，由 /api/health 回报给发布后核对（scripts/deploy/verify-activation.mjs）；只暴露 id。
+  // version_metadata 不从顶层继承，各环境重复声明。
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // FILES 专用私有桶；顶层由 Miniflare 模拟，预签名配置必须与绑定一致。
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files" }],
   // 本地开发时 localConnectionString 指向主 checkout 的 memewhirl_dev；
   // Orca worktree 中由 vite.config.ts 从 .env.worktree 读取
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE(_CACHED) 覆盖。
-  // 顶层 id 为占位值，只用于本地开发；staging 见 env.staging（阶段一，docs/07 §0）。
+  // 顶层 id 为占位值，只用于本地开发；线上资源见 env 下各环境（docs/07 §0）。
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
@@ -91,6 +94,7 @@
     "staging": {
       "name": "memewhirl-web-staging",
       "routes": [{ "pattern": "staging.memewhirl.com", "custom_domain": true }],
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-staging" }],
       "ai": { "binding": "AI" },
       "vars": {
@@ -164,6 +168,7 @@
       // 生产自定义域名须与 APP_URL 的主机名一致（check-wrangler-envs 检查），不能是占位值
       "routes": [{ "pattern": "memewhirl.com", "custom_domain": true }],
 
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "memewhirl-files-production" }],
       "ai": { "binding": "AI" },
       "vars": {

@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
+import { parseArgs, promisify } from 'node:util'
 import { isBillingMockEnabled } from '../../packages/config/src/billing-mock.ts'
 import { isMain } from '../lib/is-main.mjs'
-
 import { parseJsonc, workerBuildTarget } from '../production/check-wrangler-envs.mjs'
 import { FIRST_RELEASE_REQUIRED } from '../production/first-release-secrets.mjs'
+import { stagingPresence } from '../production/staging-presence.mjs'
 
 const execFileAsync = promisify(execFile)
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
@@ -39,12 +39,13 @@ export const secretRequirements = {
   },
 }
 
-function readStagingTarget(worker) {
+/** 所核对环境的 Wrangler 配置段（开关按该环境判断）；没有该段时视为空配置 */
+function readEnvTarget(worker, environment) {
   const file = new URL(`../../apps/${worker}/wrangler.jsonc`, import.meta.url)
-  return parseJsonc(readFileSync(file, 'utf8')).env.staging
+  return parseJsonc(readFileSync(file, 'utf8')).env?.[environment] ?? {}
 }
 
-async function listSecrets(worker) {
+async function listSecrets(worker, environment) {
   const { stdout } = await execFileAsync(
     'pnpm',
     [
@@ -55,7 +56,7 @@ async function listSecrets(worker) {
       'secret',
       'list',
       '--env',
-      'staging',
+      environment,
       '--format',
       'json',
     ],
@@ -68,9 +69,23 @@ async function listSecrets(worker) {
   return JSON.parse(stdout)
 }
 
+/**
+ * 要核对的环境：显式 --env 优先；否则带预发的仓库默认 staging，不带预发的默认 production
+ * （带预发与否用发布门禁同一个判断 stagingPresence）。
+ */
+export function resolveEnvironment(argv = [], hasStaging = () => stagingPresence()) {
+  const { values } = parseArgs({ args: argv, options: { env: { type: 'string' } } })
+  if (values.env !== undefined) {
+    if (!/^[a-z][a-z0-9-]*$/.test(values.env)) throw new Error(`--env 无效：${values.env}`)
+    return values.env
+  }
+  return hasStaging() ? 'staging' : 'production'
+}
+
 export async function checkSecrets({
+  environment = 'staging',
   list = listSecrets,
-  readTarget = readStagingTarget,
+  readTarget = readEnvTarget,
   write = console.log,
   error = console.error,
 } = {}) {
@@ -78,7 +93,7 @@ export async function checkSecrets({
   for (const [worker, requirements] of Object.entries(secretRequirements)) {
     let names
     try {
-      const secrets = await list(worker)
+      const secrets = await list(worker, environment)
       if (!Array.isArray(secrets) || secrets.some((secret) => typeof secret?.name !== 'string')) {
         throw new Error('Invalid secret list')
       }
@@ -89,10 +104,10 @@ export async function checkSecrets({
       exitCode = 1
       continue
     }
-    const target = readTarget(worker)
+    const target = readTarget(worker, environment)
     const simulated = isBillingMockEnabled(
       target.vars ?? {},
-      workerBuildTarget(worker, 'staging', target),
+      workerBuildTarget(worker, environment, target),
     )
     const oauthPending = new Set(
       (target.vars?.AUTH_OAUTH_PENDING ?? '')
@@ -115,5 +130,7 @@ export async function checkSecrets({
 }
 
 if (isMain(import.meta.url)) {
-  process.exitCode = await checkSecrets()
+  const environment = resolveEnvironment(process.argv.slice(2))
+  console.log(`env: ${environment}`)
+  process.exitCode = await checkSecrets({ environment })
 }

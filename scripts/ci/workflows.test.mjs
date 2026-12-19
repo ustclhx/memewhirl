@@ -2,11 +2,22 @@
 // 「可以合并」标签字面量与 plan.mjs 一致，Node 目标与 Selfhost 两项只在规则允许时运行，
 // 部署排队不丢运行，路径过滤覆盖任务直接读取的文件。
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
+import { stagingPresence } from '../production/staging-presence.mjs'
 import { IMAGE_PATHS_WORKFLOW, matchesPaths, NODE_JOBS, READY_LABEL } from './plan.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -261,6 +272,177 @@ test('部署与发布的排队运行逐个保留（queue: max）', () => {
   }
 })
 
+test('预发配置完整或完全没有；模板仓库必须带预发', () => {
+  // 与发布门禁同一个判断（stagingPresence）：工作流与两份 env.staging 只删一部分时直接报错
+  const hasStaging = stagingPresence(ROOT)
+  // 只有模板本身（带发版脚本）必须有预发；新生成的衍生项目不带预发（drop-derived-staging D1）
+  if (!existsSync(join(ROOT, 'scripts/template-release.mjs'))) return
+  assert.ok(
+    hasStaging,
+    '模板必须保留预发（deploy-staging.yml 与 web / jobs 的 env.staging）：正式发布与模板发版门槛以它判断是否要求预发成功。衍生项目才可以没有预发',
+  )
+})
+
+/**
+ * 生产发布的线上版本核对（docs/ci.md §9）：两步部署各写自己的上传输出，健康检查后、冒烟前运行核对，
+ * 核对步骤不得被条件跳过或吞掉失败。约定写法（docs/ci.md §9）。两个输出路径是固定常量，核对命令逐字比对：
+ * 不解析 Bash 参数，任何改写（换路径、加重复参数、|| true）都和常量对不上。改约定时改这里并同步 workflow。
+ */
+const JOBS_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-jobs.ndjson'
+const WEB_UPLOAD_OUTPUT = '${{ runner.temp }}/wrangler-web.ndjson'
+const VERIFY_ACTIVATION_RUN =
+  'node "$RELEASE_TOOLS/../deploy/verify-activation.mjs" --jobs "$RUNNER_TEMP/wrangler-jobs.ndjson" --web "$RUNNER_TEMP/wrangler-web.ndjson" --health "$PRODUCTION_URL/api/health" --web-config apps/web/dist/server/wrangler.json'
+
+function productionVerifyProblems(workflowDoc) {
+  const job = workflowDoc?.jobs?.deploy
+  const steps = job?.steps ?? []
+  const find = (title) => steps.findIndex((step) => step.name === title)
+  const problems = []
+  for (const [title, expected] of [
+    ['Deploy built jobs', JOBS_UPLOAD_OUTPUT],
+    ['Deploy built web', WEB_UPLOAD_OUTPUT],
+  ]) {
+    const output = steps[find(title)]?.env?.WRANGLER_OUTPUT_FILE_PATH
+    if (output !== expected)
+      problems.push(`${title} 的 WRANGLER_OUTPUT_FILE_PATH 要写成 ${expected}（现为 ${output}）`)
+  }
+  const health = find('Confirm deployment health and version')
+  const verifyIndex = find('Verify active Worker versions')
+  const smoke = find('Read-only smoke test production')
+  if (health < 0) problems.push('缺少健康检查步骤 Confirm deployment health and version')
+  if (verifyIndex < 0) problems.push('缺少核对步骤 Verify active Worker versions')
+  if (smoke < 0) problems.push('缺少冒烟步骤 Read-only smoke test production')
+  if (problems.some((line) => line.startsWith('缺少'))) return problems
+  if (!(health < verifyIndex && verifyIndex < smoke))
+    problems.push('核对步骤要在健康检查之后、冒烟之前')
+  const verify = steps[verifyIndex]
+  if (String(verify.run ?? '').trim() !== VERIFY_ACTIVATION_RUN)
+    problems.push(`核对步骤的命令要逐字写成：${VERIFY_ACTIVATION_RUN}`)
+  if (verify.if !== undefined) problems.push(`核对步骤不得带 if（现为 ${verify.if}）`)
+  if (verify['continue-on-error'] !== undefined && verify['continue-on-error'] !== false)
+    problems.push('核对步骤不得 continue-on-error，失败必须阻止发布')
+  if (job['continue-on-error'] !== undefined && job['continue-on-error'] !== false)
+    problems.push('deploy job 不得 continue-on-error')
+  return problems
+}
+
+const productionWorkflow = () => parse(workflow('deploy-production.yml'))
+const verifyHint =
+  '（docs/ci.md §9：部署步骤的 WRANGLER_OUTPUT_FILE_PATH 与核对命令按本文件的约定常量逐字书写，核对步骤在健康检查后、冒烟前无条件运行）'
+
+test('生产发布在健康检查后核对线上 Worker 版本，两次部署各自写出上传版本', () => {
+  if (!existsSync(join(WORKFLOWS, 'deploy-production.yml'))) return
+  assert.deepEqual(productionVerifyProblems(productionWorkflow()), [], verifyHint)
+})
+
+test('生产版本核对守卫：删健康步骤、禁用或吞掉核对、两个 Worker 读同一份输出都会报出', () => {
+  if (!existsSync(join(WORKFLOWS, 'deploy-production.yml'))) return
+  const mutate = (change) => {
+    const doc = productionWorkflow()
+    const steps = doc.jobs.deploy.steps
+    change(steps, (title) => steps.find((step) => step.name === title), doc)
+    return productionVerifyProblems(doc).join('\n')
+  }
+  const cases = [
+    [
+      (steps) =>
+        steps.splice(
+          steps.findIndex((step) => step.name === 'Confirm deployment health and version'),
+          1,
+        ),
+      /缺少健康检查步骤/,
+    ],
+    [
+      (steps) =>
+        steps.splice(
+          steps.findIndex((step) => step.name === 'Verify active Worker versions'),
+          1,
+        ),
+      /缺少核对步骤/,
+    ],
+    [
+      (_steps, step) => {
+        step('Verify active Worker versions').if = 'false'
+      },
+      /不得带 if/,
+    ],
+    [
+      (_steps, step) => {
+        step('Verify active Worker versions')['continue-on-error'] = true
+      },
+      /不得 continue-on-error/,
+    ],
+    [
+      (_steps, _step, doc) => {
+        doc.jobs.deploy['continue-on-error'] = true
+      },
+      /deploy job 不得 continue-on-error/,
+    ],
+    [
+      (_steps, step) => {
+        step('Verify active Worker versions').run += ' || true'
+      },
+      /命令要逐字写成/,
+    ],
+    [
+      (_steps, step) => {
+        const verify = step('Verify active Worker versions')
+        verify.run = verify.run.replace('wrangler-jobs.ndjson', 'wrangler-web.ndjson')
+      },
+      /命令要逐字写成/,
+    ],
+    [
+      (_steps, step) => {
+        step('Deploy built jobs').env.WRANGLER_OUTPUT_FILE_PATH =
+          step('Deploy built web').env.WRANGLER_OUTPUT_FILE_PATH
+      },
+      /Deploy built jobs 的 WRANGLER_OUTPUT_FILE_PATH 要写成/,
+    ],
+    [
+      (_steps, step) => {
+        delete step('Deploy built web').env.WRANGLER_OUTPUT_FILE_PATH
+      },
+      /Deploy built web 的 WRANGLER_OUTPUT_FILE_PATH 要写成/,
+    ],
+    [
+      (steps) => {
+        const index = steps.findIndex((step) => step.name === 'Verify active Worker versions')
+        const [verify] = steps.splice(index, 1)
+        steps.push(verify)
+      },
+      /健康检查之后、冒烟之前/,
+    ],
+    // 上轮文本解析漏掉或误判的写法：引号展开后的重复参数、等价路径、相对路径，一律对不上常量
+    ...[
+      ' --"jobs" "$RUNNER_TEMP/wrangler-web.ndjson"',
+      ' --web "$RUNNER_TEMP/wrangler-web.ndjson"',
+    ].map((extra) => [
+      (_steps, step) => {
+        step('Verify active Worker versions').run += extra
+      },
+      /命令要逐字写成/,
+    ]),
+    ...[
+      ['"$RUNNER_TEMP/wrangler-jobs.ndjson"', '"./$RUNNER_TEMP/wrangler-jobs.ndjson"'],
+      ['"$RUNNER_TEMP/wrangler-jobs.ndjson"', '"$RUNNER_TEMP"/./wrangler-jobs.ndjson'],
+    ].map(([from, to]) => [
+      (_steps, step) => {
+        const verify = step('Verify active Worker versions')
+        verify.run = verify.run.replace(from, to)
+      },
+      /命令要逐字写成/,
+    ]),
+    [
+      (_steps, step) => {
+        step('Deploy built jobs').env.WRANGLER_OUTPUT_FILE_PATH =
+          '${{ runner.temp }}/./wrangler-jobs.ndjson'
+      },
+      /Deploy built jobs 的 WRANGLER_OUTPUT_FILE_PATH 要写成/,
+    ],
+  ]
+  for (const [change, expected] of cases) assert.match(mutate(change), expected)
+})
+
 /** 本仓库脚本的相对 import 闭包 */
 function localImports(entries) {
   const seen = new Set()
@@ -309,5 +491,54 @@ test('Selfhost 路径过滤覆盖任务直接读取的脚本、共用步骤、�
     for (const file of [...files, ...localActions(text).map((dir) => `${dir}/action.yml`)])
       assert.ok(matchesPaths(paths, file), `${name} 的路径表没有覆盖 ${file}`)
     assert.ok(!matchesPaths(paths, 'docs/ci.md'), `${name}：纯文档不触发`)
+  }
+})
+
+test('预发工作流的健康检查与站点隔离步骤：新旧提交各自找到脚本，参数原样传入', {
+  skip: !existsSync(join(WORKFLOWS, 'deploy-staging.yml')) && '仓库不带预发',
+}, () => {
+  const steps = Object.values(parse(workflow('deploy-staging.yml')).jobs).flatMap(
+    (job) => job.steps ?? [],
+  )
+  const step = (name) => {
+    const found = steps.find((item) => item.name === name)
+    assert.ok(found?.run, `deploy-staging.yml 缺少步骤「${name}」`)
+    return found.run
+  }
+  const cases = [
+    [
+      'Confirm deployment health and version',
+      'wait-healthy.mjs',
+      ['https://s.example/api/health', 'c'.repeat(40)],
+    ],
+    ['Check site isolation', 'check-site-isolation.mjs', ['staging', 'https://s.example']],
+  ]
+  for (const [name, file, args] of cases) {
+    // deploy 是迁移后的新路径，staging 是迁移前旧 main 提交里的路径
+    for (const dir of ['deploy', 'staging', null]) {
+      const root = mkdtempSync(join(tmpdir(), 'staging-step-'))
+      try {
+        if (dir) {
+          mkdirSync(join(root, 'scripts', dir), { recursive: true })
+          writeFileSync(
+            join(root, 'scripts', dir, file),
+            `console.log(JSON.stringify([${JSON.stringify(dir)}, ...process.argv.slice(2)]))\n`,
+          )
+        }
+        const result = spawnSync('bash', ['-e', '-c', step(name)], {
+          cwd: root,
+          encoding: 'utf8',
+          env: { ...process.env, STAGING_URL: 'https://s.example', DEPLOY_SHA: 'c'.repeat(40) },
+        })
+        if (!dir) {
+          assert.notEqual(result.status, 0, `${name}：新旧脚本都不存在时必须失败`)
+          continue
+        }
+        assert.equal(result.status, 0, `${name}（${dir}）：${result.stderr}`)
+        assert.deepEqual(JSON.parse(result.stdout), [dir, ...args], `${name}（${dir}）`)
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
   }
 })
