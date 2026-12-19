@@ -308,7 +308,7 @@ it('梗视频任务（免费通道按设计排队等启动）不核对、不结�
   expect(result.reclaimed).toBe(0)
 })
 
-it('越界告警只计没有提交痕迹的排队任务：已有作业号与提交标记的旧任务不计入', async () => {
+it('越界告警只计没有提交痕迹、未过截止的排队任务：已有作业号与提交标记或已过截止的旧任务不计入', async () => {
   const outOfRange = async () =>
     (await reclaim(async () => false, undefined, [])).guard.tripped.find(
       (trip) => trip.reason === 'rows-out-of-range',
@@ -318,13 +318,16 @@ it('越界告警只计没有提交痕迹的排队任务：已有作业号与提�
   const submitted = await orphan({
     task: { createdAt: old, providerJobId: 'job', output: { submissionAttempted: true } },
   })
+  const expired = await orphan({
+    task: { createdAt: old, deadlineAt: new Date(old.getTime() + MEDIA_TASK_TTL_MS) },
+  })
   try {
     expect(await outOfRange()).toBe(before)
     const clean = await orphan({ task: { createdAt: old } })
     expect(await outOfRange()).toBe(before + 1)
     await sql`delete from ai_task where id=${clean.taskId}`
   } finally {
-    await sql`delete from ai_task where id=${submitted.taskId}`
+    await sql`delete from ai_task where id in ${sql([submitted.taskId, expired.taskId])}`
   }
 })
 

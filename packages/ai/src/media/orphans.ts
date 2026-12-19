@@ -147,8 +147,13 @@ export async function runMediaOrphanReclaim(
   const cap = options.cap ?? MEDIA_ORPHAN_RECLAIM_CAP
   const { dbNow, outOfRange } = await probeBulkJob(
     db,
-    // 越界计数与候选同一业务条件，只把日期下限换成越界分支：已有提交痕迹的旧任务本来就不会被领取，不计入告警
-    sql`select count(*) from ${aiTask} where ${and(orphanShaped, sql`${aiTask.createdAt} < ${bulkJobFloorSql}`)}`,
+    // 越界计数与候选同一业务条件和截止条件，只把日期下限换成越界分支：
+    // 已有提交痕迹或已过截止（归预扣回收按超时结算）的旧任务本来就不会被领取，不计入告警
+    sql`select count(*) from ${aiTask} where ${and(
+      orphanShaped,
+      sql`${aiTask.createdAt} < ${bulkJobFloorSql}`,
+      sql`${aiTask.deadlineAt} > now()`,
+    )}`,
   )
   const verdict = checkBulkJobTime({
     appNow: now,
