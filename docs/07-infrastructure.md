@@ -323,7 +323,7 @@ pnpm --filter @memewhirl/web test:e2e:smoke
 
 任何一项失败、超时或被取消时，`notify-failure` 汇总未通过的检查、各自的状态、运行日期和 Actions 链接，创建带 `nightly-failure` 标签的 issue。已有开放的同标签 issue 时，通知追加到该 issue。
 
-从通知链接进入 **Actions → Nightly**，查看对应 job 的步骤日志。`e2e-full` 的浏览器测试失败时，可下载 `playwright-full-report-and-traces` 查看已生成的报告与 trace，保留 14 天；先判断是界面或行为变化造成的过时断言，还是真实功能缺陷，修正断言或业务实现，不删除有效用例或增加 retry 掩盖失败。超时或取消时可能来不及上传报告，可从日志里的最后一步查起。Node 检查看相应测试或构建步骤的日志，`pvuv-fjs-check` 按通知中的失败原因排查。
+从通知链接进入 **Actions → Nightly**，查看对应 job 的步骤日志。`e2e-full` 的浏览器测试失败时，可下载上传的 Playwright 报告与 trace 查看（三份分片报告 `playwright-full-report-and-traces-<片号>` 与独立配置的 `playwright-configs-report-and-traces`，见 `.github/workflows/e2e-full.yml`），保留 14 天；先判断是界面或行为变化造成的过时断言，还是真实功能缺陷，修正断言或业务实现，不删除有效用例或增加 retry 掩盖失败。超时或取消时可能来不及上传报告，可从日志里的最后一步查起。Node 检查看相应测试或构建步骤的日志，`pvuv-fjs-check` 按通知中的失败原因排查。
 
 **阶段二私有 PG 迁移**：CI 可运行 `cloudflared access tcp`（需要 §2 的公网主机名 + Access 备选方式）在本地开转发端口，再执行迁移；或通过 SSH 在生产服务器上执行迁移。
 
