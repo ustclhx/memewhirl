@@ -21,36 +21,58 @@ export async function hydrated(page: Page) {
 }
 
 /**
- * 定价页冷缓存时先返回构建快照（加载骨架），水合后按 1/2/4/8 秒（各 0.5–1.5 倍，合计最多约 22 秒，见 pricing-live.ts）
- * 快重读直到拿到正式目录；数据库首次读取失败时缓存 60 秒后才再读（REFRESH_RETRY_MS，pricing-cache.server.ts）。
- * 水合最多 30 秒，所以总等待取 120 秒：水合 30 + 快重读 22 + 一次读库失败后的重试 60，余量约 8 秒。
- * 目录已就绪时不增加等待：链接一出现就返回。
+ * 打开定价页到正式目录就绪的总截止（导航、水合、就绪共用）：
+ * 水合最多 30 秒（与 hydrated 相同）+ 冷缓存时快重读的等待最多约 22.5 秒（1/2/4/8 秒各 ×1.5，pricing-live.ts）
+ * + 余量 7.5 秒 = 60 秒。读库失败不在这里硬等：快重读用尽后页面进入失败页（pricing-live.ts 的 unavailable），
+ * 下一次自动读取是每小时一次，等不到恢复，所以见到失败页立即报错。目录已就绪时链接一出现就返回。
  */
-const PRICING_READY_TIMEOUT_MS = 120_000
+const PRICING_READY_TIMEOUT_MS = 60_000
 
 /**
- * 打开定价页并等到正式目录显示：骨架消失，并且给定积分包的购买链接都已出现（不传则只等骨架消失）。
- * 超时说明冷目录没有就绪（价格目录没写入、停用，或读库一直失败），不是页面本身的断言失败。
+ * 打开定价页并等到正式目录显示。页面有三种状态，按页面语言（html lang）的文案区分：
+ * 加载中（骨架，role=status）、加载失败（错误提示，立即报错说明是定价读库失败）、正式目录。
+ * 给了积分档时，正式目录还要有这些档位的购买链接；不给时只要求不在加载中、没有失败。
+ * 超过总截止仍在加载中，说明冷目录没有就绪。
  */
 export async function gotoPricingReady(
   page: Page,
   path = '/pricing',
   credits: readonly number[] = [],
 ) {
-  // 冷目录的等待上限超过默认的单个用例时限，只给本用例加上这段
-  test.setTimeout(test.info().timeout + PRICING_READY_TIMEOUT_MS)
-  await page.goto(path)
-  const reason = '定价目录未就绪：冷缓存重读和读库重试用尽后仍没有正式目录'
-  await expect(
-    page.getByRole('status', { name: message('pricing_page_loading') }),
-    reason,
-  ).toHaveCount(0, {
-    timeout: PRICING_READY_TIMEOUT_MS,
-  })
-  for (const count of credits)
-    await expect(page.locator(`a[href="/app?pack=credits_${count}"]`), reason).toBeVisible({
-      timeout: PRICING_READY_TIMEOUT_MS,
-    })
+  // 每个用例只加一次这段时限，重复调用不叠加
+  const info = test.info()
+  if (!info.annotations.some((item) => item.type === 'pricing-ready-timeout')) {
+    info.annotations.push({ type: 'pricing-ready-timeout' })
+    test.setTimeout(info.timeout + PRICING_READY_TIMEOUT_MS)
+  }
+  const deadline = Date.now() + PRICING_READY_TIMEOUT_MS
+  const remaining = () => Math.max(deadline - Date.now(), 1)
+  await page.goto(path, { timeout: remaining() })
+  await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: remaining() })
+  const lang =
+    (await page.locator('html').getAttribute('lang')) ?? templateConfig.i18n.defaultLocale
+  const loading = page.getByRole('status', { name: message('pricing_page_loading', lang) })
+  const failed = page.getByText(message('pricing_page_error_title', lang), { exact: true })
+  let missing: number[] = [...credits]
+  while (Date.now() < deadline) {
+    if ((await failed.count()) > 0)
+      throw new Error(
+        '定价页显示加载失败：定价读库失败（快重读用尽后仍没有正式目录），不是页面断言问题',
+      )
+    if ((await loading.count()) === 0) {
+      missing = []
+      for (const count of credits)
+        if ((await page.locator(`a[href="/app?pack=credits_${count}"]`).count()) === 0)
+          missing.push(count)
+      if (missing.length === 0) return
+    }
+    await page.waitForTimeout(250)
+  }
+  throw new Error(
+    (await loading.count()) > 0
+      ? '定价目录未就绪：总截止内一直是加载骨架（冷缓存没有拿到正式目录）'
+      : `定价页已显示正式目录，但缺少积分包链接：${missing.join('、')}`,
+  )
 }
 
 /**

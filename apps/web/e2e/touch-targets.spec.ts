@@ -11,6 +11,7 @@ import { actor } from './billing-actions-helper.ts'
 import { newConversation, removeModel, seedChatModel } from './chat-fixtures.ts'
 import {
   fixtureDb,
+  gotoPricingReady,
   grantStepUp,
   hydrated,
   message,
@@ -351,8 +352,7 @@ const mobilePages: ReadonlyArray<{
     name: 'pricing',
     fullPage: true,
     async open(page) {
-      await page.goto('/pricing')
-      await hydrated(page)
+      await gotoPricingReady(page, '/pricing', [100, 300, 750])
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     },
   },
