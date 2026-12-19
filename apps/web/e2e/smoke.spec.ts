@@ -1,10 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { login, message, register, signOutFromAccountMenu, simulateClientIp } from './fixtures.ts'
 import { countSmokePurchases, setSmokePriceActive, smokePackKey } from './smoke-setup.ts'
 import { stubTurnstile } from './turnstile.ts'
 
 const smokePackPath = `/app?pack=${smokePackKey}`
+
+/**
+ * 账单页余额：按文案键拼出「标签 + 数字」，与元素全文精确比较（「100,000」不能满足「100」），不依赖余额数字所在的标签结构。
+ * 衍生项目改了余额文案只要沿用 billing_page_available 就不用改；换成别的文案键时改这里。
+ */
+function availableCredits(page: Page, count: number) {
+  return page.getByText(`${message('billing_page_available')} ${count}`, { exact: true })
+}
 
 test('register, sign out/in, and buy a credit pack through the local provider', async ({
   page,
@@ -52,26 +60,14 @@ test('register, sign out/in, and buy a credit pack through the local provider', 
     await setSmokePriceActive(true)
   }
   await page.getByRole('button', { name: 'Simulate payment' }).click()
-  // 余额数字在独立元素里，精确比较，避免「100,000」满足「100」
-  await expect(
-    page
-      .locator('p')
-      .filter({ hasText: message('billing_page_available') })
-      .locator('strong'),
-  ).toHaveText('100')
+  await expect(availableCredits(page, 100)).toBeVisible()
 
   await page.goto('/pricing')
   await buy.click()
   await expect(page).toHaveURL(/\/billing-return\?/, { timeout: 20_000 })
   await expect(page.getByText('$4.99', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Cancel', exact: true }).click()
-  // 余额数字在独立元素里，精确比较，避免「100,000」满足「100」
-  await expect(
-    page
-      .locator('p')
-      .filter({ hasText: message('billing_page_available') })
-      .locator('strong'),
-  ).toHaveText('100')
+  await expect(availableCredits(page, 100)).toBeVisible()
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(2)
   // 一笔已付、一笔取消的待付款：之后打开或刷新积分包链接都不能再建订单（含待付款）。
   const orders = await countSmokePurchases(email)

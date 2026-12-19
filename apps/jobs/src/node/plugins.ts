@@ -2,6 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TemplateConfig } from '@memewhirl/config'
 import type { NodeEnv, NodeStorageConfig } from '@memewhirl/config/node'
+import type { Workflow } from '@memewhirl/platform'
 import type { createNodeWorkflow } from '@memewhirl/platform/node'
 import type { JobObserver } from '@memewhirl/shared/log'
 import type { JobsPluginModule } from '../plugins/module.ts'
@@ -22,6 +23,8 @@ export interface NodePluginWorkflows {
     Record<string, (request: IncomingMessage, response: ServerResponse) => Promise<void>>
   >
   stopReceiving?(): void
+  /** 按 Cloudflare 绑定名登记的工作流，供定时任务查询实例（与 Cloudflare 的 JobsContext.workflows 同名） */
+  readonly workflows?: Readonly<Record<string, Pick<Workflow, 'get'>>>
 }
 
 /** Node（selfhost）jobs 入口：在共用部分之外注册 Node 持久任务（Cloudflare 上对应 Workflow 类） */
