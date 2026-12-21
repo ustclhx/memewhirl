@@ -42,6 +42,33 @@ describe('indexnow 步骤（add-growth-autoprovision 4.5）', () => {
     assert.equal(result.code, 0)
   })
 
+  it('INDEXNOW_KEY 只有空白：同样不适用，不发请求', async () => {
+    const sites = fakeSites()
+    const result = await runProvision(['--env', 'production', '--only', 'indexnow', '--apply'], {
+      fetch: sites.fetch,
+      env: { INDEXNOW_KEY: '  \n' },
+    })
+    assert.match(result.out, /IndexNow 提交（indexnow）：不适用，未设置环境变量 INDEXNOW_KEY/)
+    assert.equal(sites.calls.length, 0)
+  })
+
+  it('INDEXNOW_KEY 带首尾空白：两个端点收到去掉空白的 key 与 keyLocation', async () => {
+    const sites = fakeSites()
+    const result = await runProvision(['--env', 'production', '--only', 'indexnow', '--apply'], {
+      fetch: sites.fetch,
+      env: { INDEXNOW_KEY: ` ${KEY}\n` },
+      hosts: ['a.com'],
+    })
+    const posts = sites.calls.filter((call) => ENDPOINTS.includes(call.host))
+    assert.equal(posts.length, 2)
+    for (const call of posts) {
+      const body = JSON.parse(call.body)
+      assert.equal(body.key, KEY)
+      assert.equal(body.keyLocation, `https://a.com/${KEY}.txt`)
+    }
+    assertNoSecrets(assert, result, [KEY])
+  })
+
   it('生产未开放收录（robots.txt 禁止全站）：即使有 INDEXNOW_KEY 也不适用、0 次推送', async () => {
     const sites = fakeSites({ closed: ['a.com'] })
     const result = await runProvision(['--env', 'production', '--only', 'indexnow', '--apply'], {
@@ -79,7 +106,7 @@ describe('indexnow 步骤（add-growth-autoprovision 4.5）', () => {
     })
     assert.match(
       result.out,
-      /indexnow）：已执行，https:\/\/a\.com 已提交 2 个地址；告警：https:\/\/b\.com 提交失败（api\.indexnow\.org status 500, www\.bing\.com status 500）/,
+      /indexnow）：已执行，https:\/\/a\.com 已提交 2 个地址（api\.indexnow\.org 200、www\.bing\.com 200）；告警：https:\/\/b\.com 提交失败（api\.indexnow\.org 500、www\.bing\.com 500）/,
     )
     const posts = sites.calls.filter((call) => ENDPOINTS.includes(call.host))
     assert.deepEqual(
@@ -105,7 +132,7 @@ describe('indexnow 步骤（add-growth-autoprovision 4.5）', () => {
     })
     assert.match(
       result.out,
-      /indexnow）：已执行，https:\/\/a\.com 已提交 2 个地址（告警：api\.indexnow\.org status 200, www\.bing\.com status 500）/,
+      /indexnow）：已执行，https:\/\/a\.com 已提交 2 个地址（告警：api\.indexnow\.org 200、www\.bing\.com 500）/,
     )
     assert.equal(result.code, 0)
     assertNoSecrets(assert, result, [KEY])

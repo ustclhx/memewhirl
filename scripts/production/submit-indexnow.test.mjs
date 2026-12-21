@@ -572,3 +572,20 @@ test('changedUrls: same instant rewritten in another time zone is not an update'
     { added: [], updated: [] },
   )
 })
+
+test('the key is trimmed at the submission boundary; blank keys count as not set', async () => {
+  const { fetchImpl, posts } = site({ maps: { '/en.xml': urlset(url('/a'), url('/new')) } })
+  const before = { children: [`${SITE}/en.xml`], urls: { [`${SITE}/a`]: '' } }
+  const { result } = await run({ before, key: ' secret-key\n', fetchImpl })
+  assert.deepEqual(result, { status: 'submitted', count: 1 })
+  for (const body of posts) {
+    assert.equal(body.key, 'secret-key')
+    assert.equal(body.keyLocation, `${SITE}/secret-key.txt`)
+  }
+  const blank = await run({ before, key: '  ', fetchImpl })
+  assert.deepEqual(blank.result, { status: 'skipped', count: 0 })
+  assert.deepEqual(
+    await submitIndexNow({ baseUrl: SITE, key: ' \t', fetchImpl, write: () => {} }),
+    { status: 'skipped' },
+  )
+})

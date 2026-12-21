@@ -5,6 +5,7 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { requestLogPath } from './indexnow-key.ts'
 
 const KEY = 'fake0key0for0tests0123456789abcd'
 const runtime = vi.hoisted(() => ({ key: undefined as string | undefined }))
@@ -112,5 +113,32 @@ describe('路由匹配顺序', () => {
     expect(matched(`/${KEY}.txt`)).toBe('/{$key}.txt')
     expect(matched('/0123abcd.txt')).toBe('/{$key}.txt')
     expect(matched('/some-meme')).toBe('/$memeSlug')
+  })
+})
+
+describe('请求日志路径', () => {
+  it('会进入密钥文件路由的 .txt 地址只记路由模板，不写实际文件名', () => {
+    for (const path of [
+      `/${KEY}.txt`,
+      `/${KEY}.txt/`,
+      `/ko/${KEY}.txt`,
+      '/0123abcd.txt',
+      `/${KEY.toUpperCase()}.txt`,
+      '/%66ake.txt',
+    ])
+      expect(requestLogPath(path), path).toBe('/{key}.txt')
+  })
+
+  it('固定的 .txt 地址与其他路径原样记录', () => {
+    for (const path of [
+      '/robots.txt',
+      '/llms.txt',
+      '/indexnow.txt',
+      '/ko/llms.txt',
+      '/',
+      '/pricing',
+      '/sitemap.xml',
+    ])
+      expect(requestLogPath(path)).toBe(path)
   })
 })

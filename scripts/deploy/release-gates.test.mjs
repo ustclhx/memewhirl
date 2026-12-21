@@ -380,6 +380,11 @@ test('IndexNow submits only this site URLs, skips without a key and never fails 
   assert.deepEqual(await submitIndexNow({ baseUrl: SITE, key: 'k1', fetchImpl, write }), {
     status: 'submitted',
     count: 1,
+    partial: false,
+    endpoints: [
+      { endpoint: 'api.indexnow.org', status: 200 },
+      { endpoint: 'www.bing.com', status: 200 },
+    ],
   })
   // robots.txt → sitemap.xml → 同一批地址分别 POST 给 IndexNow 公共端点与必应，keyLocation 为 /<密钥>.txt
   assert.deepEqual(
@@ -428,6 +433,11 @@ test('IndexNow expands a sitemap index into page URLs of this site', async () =>
   assert.deepEqual(await submitIndexNow({ baseUrl: SITE, key: 'k1', fetchImpl, write: () => {} }), {
     status: 'submitted',
     count: 3,
+    partial: false,
+    endpoints: [
+      { endpoint: 'api.indexnow.org', status: 200 },
+      { endpoint: 'www.bing.com', status: 200 },
+    ],
   })
   assert.deepEqual(bodies[0].urlList, [`${SITE}/en`, `${SITE}/en/about`, `${SITE}/ko`])
 })

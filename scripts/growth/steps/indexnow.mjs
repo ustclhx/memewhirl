@@ -1,4 +1,4 @@
-import { submitIndexNow } from '../../production/submit-indexnow.mjs'
+import { normalizeKey, submitIndexNow } from '../../production/submit-indexnow.mjs'
 import { indexingClosedResult } from '../lib/indexing.mjs'
 import { notApplicable, STATUS } from '../lib/steps.mjs'
 
@@ -13,7 +13,8 @@ export const indexnowStep = {
   label: 'IndexNow 提交',
   scope: 'production',
   async run(ctx) {
-    const key = ctx.env.INDEXNOW_KEY
+    // 与提交函数同一规则：去掉首尾空白，纯空白视为未设置
+    const key = normalizeKey(ctx.env.INDEXNOW_KEY)
     if (!key) return notApplicable('未设置环境变量 INDEXNOW_KEY')
     ctx.redact.add(key)
     const hosts = ctx.targets.environments.production?.hosts ?? []
@@ -38,12 +39,12 @@ export const indexnowStep = {
         fetchImpl: ctx.fetch,
         write: (line) => lines.push(line),
       })
-      // 同时提交 IndexNow 与必应：有一个端点收下即为已提交，另一个失败时整行以 warning: 开头并带各端点状态码
-      const partial = lines.find((line) => line.startsWith('warning: indexnow: submitted'))
+      // 同时提交 IndexNow 与必应：有一个端点收下即为已提交，摘要列出逐端点状态码，另一个失败时加「告警」
+      const codes = endpointCodes(result.endpoints)
       outcomes.push(
         result.status === 'submitted'
-          ? `${site} 已提交 ${result.count} 个地址${partial ? `（告警：${partial.replace(/^.*\((.*)\)$/, '$1')}）` : ''}`
-          : `告警：${site} 提交失败（${lines.map((line) => line.replace(/^warning: indexnow failed: /, '')).join('；') || result.status}）`,
+          ? `${site} 已提交 ${result.count} 个地址（${result.partial ? '告警：' : ''}${codes}）`
+          : `告警：${site} 提交失败（${codes || lines.map((line) => line.replace(/^warning: indexnow failed: /, '')).join('；') || result.status}）`,
       )
     }
     return {
@@ -53,3 +54,7 @@ export const indexnowStep = {
     }
   },
 }
+
+/** 逐端点状态码，如 `api.indexnow.org 200、www.bing.com 202`；没等到回复记为「无回复」 */
+const endpointCodes = (endpoints = []) =>
+  endpoints.map(({ endpoint, status }) => `${endpoint} ${status ?? '无回复'}`).join('、')
