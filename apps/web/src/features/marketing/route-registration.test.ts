@@ -16,6 +16,7 @@ const publicPaths = [
   '/robots.txt',
   '/llms.txt',
   '/indexnow.txt',
+  '/{$key}.txt',
   '/guides/',
   '/guides/$slug',
 ]
@@ -53,6 +54,7 @@ function mockRouteTree() {
       '/robots.txt',
       '/llms.txt',
       '/indexnow.txt',
+      '/{$key}.txt',
       '/guides/',
       '/guides/$slug',
     ]

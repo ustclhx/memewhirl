@@ -50,6 +50,7 @@ import {
 } from './features/notifications/operations.ts'
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
 import { noindexRobotsResponse, searchIndexingAllowed } from './features/seo/indexing.ts'
+import { requestLogPath } from './features/seo/indexnow-key.ts'
 import { isAuthPagePath } from './features/seo/metadata.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
@@ -169,10 +170,12 @@ export default {
 async function logged(request: Request, handle: () => Promise<Response>): Promise<Response> {
   const started = Date.now()
   const { method } = request
-  const path = new URL(request.url).pathname
+  const pathname = new URL(request.url).pathname
+  // 密钥文件地址只记路由模板，不把密钥写进日志
+  const path = requestLogPath(pathname)
   try {
     const handled = await handle()
-    const response = isPublicApiPath(path) ? await normalizePublicApiNotFound(handled) : handled
+    const response = isPublicApiPath(pathname) ? await normalizePublicApiNotFound(handled) : handled
     log.info('http.request', {
       method,
       path,
