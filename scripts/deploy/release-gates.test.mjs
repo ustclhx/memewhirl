@@ -381,13 +381,18 @@ test('IndexNow submits only this site URLs, skips without a key and never fails 
     status: 'submitted',
     count: 1,
   })
-  // robots.txt → sitemap.xml → POST
-  assert.deepEqual(JSON.parse(calls[2].init.body), {
-    host: 'own.example',
-    key: 'k1',
-    keyLocation: `${SITE}/indexnow.txt`,
-    urlList: [`${SITE}/a`],
-  })
+  // robots.txt → sitemap.xml → 同一批地址分别 POST 给 IndexNow 公共端点与必应，keyLocation 为 /<密钥>.txt
+  assert.deepEqual(
+    calls.slice(2).map((call) => call.url),
+    ['https://api.indexnow.org/indexnow', 'https://www.bing.com/indexnow'],
+  )
+  for (const call of calls.slice(2))
+    assert.deepEqual(JSON.parse(call.init.body), {
+      host: 'own.example',
+      key: 'k1',
+      keyLocation: `${SITE}/k1.txt`,
+      urlList: [`${SITE}/a`],
+    })
   assert.deepEqual(
     await submitIndexNow({
       baseUrl: SITE,

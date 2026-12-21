@@ -6,7 +6,7 @@ import { notApplicable, STATUS } from '../lib/steps.mjs'
  * add-growth-autoprovision 任务 4.5（design 决策 9）：新站上线当天手动补一次 IndexNow 提交。
  * 复用 scripts/production/submit-indexnow.mjs 的 submitIndexNow，对每个生产访问域名执行一次。
  * INDEXNOW_KEY 只从环境变量读取（不新增钥匙串条目），未设置时「不适用」；计划模式只列出将提交的站点。
- * 提交失败只告警（结果仍为 done，summary 写告警），与生产发布流水线的现有行为一致。
+ * 同一批地址同时提交给 IndexNow 公共端点与必应；提交失败只告警（结果仍为 done，summary 写告警），与生产发布流水线的现有行为一致。
  */
 export const indexnowStep = {
   id: 'indexnow',
@@ -38,9 +38,11 @@ export const indexnowStep = {
         fetchImpl: ctx.fetch,
         write: (line) => lines.push(line),
       })
+      // 同时提交 IndexNow 与必应：有一个端点收下即为已提交，另一个失败时整行以 warning: 开头并带各端点状态码
+      const partial = lines.find((line) => line.startsWith('warning: indexnow: submitted'))
       outcomes.push(
         result.status === 'submitted'
-          ? `${site} 已提交 ${result.count} 个地址`
+          ? `${site} 已提交 ${result.count} 个地址${partial ? `（告警：${partial.replace(/^.*\((.*)\)$/, '$1')}）` : ''}`
           : `告警：${site} 提交失败（${lines.map((line) => line.replace(/^warning: indexnow failed: /, '')).join('；') || result.status}）`,
       )
     }

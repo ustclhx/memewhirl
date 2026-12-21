@@ -3,16 +3,18 @@ import { describe, it } from 'node:test'
 import { assertNoSecrets, runProvision } from './cloudflare-dns.fakes.mjs'
 
 const KEY = 'indexnow-key-secret-0003'
+const ENDPOINTS = ['api.indexnow.org', 'www.bing.com']
 
-/** 假站点地图与 IndexNow 端点；fail 中的主机提交时返回 500。 */
-function fakeSites({ fail = [], closed = [] } = {}) {
+/** 假站点地图与 IndexNow、必应两个提交端点；fail 中的站点提交时两个端点都返回 500，failEndpoint 中的端点总是返回 500。 */
+function fakeSites({ fail = [], failEndpoint = [], closed = [] } = {}) {
   const calls = []
   async function fetch(input, init = {}) {
     const url = new URL(input)
     calls.push({ host: url.hostname, method: init.method ?? 'GET', body: init.body })
-    if (url.hostname === 'api.indexnow.org') {
+    if (ENDPOINTS.includes(url.hostname)) {
       const body = JSON.parse(init.body)
-      return new Response(null, { status: fail.includes(body.host) ? 500 : 200 })
+      const failed = fail.includes(body.host) || failEndpoint.includes(url.hostname)
+      return new Response(null, { status: failed ? 500 : 200 })
     }
     if (url.pathname === '/robots.txt')
       return new Response(
@@ -77,14 +79,34 @@ describe('indexnow 步骤（add-growth-autoprovision 4.5）', () => {
     })
     assert.match(
       result.out,
-      /indexnow）：已执行，https:\/\/a\.com 已提交 2 个地址；告警：https:\/\/b\.com 提交失败（indexnow status 500）/,
+      /indexnow）：已执行，https:\/\/a\.com 已提交 2 个地址；告警：https:\/\/b\.com 提交失败（api\.indexnow\.org status 500, www\.bing\.com status 500）/,
     )
-    const posts = sites.calls.filter((call) => call.host === 'api.indexnow.org')
+    const posts = sites.calls.filter((call) => ENDPOINTS.includes(call.host))
     assert.deepEqual(
-      posts.map((call) => JSON.parse(call.body).host),
-      ['a.com', 'b.com'],
+      posts.map((call) => `${call.host} ${JSON.parse(call.body).host}`),
+      [
+        'api.indexnow.org a.com',
+        'www.bing.com a.com',
+        'api.indexnow.org b.com',
+        'www.bing.com b.com',
+      ],
     )
     assert.equal(JSON.parse(posts[0].body).key, KEY)
+    assert.equal(result.code, 0)
+    assertNoSecrets(assert, result, [KEY])
+  })
+
+  it('只有一个端点失败：记为已提交并带上失败端点的状态码', async () => {
+    const sites = fakeSites({ failEndpoint: ['www.bing.com'] })
+    const result = await runProvision(['--env', 'production', '--only', 'indexnow', '--apply'], {
+      fetch: sites.fetch,
+      env: { INDEXNOW_KEY: KEY },
+      hosts: ['a.com'],
+    })
+    assert.match(
+      result.out,
+      /indexnow）：已执行，https:\/\/a\.com 已提交 2 个地址（告警：api\.indexnow\.org status 200, www\.bing\.com status 500）/,
+    )
     assert.equal(result.code, 0)
     assertNoSecrets(assert, result, [KEY])
   })
