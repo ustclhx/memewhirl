@@ -9,6 +9,7 @@ import { homeHeroMemes } from '../hero.ts'
 import { memeGridLayout } from '../layout.ts'
 import type { MemePublic } from '../types.ts'
 import { pageContainer } from './container.ts'
+import { NumberedSteps } from './guide.tsx'
 import { ExampleTile } from './media.tsx'
 
 // 页面容器单独成模块，首屏以下的说明区块（guide.tsx）引用它时不必依赖本文件
@@ -160,25 +161,12 @@ export function HowItWorks() {
         <h2 id="steps-title" className="font-display text-poster-md uppercase md:text-poster-lg">
           {m.memes_steps_title()}
         </h2>
-        {/* biome-ignore lint/a11y/noRedundantRoles: list-none 会让 Safari 读屏丢失列表语义，需显式声明 */}
-        <ol role="list" className="m-0 grid list-none gap-8 p-0 md:grid-cols-3">
-          {steps.map((step, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 配置顺序即序号
-            <li key={index} className="flex items-start gap-4">
-              {/* 编号由有序列表语义表达，圆形数字只作视觉 */}
-              <span
-                aria-hidden="true"
-                className="flex size-14 shrink-0 items-center justify-center rounded-full bg-lime font-display text-heading-lg text-lime-foreground"
-              >
-                {String(index + 1).padStart(2, '0')}
-              </span>
-              <div className="grid gap-1">
-                <h3 className="font-bold text-title">{localized(step.title)}</h3>
-                <p className="text-body text-muted-foreground">{localized(step.description)}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <NumberedSteps
+          steps={steps.map((step) => ({
+            title: localized(step.title),
+            text: localized(step.description),
+          }))}
+        />
       </div>
     </section>
   )

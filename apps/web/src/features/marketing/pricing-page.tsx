@@ -10,7 +10,7 @@ import {
   Plus,
 } from '@memewhirl/ui/icons'
 import { Link, useHydrated } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
+import { type ComponentType, type ReactNode, useState } from 'react'
 import { m } from '../../paraglide/messages.js'
 import { getLocale } from '../../paraglide/runtime.js'
 import { templateConfig } from '../../server/template-config.ts'
@@ -19,6 +19,8 @@ import { estimatePackVideos, packCreditDetail } from '../billing/pack-copy.ts'
 import { rememberPackClick } from '../billing/pack-intent.ts'
 import { type FreeLaneRule, getQueueCopy } from '../memes/queue-copy.ts'
 import { NumberedSteps } from '../memes/ui/guide.tsx'
+import { JsonLd } from '../seo/json-ld.tsx'
+import { faqData } from '../seo/structured-data.ts'
 import { Bone } from '../shared/bone.tsx'
 import {
   type BillingInterval,
@@ -91,24 +93,55 @@ export function PricingFacts({ packExpiry }: { packExpiry: number | null }) {
   ]
   return (
     <section aria-label={m.pricing_page_facts_label()} className="px-4 pb-12 md:px-8">
-      {/* 间隙露出边框色作分隔线，任意列数下都不需要按位置判断边框 */}
-      <ul className="mx-auto grid max-w-6xl gap-px overflow-hidden rounded-xl bg-border shadow-surface-2 sm:grid-cols-2 lg:grid-cols-4">
-        {facts.map(({ icon: Icon, title, desc }) => (
-          <li key={title} className="flex gap-3 bg-card p-4">
-            <span
-              aria-hidden="true"
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-active"
-            >
-              <Icon className="size-4" />
-            </span>
+      <FactGrid facts={facts} className="mx-auto max-w-6xl" />
+    </section>
+  )
+}
+
+type Fact = { icon: ComponentType<{ className?: string }>; title: string; desc: string }
+
+/**
+ * 积分规则条：间隙露出边框色作分隔线，任意列数下都不需要按位置判断边框。
+ * 价格区上方的规则条是一行短事实；价格区下方的说明区块里每条有自己的小标题（headings 时用 h3）
+ */
+function FactGrid({
+  facts,
+  headings = false,
+  className = '',
+}: {
+  facts: readonly Fact[]
+  headings?: boolean
+  className?: string
+}) {
+  return (
+    <ul
+      className={cn(
+        'grid gap-px overflow-hidden rounded-xl bg-border shadow-surface-2 sm:grid-cols-2 lg:grid-cols-4',
+        className,
+      )}
+    >
+      {facts.map(({ icon: Icon, title, desc }) => (
+        <li key={title} className="flex gap-3 bg-card p-4">
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-active"
+          >
+            <Icon className="size-4" />
+          </span>
+          {headings ? (
+            <div className="grid content-start gap-1">
+              <h3 className="font-semibold text-subtitle">{title}</h3>
+              <p className="text-caption text-muted-foreground">{desc}</p>
+            </div>
+          ) : (
             <span className="grid gap-0.5">
               <span className="font-semibold text-subtitle">{title}</span>
               <span className="text-caption text-muted-foreground">{desc}</span>
             </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -480,10 +513,15 @@ export function PricingError({ onRetry }: { onRetry(): void }) {
   )
 }
 
+/**
+ * 定价页常见问题及其 FAQPage：排队这一问取决于水合后可能补读确认的规则，结构化数据随可见问答一起渲染，
+ * 两者始终同一份（不放路由 head：head 只拿得到首读结果）
+ */
 export function PricingFaq({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | null | undefined }) {
   const questions = pricingFaqItems(freeLaneRule)
   return (
     <section aria-labelledby="pricing-faq" className="px-4 pb-16 md:px-8 md:pb-24">
+      <JsonLd data={faqData(questions)} />
       <div className="mx-auto max-w-3xl">
         <h2 id="pricing-faq" className="text-center font-display text-poster-md uppercase">
           {m.pricing_page_faq_title()}
@@ -566,23 +604,7 @@ export function PricingGuide({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | n
           </h2>
           <p className="max-w-3xl text-muted-foreground">{m.pricing_page_credits_intro()}</p>
         </div>
-        {/* 与积分规则条同一版式：间隙露出边框色作分隔线 */}
-        <ul className="grid gap-px overflow-hidden rounded-xl bg-border shadow-surface-2 sm:grid-cols-2 lg:grid-cols-4">
-          {credits.map(({ icon: Icon, title, desc }) => (
-            <li key={title} className="flex gap-3 bg-card p-4">
-              <span
-                aria-hidden="true"
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-active"
-              >
-                <Icon className="size-4" />
-              </span>
-              <div className="grid content-start gap-1">
-                <h3 className="font-semibold text-subtitle">{title}</h3>
-                <p className="text-caption text-muted-foreground">{desc}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <FactGrid facts={credits} headings />
       </section>
       <section aria-labelledby="pricing-buy" className="mx-auto grid w-full max-w-6xl gap-8">
         <h2 id="pricing-buy" className="font-display text-poster-md uppercase text-balance">

@@ -3,7 +3,8 @@ import { Link } from '@tanstack/react-router'
 import { m } from '../../../paraglide/messages.js'
 import { PageBreadcrumb, staticTrail } from '../../marketing/page-links.tsx'
 import { hostedMemes, landingMemes } from '../config.ts'
-import { memeGuides } from '../guides.ts'
+import { memeFaq } from '../faq.ts'
+import { memeGuide } from '../guides.ts'
 import { memePath } from '../layout.ts'
 import type { HostedMeme, LandingMeme } from '../types.ts'
 import { FaqList, GuideSection, InfoCards, NumberedSteps, TipLists } from './guide.tsx'
@@ -23,8 +24,8 @@ export function MemeLanding({
   hosted?: readonly HostedMeme[]
 }) {
   const others = landingMemes.filter((item) => item.id !== meme.id)
-  const guide = memeGuides[meme.id]
-  const faq = meme.landing.faq
+  const guide = memeGuide(meme.id)
+  const faq = memeFaq(meme)
   return (
     <>
       <section className="pt-6">

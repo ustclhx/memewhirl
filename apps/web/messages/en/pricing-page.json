@@ -147,7 +147,7 @@
   "pricing_page_balance_usage": "Open Usage to see how many credits are left in each batch and when they expire.",
   "pricing_page_balance_low": "If you don’t have enough credits for a meme, the Generate button changes to Get credits and brings you back to this page.",
   "pricing_page_free_title": "Free credits",
-  "pricing_page_free_body": "Eligible new accounts can get free credits after email verification. You can use them on any meme.",
+  "pricing_page_free_body": "When our sign-up offer is running, eligible new accounts get free credits after email verification. You can use them on any meme.",
   "pricing_page_lines_ahead": "While you wait, you can see how many videos are ahead of yours and open Pricing from that screen.",
   "pricing_page_choose_more_title": "Add more credits",
   "pricing_page_choose_more_desc": "Credits from a new pack are added to your balance.",
@@ -158,7 +158,7 @@
   "pricing_page_faq_expired_q": "What happens when credits expire?",
   "pricing_page_faq_expired_a": "Credits past their expiry date can no longer be used. Open Usage to see when each batch expires. Credits that expire soonest are always used first.",
   "pricing_page_faq_redo_q": "Can I get credits back for a video I didn’t like?",
-  "pricing_page_faq_redo_a": "No. Finished videos use their credits, even if you’d like another take. We release the credits set aside automatically only when generation fails. For a payment, you can request a refund in Billing.",
+  "pricing_page_faq_redo_a": "No. Finished videos use their credits, even if you’d like another take. If generation fails, we release the credits set aside automatically. For a payment, you can request a refund in Billing.",
   "pricing_page_faq_blocked_q": "Do I lose credits if my picture is blocked?",
   "pricing_page_faq_blocked_a": "No. Pictures are checked before any credits are set aside, so a blocked upload uses none. Try another picture, or appeal on the Report page."
 }

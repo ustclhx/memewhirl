@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
 import { staticTrail } from '../features/marketing/page-links.tsx'
 import { landingMemes } from '../features/memes/config.ts'
+import { memeFaq } from '../features/memes/faq.ts'
 import { posterPreloads } from '../features/memes/hero.ts'
 import { memeSeoPage } from '../features/memes/seo.ts'
 import { MemeLanding } from '../features/memes/ui/landing.tsx'
@@ -25,7 +26,7 @@ export const Route = createFileRoute('/$memeSlug')({
     const appUrl = originFromMatches(matches)
     const head = pageHead(page, appUrl, [
       breadcrumbListData(staticTrail(page.path, page.locale), mainLabel(page), appUrl, page.locale),
-      faqData(loaderData.landing.faq),
+      faqData(memeFaq(loaderData)),
     ])
     return { ...head, links: [...head.links, ...posterPreloads([loaderData])] }
   },

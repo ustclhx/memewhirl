@@ -4,6 +4,14 @@ import { memes } from '../config.ts'
 import { FaqList, GuideSection, InfoCards, TipLists } from './guide.tsx'
 import { homeFaq } from './home.tsx'
 
+/** 首页「Photo tips」里每个梗要什么样的图，一句话；新梗在这里补一条（pages.test 检查每个梗都有） */
+export const pictureTips: Readonly<Record<string, () => string>> = {
+  dance: m.memes_picture_tip_dance,
+  hug: m.memes_picture_tip_hug,
+  sway: m.memes_picture_tip_sway,
+  headbop: m.memes_picture_tip_headbop,
+}
+
 // 首页首屏与「How it works」之后的说明区块。首页各节之间统一 96：
 // 第一节紧接「How it works」的下边距，不再加上边距；最后一节在桌面留出页脚前的下边距。
 
@@ -12,11 +20,16 @@ export function HomeGuide() {
     <>
       <GuideSection
         id="photo-tips"
-        title={m.memes_home_tips_title()}
+        title={m.memes_tips_title()}
         intro={m.memes_home_tips_intro()}
         className="pb-12"
       >
-        <InfoCards items={memes.map((meme) => ({ title: meme.name, text: meme.pictureTip }))} />
+        <InfoCards
+          items={memes.flatMap((meme) => {
+            const tip = pictureTips[meme.id]
+            return tip ? [{ title: meme.name, text: tip() }] : []
+          })}
+        />
         <TipLists
           good={[
             m.memes_home_tips_good_1(),

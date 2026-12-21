@@ -12,7 +12,8 @@ import { isPrerenderedPath } from '../marketing/prerender.ts'
 import { ogImagePath, SITE_OG_IMAGE } from '../seo/metadata.ts'
 import { projectPages } from '../seo/pages.project.ts'
 import { hasLanding, hostedMemes, landingMemes, memePage, memes } from './config.ts'
-import { memeGuides } from './guides.ts'
+import { memeFaq } from './faq.ts'
+import { memeGuide } from './guides.ts'
 import { memeGridLayout, memePath, memePickerClass } from './layout.ts'
 import { reportBody, validateReport } from './report.ts'
 import {
@@ -27,7 +28,7 @@ import { MEME_TERMS_VERSION } from './terms.ts'
 import type { HostedMeme } from './types.ts'
 import { CreateForm, type CreateFormProps } from './ui/create-view.tsx'
 import { generationClosedNotice, HomeHero, homeFaq } from './ui/home.tsx'
-import { HomeGuide } from './ui/home-guide.tsx'
+import { HomeGuide, pictureTips } from './ui/home-guide.tsx'
 import { MemeLanding } from './ui/landing.tsx'
 import { type StageActions, StageView } from './ui/stage-view.tsx'
 import { uploadMemePicture } from './upload.ts'
@@ -343,7 +344,7 @@ describe('梗落地页由配置生成', () => {
     const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
     const pages = projectPages(context)
     for (const meme of landingMemes) {
-      const guide = memeGuides[meme.id]
+      const guide = memeGuide(meme.id)
       expect(guide, `${meme.id} 缺少 guides.ts 里的说明`).toBeDefined()
       const html = renderToString(
         <RouterContextProvider router={router}>
@@ -353,7 +354,8 @@ describe('梗落地页由配置生成', () => {
       expect(html.match(/<h1[\s>]/g), meme.id).toHaveLength(1)
       for (const id of ['how-to', 'about', 'photo-tips', 'fixes', 'ideas', 'faq-title'])
         expect(html, `${meme.id} #${id}`).toContain(`id="${id}`)
-      const faq = meme.landing.faq
+      const faq = memeFaq(meme)
+      expect(html.match(/<details/g), meme.id).toHaveLength(faq.length)
       // 按 React 的转义比较（问句里有撇号）
       for (const item of faq) expect(html).toContain(renderToString(<p>{item.q}</p>).slice(3, -4))
       const page = pages.find((item) => item.path === memePath(meme.slug))
@@ -375,8 +377,11 @@ describe('首页首屏以下的说明', () => {
         <HomeGuide />
       </RouterContextProvider>,
     )
-    for (const meme of memes)
-      expect(html).toContain(renderToString(<p>{meme.pictureTip}</p>).slice(3, -4))
+    for (const meme of memes) {
+      const tip = pictureTips[meme.id]
+      expect(tip, `${meme.id} 缺少首页选图一句话`).toBeDefined()
+      expect(html).toContain(renderToString(<p>{tip?.()}</p>).slice(3, -4))
+    }
     for (const id of ['photo-tips', 'flow', 'rules', 'ideas', 'faq'])
       expect(html).toContain(`id="${id}"`)
     const faq = homeFaq()
@@ -404,7 +409,6 @@ describe('没有落地页的预置动作', () => {
     intro: 'fixture intro',
     credits: 8,
     card: { line: 'fixture line', image: '/fixture/card.jpg' },
-    pictureTip: 'fixture tip',
     example: {
       video: '/fixture/example.mp4',
       poster: '/fixture/poster.jpg',
