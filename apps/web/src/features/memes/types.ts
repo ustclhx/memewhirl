@@ -10,6 +10,8 @@ interface MemeBase {
   /** 展示用积分；与该模型后台定价一致，由上线核对保证 */
   readonly credits: number
   readonly card: { readonly line: string; readonly image: string }
+  /** 首页「Photo tips」里这个梗要什么样的图，一句话 */
+  readonly pictureTip: string
   /** public/ 下的路径；示例视频必须无音轨 */
   readonly example: {
     readonly video: string
@@ -27,6 +29,13 @@ export interface LandingMeme extends MemeBase {
     readonly title: string
     readonly h1: readonly [string, string]
     readonly intro: string
+    /** 元描述；缺省用 intro（首屏导语）。元描述要单独调整、又不能动首屏时填写 */
+    readonly description?: string
+    /**
+     * 落地页正文（本配置与 guides.ts）最后一次实质修改的日期，站点地图输出为 lastmod；
+     * 改正文时一并更新，发版的 IndexNow 增量据此提交
+     */
+    readonly updatedAt: string
     readonly faq: readonly { readonly q: string; readonly a: string }[]
   }
   /** 生成页大标题；缺省用 landing.title（落地页标题为搜索词写得长时，生成页用短标题） */

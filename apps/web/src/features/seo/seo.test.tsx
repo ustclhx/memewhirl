@@ -241,9 +241,11 @@ describe('公开页面 SEO（4.1–4.3）', () => {
       '/docs/dated': '2026-05-06',
       '/guides/answer': '2026-07-08',
     })
-    // 文档没写 updatedAt、静态页、列表页与标签页：不输出，也不拿构建时间顶替
-    for (const path of ['/docs/guide', '/', '/blog', '/blog/tags/t', '/docs', '/guides'])
+    // 文档没写 updatedAt、没有手写正文的静态页、列表页与标签页：不输出，也不拿构建时间顶替
+    for (const path of ['/docs/guide', '/blog', '/blog/tags/t', '/docs', '/guides'])
       expect(lastmod[path], path).toBeUndefined()
+    // 首页有手写正文，取手动维护的正文日期
+    expect(lastmod['/']).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     const xml = sitemap(listed, origin)
     const entry = (path: string) =>
       xml.match(new RegExp(`<url><loc>${origin}${path}</loc>(.*?)</url>`))?.[1] ?? ''

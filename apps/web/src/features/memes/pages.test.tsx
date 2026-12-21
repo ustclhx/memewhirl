@@ -12,6 +12,7 @@ import { isPrerenderedPath } from '../marketing/prerender.ts'
 import { ogImagePath, SITE_OG_IMAGE } from '../seo/metadata.ts'
 import { projectPages } from '../seo/pages.project.ts'
 import { hasLanding, hostedMemes, landingMemes, memePage, memes } from './config.ts'
+import { memeGuides } from './guides.ts'
 import { memeGridLayout, memePath, memePickerClass } from './layout.ts'
 import { reportBody, validateReport } from './report.ts'
 import {
@@ -25,7 +26,8 @@ import { generateAction, type MemeTaskView, selectedFormMeme, stageFromTask } fr
 import { MEME_TERMS_VERSION } from './terms.ts'
 import type { HostedMeme } from './types.ts'
 import { CreateForm, type CreateFormProps } from './ui/create-view.tsx'
-import { generationClosedNotice, HomeHero } from './ui/home.tsx'
+import { generationClosedNotice, HomeHero, homeFaq } from './ui/home.tsx'
+import { HomeGuide } from './ui/home-guide.tsx'
 import { MemeLanding } from './ui/landing.tsx'
 import { type StageActions, StageView } from './ui/stage-view.tsx'
 import { uploadMemePicture } from './upload.ts'
@@ -336,6 +338,52 @@ describe('梗落地页由配置生成', () => {
     expect(ogImagePath({ path: '/', locale: 'en' })).toBe(SITE_OG_IMAGE)
     expect(ogImagePath({ path: '/pricing', locale: 'en' })).toBe(SITE_OG_IMAGE)
   })
+
+  it('首屏以下有做法、选图建议、用途和常见问题，只有一个 h1；问答与 FAQPage 同源；有正文日期', () => {
+    const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+    const pages = projectPages(context)
+    for (const meme of landingMemes) {
+      const guide = memeGuides[meme.id]
+      expect(guide, `${meme.id} 缺少 guides.ts 里的说明`).toBeDefined()
+      const html = renderToString(
+        <RouterContextProvider router={router}>
+          <MemeLanding meme={meme} hosted={[]} />
+        </RouterContextProvider>,
+      )
+      expect(html.match(/<h1[\s>]/g), meme.id).toHaveLength(1)
+      for (const id of ['how-to', 'about', 'photo-tips', 'ideas', 'faq-title'])
+        expect(html, `${meme.id} #${id}`).toContain(`id="${id}`)
+      const faq = meme.landing.faq
+      // 按 React 的转义比较（问句里有撇号）
+      for (const item of faq) expect(html).toContain(renderToString(<p>{item.q}</p>).slice(3, -4))
+      const page = pages.find((item) => item.path === memePath(meme.slug))
+      expect(page?.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      // 单独写的元描述控制在搜索结果能完整显示的长度
+      if (meme.landing.description)
+        expect(meme.landing.description.length, meme.id).toBeGreaterThanOrEqual(120)
+      if (meme.landing.description)
+        expect(meme.landing.description.length, meme.id).toBeLessThanOrEqual(155)
+    }
+  })
+})
+
+describe('首页首屏以下的说明', () => {
+  it('每个梗都有选图一句话，常见问题与 FAQPage 同源', () => {
+    const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+    const html = renderToString(
+      <RouterContextProvider router={router}>
+        <HomeGuide />
+      </RouterContextProvider>,
+    )
+    for (const meme of memes)
+      expect(html).toContain(renderToString(<p>{meme.pictureTip}</p>).slice(3, -4))
+    for (const id of ['photo-tips', 'flow', 'rules', 'ideas', 'faq'])
+      expect(html).toContain(`id="${id}"`)
+    const faq = homeFaq()
+    expect(html.match(/<details/g)).toHaveLength(faq.length)
+    for (const item of faq) expect(html).toContain(renderToString(<p>{item.q}</p>).slice(3, -4))
+    expect(html).not.toMatch(/<h1[\s>]/)
+  })
 })
 
 describe('没有落地页的预置动作', () => {
@@ -356,6 +404,7 @@ describe('没有落地页的预置动作', () => {
     intro: 'fixture intro',
     credits: 8,
     card: { line: 'fixture line', image: '/fixture/card.jpg' },
+    pictureTip: 'fixture tip',
     example: {
       video: '/fixture/example.mp4',
       poster: '/fixture/poster.jpg',

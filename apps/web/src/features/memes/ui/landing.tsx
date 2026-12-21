@@ -3,12 +3,17 @@ import { Link } from '@tanstack/react-router'
 import { m } from '../../../paraglide/messages.js'
 import { PageBreadcrumb, staticTrail } from '../../marketing/page-links.tsx'
 import { hostedMemes, landingMemes } from '../config.ts'
+import { memeGuides } from '../guides.ts'
 import { memePath } from '../layout.ts'
 import type { HostedMeme, LandingMeme } from '../types.ts'
+import { FaqList, GuideSection, InfoCards, NumberedSteps, TipLists } from './guide.tsx'
 import { GenerationClosedLine, MemeCards, pageContainer } from './home.tsx'
 import { ExampleTile } from './media.tsx'
 
-/** 梗落地页：两行 h1、导语、生成入口、示例视频、本页的预置动作、常见问题和其他梗（design D10） */
+/**
+ * 梗落地页：两行 h1、导语、生成入口、示例视频、本页的预置动作，首屏以下是做法、选图建议、用途、
+ * 常见问题和其他梗（design D10）
+ */
 export function MemeLanding({
   meme,
   hosted = hostedMemes(meme),
@@ -18,6 +23,8 @@ export function MemeLanding({
   hosted?: readonly HostedMeme[]
 }) {
   const others = landingMemes.filter((item) => item.id !== meme.id)
+  const guide = memeGuides[meme.id]
+  const faq = meme.landing.faq
   return (
     <>
       <section className="pt-6">
@@ -50,22 +57,33 @@ export function MemeLanding({
       {hosted.map((item) => (
         <HostedMemeSection key={item.id} meme={item} />
       ))}
-      {meme.landing.faq.length > 0 && (
+      {guide && (
+        <>
+          <GuideSection id="how-to" title={guide.howTo.title} intro={guide.howTo.intro}>
+            <NumberedSteps steps={guide.howTo.steps} />
+          </GuideSection>
+          <GuideSection id="about" title={guide.about.title}>
+            <div className="grid max-w-3xl gap-4 text-body text-muted-foreground">
+              {guide.about.paragraphs.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </div>
+          </GuideSection>
+          <GuideSection id="photo-tips" title={guide.tips.title} intro={guide.tips.intro}>
+            <TipLists good={guide.tips.good} avoid={guide.tips.avoid} />
+          </GuideSection>
+          <GuideSection id="ideas" title={guide.ideas.title} intro={guide.ideas.intro}>
+            <InfoCards items={guide.ideas.items} />
+          </GuideSection>
+        </>
+      )}
+      {faq.length > 0 && (
         <section aria-labelledby="faq-title" className="pt-16">
           <div className={`${pageContainer} grid gap-12`}>
             <h2 id="faq-title" className="font-display text-poster-md uppercase md:text-poster-lg">
               {m.memes_landing_faq()}
             </h2>
-            <div className="grid max-w-3xl divide-y rounded-lg border bg-card">
-              {meme.landing.faq.map((item) => (
-                <details key={item.q} className="group p-4 md:p-6" open>
-                  <summary className="cursor-pointer list-none font-bold text-title marker:hidden">
-                    {item.q}
-                  </summary>
-                  <p className="mt-2 text-body text-muted-foreground">{item.a}</p>
-                </details>
-              ))}
-            </div>
+            <FaqList items={faq} />
           </div>
         </section>
       )}

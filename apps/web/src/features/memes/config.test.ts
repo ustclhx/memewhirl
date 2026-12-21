@@ -40,7 +40,18 @@ describe('梗配置', () => {
       const host = landingMemes.find((item) => item.id === meme.host)
       expect(host, `${meme.id} 的 host 必须是有落地页的梗`).toBeDefined()
       expect(memePage(meme)).toEqual({ slug: host?.slug, hash: meme.id })
-      expect(['faq', 'faq-title', 'more-title']).not.toContain(meme.id)
+      expect([
+        'faq-title',
+        'more-title',
+        'how-to',
+        'how-to-title',
+        'about',
+        'about-title',
+        'photo-tips',
+        'photo-tips-title',
+        'ideas',
+        'ideas-title',
+      ]).not.toContain(meme.id)
     }
     for (const meme of landingMemes) expect(memePage(meme)).toEqual({ slug: meme.slug })
   })

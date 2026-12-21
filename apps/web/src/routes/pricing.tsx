@@ -9,6 +9,7 @@ import {
   marketingPlans,
   packExpiryDays,
 } from '../features/marketing/pricing-data.ts'
+import { pricingFaqItems } from '../features/marketing/pricing-faq.ts'
 import { useLivePricing } from '../features/marketing/pricing-live.ts'
 import {
   PricingBody,
@@ -16,6 +17,7 @@ import {
   PricingFacts,
   PricingFaq,
   PricingGroups,
+  PricingGuide,
   PricingHero,
   type PricingKind,
   PricingSkeleton,
@@ -25,7 +27,7 @@ import type { FreeLaneRule } from '../features/memes/queue-copy.ts'
 import { getPublicFreeLaneRule } from '../features/memes/queue-rule.functions.ts'
 import { originFromMatches, pageHead, staticPage } from '../features/seo/metadata.ts'
 import { mainLabel } from '../features/seo/page-links.ts'
-import { breadcrumbListData, pricingData } from '../features/seo/structured-data.ts'
+import { breadcrumbListData, faqData, pricingData } from '../features/seo/structured-data.ts'
 import { getLocale } from '../paraglide/runtime.js'
 import { templateConfig } from '../server/template-config.ts'
 
@@ -59,6 +61,8 @@ export const Route = createFileRoute('/pricing')({
       ...(loaderData && !loaderData.catalog.snapshot
         ? pricingData(loaderData.catalog, appUrl, page.locale)
         : []),
+      // 与页面常见问题同源；排队这一问只在规则确认后同时出现在页面和结构化数据里
+      faqData(pricingFaqItems(loaderData?.freeLaneRule)),
     ])
   },
 })
@@ -80,6 +84,7 @@ function PricingFrame({
       <PricingHero kind={kind} />
       {facts}
       <PricingBody>{children}</PricingBody>
+      <PricingGuide freeLaneRule={freeLaneRule} />
       <PricingFaq freeLaneRule={freeLaneRule} />
     </MarketingShell>
   )

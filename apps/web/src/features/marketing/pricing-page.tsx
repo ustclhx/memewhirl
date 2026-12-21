@@ -18,6 +18,7 @@ import { pricingPackExpiry, pricingPacksCopy } from '../billing/expiry-copy.ts'
 import { estimatePackVideos, packCreditDetail } from '../billing/pack-copy.ts'
 import { rememberPackClick } from '../billing/pack-intent.ts'
 import { type FreeLaneRule, getQueueCopy } from '../memes/queue-copy.ts'
+import { NumberedSteps } from '../memes/ui/guide.tsx'
 import { Bone } from '../shared/bone.tsx'
 import {
   type BillingInterval,
@@ -30,6 +31,7 @@ import {
   subscriptionDisplayPrice,
   yearlySavings,
 } from './pricing-data.ts'
+import { pricingFaqItems } from './pricing-faq.ts'
 import { formatPrice } from './sections/pricing.tsx'
 
 export type PricingGroupsData = ReturnType<typeof groupPricingPlans<PricingPlan>>
@@ -478,15 +480,8 @@ export function PricingError({ onRetry }: { onRetry(): void }) {
   )
 }
 
-/** 排队规则没确认（null 或未提供）时不列这一问：不能把默认规则当成已确认的购买权益承诺给访客 */
 export function PricingFaq({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | null | undefined }) {
-  const questions = [
-    ...(freeLaneRule
-      ? [{ q: m.pricing_page_faq_1_q(), a: getQueueCopy(freeLaneRule), open: true }]
-      : []),
-    { q: m.pricing_page_faq_3_q(), a: m.pricing_page_faq_3_a(), open: false },
-    { q: m.pricing_page_faq_4_q(), a: m.pricing_page_faq_4_a(), open: false },
-  ]
+  const questions = pricingFaqItems(freeLaneRule)
   return (
     <section aria-labelledby="pricing-faq" className="px-4 pb-16 md:px-8 md:pb-24">
       <div className="mx-auto max-w-3xl">
@@ -517,5 +512,155 @@ export function PricingBody({ children }: { children: ReactNode }) {
     <section aria-label={m.pricing_page_plans_label()} className="px-4 pb-16 md:px-8">
       <div className="mx-auto max-w-6xl">{children}</div>
     </section>
+  )
+}
+
+/** 价格区之后的说明文字区块：标题与几段正文 */
+function PricingProse({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="grid content-start gap-4">
+      <h2 id={id} className="font-display text-poster-md uppercase">
+        {title}
+      </h2>
+      <div className="grid justify-items-start gap-3 text-muted-foreground">{children}</div>
+    </section>
+  )
+}
+
+/** 价格区之后的说明：积分怎么用、怎么买、怎么选、余额、免费积分、排队与退款；样式沿用积分规则条与梗页的编号步骤 */
+export function PricingGuide({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | null | undefined }) {
+  const credits = [
+    {
+      icon: Package,
+      title: m.pricing_page_credits_price_title(),
+      desc: m.pricing_page_credits_price_desc(),
+    },
+    {
+      icon: Clock,
+      title: m.pricing_page_credits_hold_title(),
+      desc: m.pricing_page_credits_hold_desc(),
+    },
+    {
+      icon: Check,
+      title: m.pricing_page_credits_failed_title(),
+      desc: m.pricing_page_credits_failed_desc(),
+    },
+    {
+      icon: Plus,
+      title: m.pricing_page_credits_account_title(),
+      desc: m.pricing_page_credits_account_desc(),
+    },
+  ]
+  const choose = [
+    { title: m.pricing_page_choose_small_title(), desc: m.pricing_page_choose_small_desc() },
+    { title: m.pricing_page_choose_expiry_title(), desc: m.pricing_page_choose_expiry_desc() },
+    { title: m.pricing_page_choose_tries_title(), desc: m.pricing_page_choose_tries_desc() },
+    { title: m.pricing_page_choose_more_title(), desc: m.pricing_page_choose_more_desc() },
+  ]
+  return (
+    <div className="grid gap-16 px-4 pb-16 md:px-8 md:pb-24">
+      <section aria-labelledby="pricing-credits" className="mx-auto grid w-full max-w-6xl gap-6">
+        <div className="grid gap-2">
+          <h2 id="pricing-credits" className="font-display text-poster-md uppercase">
+            {m.pricing_page_credits_title()}
+          </h2>
+          <p className="max-w-3xl text-muted-foreground">{m.pricing_page_credits_intro()}</p>
+        </div>
+        {/* 与积分规则条同一版式：间隙露出边框色作分隔线 */}
+        <ul className="grid gap-px overflow-hidden rounded-xl bg-border shadow-surface-2 sm:grid-cols-2 lg:grid-cols-4">
+          {credits.map(({ icon: Icon, title, desc }) => (
+            <li key={title} className="flex gap-3 bg-card p-4">
+              <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-active"
+              >
+                <Icon className="size-4" />
+              </span>
+              <div className="grid content-start gap-1">
+                <h3 className="font-semibold text-subtitle">{title}</h3>
+                <p className="text-caption text-muted-foreground">{desc}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section aria-labelledby="pricing-buy" className="mx-auto grid w-full max-w-6xl gap-8">
+        <h2 id="pricing-buy" className="font-display text-poster-md uppercase">
+          {m.pricing_page_buy_title()}
+        </h2>
+        <NumberedSteps
+          steps={[
+            {
+              title: m.pricing_page_buy_step_pick_title(),
+              text: m.pricing_page_buy_step_pick_desc(),
+            },
+            {
+              title: m.pricing_page_buy_step_sign_in_title(),
+              text: m.pricing_page_buy_step_sign_in_desc(),
+            },
+            {
+              title: m.pricing_page_buy_step_pay_title(),
+              text: m.pricing_page_buy_step_pay_desc(),
+            },
+            {
+              title: m.pricing_page_buy_step_use_title(),
+              text: m.pricing_page_buy_step_use_desc(),
+            },
+          ]}
+        />
+      </section>
+      <section aria-labelledby="pricing-choose" className="mx-auto grid w-full max-w-6xl gap-6">
+        <h2 id="pricing-choose" className="font-display text-poster-md uppercase">
+          {m.pricing_page_choose_title()}
+        </h2>
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {choose.map(({ title, desc }) => (
+            <li
+              key={title}
+              className="grid content-start gap-2 rounded-xl bg-card p-6 shadow-surface-2"
+            >
+              <h3 className="font-display text-heading-lg uppercase">{title}</h3>
+              <p className="text-muted-foreground">{desc}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="mx-auto grid w-full max-w-6xl gap-12 lg:grid-cols-2">
+        <PricingProse id="pricing-balance" title={m.pricing_page_balance_title()}>
+          <p>{m.pricing_page_balance_order()}</p>
+          <p>{m.pricing_page_balance_usage()}</p>
+          <p>{m.pricing_page_balance_low()}</p>
+        </PricingProse>
+        {signupBonus > 0 && (
+          <PricingProse id="pricing-free" title={m.pricing_page_free_title()}>
+            <p>{m.pricing_page_free_body({ count: signupBonus })}</p>
+          </PricingProse>
+        )}
+        <PricingProse id="pricing-lines" title={m.pricing_page_lines_title()}>
+          <p>{m.pricing_page_lines_free()}</p>
+          <p>{m.pricing_page_lines_ahead()}</p>
+          <p>
+            {m.pricing_page_lines_paid()}
+            {/* 谁进优先队以确认后的排队规则为准；没确认时不写条件（与常见问题同一口径） */}
+            {freeLaneRule ? ` ${getQueueCopy(freeLaneRule)}` : null}
+          </p>
+          <p>{m.pricing_page_lines_timeout()}</p>
+        </PricingProse>
+        <PricingProse id="pricing-refunds" title={m.pricing_page_refunds_title()}>
+          <p>{m.pricing_page_refunds_failed()}</p>
+          <p>
+            {m.pricing_page_refunds_request({ count: templateConfig.billing.refundWindowDays })}
+          </p>
+          <p>{m.pricing_page_refunds_after()}</p>
+          <Link
+            to="/legal/$slug"
+            params={{ slug: 'refund' }}
+            className="font-semibold text-foreground underline underline-offset-4 hover:text-muted-foreground"
+          >
+            {m.pricing_page_refunds_policy()}
+          </Link>
+        </PricingProse>
+      </div>
+    </div>
   )
 }

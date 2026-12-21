@@ -8,10 +8,11 @@ import { memePage, memes } from '../config.ts'
 import { homeHeroMemes } from '../hero.ts'
 import { memeGridLayout } from '../layout.ts'
 import type { MemePublic } from '../types.ts'
+import { pageContainer } from './container.ts'
 import { ExampleTile } from './media.tsx'
 
-// 内容最大 1280，内边距另计：1440 桌面时内容离窗边 80。
-export const pageContainer = 'mx-auto box-content max-w-7xl px-4 md:px-8 lg:px-16'
+// 页面容器单独成模块，首屏以下的说明区块（guide.tsx）引用它时不必依赖本文件
+export { pageContainer }
 
 // 注册赠送只在积分开启且配置了数额时提示；数额读模板配置，与发放一致
 const signupBonus = templateConfig.credits.enabled ? templateConfig.billing.signupBonusCredits : 0
@@ -181,4 +182,24 @@ export function HowItWorks() {
       </div>
     </section>
   )
+}
+
+/**
+ * 首页常见问题：首屏以下的说明（home-guide.tsx）与 FAQPage 结构化数据共用。放在本文件而不是说明区块里：
+ * 路由 head 也要用它，若放在只有首页组件引用的文件，该文件会被打进路由树分包，首页首屏脚本因此多下载整个路由树。
+ */
+export function homeFaq(): { q: string; a: string }[] {
+  return [
+    ...(signupBonus > 0
+      ? [{ q: m.memes_home_faq_free_q(), a: m.memes_home_faq_free_a({ count: signupBonus }) }]
+      : []),
+    { q: m.memes_home_faq_start_q(), a: m.memes_home_faq_start_a() },
+    { q: m.memes_home_faq_cost_q(), a: m.memes_home_faq_cost_a() },
+    { q: m.memes_home_faq_time_q(), a: m.memes_home_faq_time_a() },
+    { q: m.memes_home_faq_sound_q(), a: m.memes_home_faq_sound_a() },
+    { q: m.memes_home_faq_label_q(), a: m.memes_home_faq_label_a() },
+    { q: m.memes_home_faq_picture_q(), a: m.memes_home_faq_picture_a() },
+    { q: m.memes_home_faq_delete_q(), a: m.memes_home_faq_delete_a() },
+    { q: m.memes_home_faq_install_q(), a: m.memes_home_faq_install_a() },
+  ]
 }
