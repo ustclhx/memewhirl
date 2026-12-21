@@ -125,6 +125,12 @@ describe('请求日志路径', () => {
       '/0123abcd.txt',
       `/${KEY.toUpperCase()}.txt`,
       '/%66ake.txt',
+      `/${KEY}.TXT`,
+      `/${KEY}.Txt/`,
+      `/%${KEY.charCodeAt(0).toString(16)}${KEY.slice(1)}.txt`,
+      `/${KEY}%2etxt`,
+      `/${KEY}.%74xt`,
+      `/ko/${KEY.toUpperCase()}.TXT`,
     ])
       expect(requestLogPath(path), path).toBe('/{key}.txt')
   })
@@ -134,10 +140,12 @@ describe('请求日志路径', () => {
       '/robots.txt',
       '/llms.txt',
       '/indexnow.txt',
+      '/ROBOTS.TXT',
       '/ko/llms.txt',
       '/',
       '/pricing',
       '/sitemap.xml',
+      '/blog/post',
     ])
       expect(requestLogPath(path)).toBe(path)
   })
