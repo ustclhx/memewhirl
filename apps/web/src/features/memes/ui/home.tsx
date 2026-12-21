@@ -190,14 +190,15 @@ export function HowItWorks() {
  */
 export function homeFaq(): { q: string; a: string }[] {
   return [
-    ...(signupBonus > 0
-      ? [{ q: m.memes_home_faq_free_q(), a: m.memes_home_faq_free_a({ count: signupBonus }) }]
-      : []),
+    ...(signupBonus > 0 ? [{ q: m.memes_home_faq_free_q(), a: m.memes_home_faq_free_a() }] : []),
     { q: m.memes_home_faq_start_q(), a: m.memes_home_faq_start_a() },
     { q: m.memes_home_faq_cost_q(), a: m.memes_home_faq_cost_a() },
     { q: m.memes_home_faq_time_q(), a: m.memes_home_faq_time_a() },
     { q: m.memes_home_faq_sound_q(), a: m.memes_home_faq_sound_a() },
     { q: m.memes_home_faq_label_q(), a: m.memes_home_faq_label_a() },
+    { q: m.memes_home_faq_files_q(), a: m.memes_home_faq_files_a() },
+    { q: m.memes_home_faq_blocked_q(), a: m.memes_home_faq_blocked_a() },
+    { q: m.memes_home_faq_screenshot_q(), a: m.memes_home_faq_screenshot_a() },
     { q: m.memes_home_faq_picture_q(), a: m.memes_home_faq_picture_a() },
     { q: m.memes_home_faq_delete_q(), a: m.memes_home_faq_delete_a() },
     { q: m.memes_home_faq_install_q(), a: m.memes_home_faq_install_a() },

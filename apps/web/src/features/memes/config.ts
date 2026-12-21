@@ -17,13 +17,13 @@ export const memes: readonly MemePublic[] = [
       line: 'Make a dance video from one full-body picture.',
       image: '/memes/dance/card.jpg',
     },
-    pictureTip: 'One subject standing, head to feet in the frame.',
+    pictureTip: 'One standing subject, with arms and legs in view.',
     landing: {
       title: 'AI Dance Generator',
       h1: ['AI DANCE', 'GENERATOR'],
       intro: 'Turn a full-body picture into a short, silent dance video.',
       description:
-        'Make a short AI dance video from one full-body picture of a pet, cartoon or person. Upload, press Generate and download a silent clip to share.',
+        'Turn one full-body picture into a short, silent AI dance video. Use a photo of yourself, a pet or a drawing, then download the clip to share.',
       updatedAt: '2026-12-21',
       faq: [
         {
@@ -36,28 +36,36 @@ export const memes: readonly MemePublic[] = [
           a: 'No. Videos are silent, so you can add your own sound when you post.',
         },
         {
-          q: 'Can I choose the dance moves?',
-          a: 'No. The Dance meme has one built-in style, so there’s nothing to set. For a gentler move that stays in place, try Sway.',
+          q: 'Can I pick the dance moves?',
+          a: 'No. Dance uses a preset style. Try Sway for a side-to-side move in place.',
         },
         {
-          q: 'Does it work with a toy or figurine?',
-          a: 'Yes, as long as the whole figure is in the frame and the picture is sharp. Results depend on the figure’s shape, so a figure with clear arms and legs works better.',
+          q: 'Can I make a toy dance?',
+          a: 'Yes. Try a sharp photo of the whole figure, with its arms and legs easy to see.',
         },
         {
-          q: 'Who can see my dance video?',
-          a: 'Only you. Videos are saved privately in My videos. Nothing is posted anywhere unless you download or share it yourself.',
+          q: 'Who can see my video?',
+          a: 'Your video is private in My videos. You choose whether to share it.',
         },
         {
-          q: 'What if the result looks blurry or stretched?',
-          a: 'Try a sharper picture with the whole body in the frame and some space around it. Small, cropped or dark pictures give the model less to work with.',
+          q: 'Why does my video look stretched?',
+          a: 'A dark, cropped or low-resolution picture can make the motion look off. Try a well-lit photo with the whole body in view.',
         },
         {
-          q: 'Can I make a friend dance?',
-          a: 'Only if your friend is 18 or older and has agreed to appear in the video. Otherwise, use a picture of yourself, a pet or artwork.',
+          q: 'Can I make my friend dance?',
+          a: 'Yes, if they’re 18 or older and agree to appear. You also need permission to use the picture.',
         },
         {
-          q: 'Can I post the video on social media?',
-          a: 'Yes, as long as you follow the Terms: keep the AI Generated label, don’t use the clip to mislead anyone, and only add music you’re allowed to use.',
+          q: 'Can I use a photo with two people?',
+          a: 'Dance works with one subject. Crop the picture to one person who is 18 or older and has agreed, or try Hug for a pair.',
+        },
+        {
+          q: 'Why was my picture blocked?',
+          a: 'Our automatic check blocks public figures, anyone who is or looks under 18, and nudity. Blocked uploads use no credits. Try another picture, or appeal on the Report page if you think it was a mistake.',
+        },
+        {
+          q: 'Can I post my video on social media?',
+          a: 'Yes. The AI Generated label appears on the result page, not in the downloaded file, so mention that the clip is AI-generated when you post, and add only music you have permission to use.',
         },
       ],
     },
@@ -87,7 +95,7 @@ export const memes: readonly MemePublic[] = [
       intro:
         'Start with two characters, pets or people side by side in one picture. Turn it into a short, silent hug video.',
       description:
-        'Make an AI hug video from one picture of two people, pets or characters side by side. Upload it, press Generate and download a short, silent hug clip.',
+        'Make a short, silent AI hug video from one picture with two people, pets or characters side by side. Download the clip to share your hug.',
       updatedAt: '2026-12-21',
       faq: [
         {
@@ -100,32 +108,36 @@ export const memes: readonly MemePublic[] = [
           a: 'No. Videos are silent, so you can add your own sound when you post.',
         },
         {
-          q: 'Can I use two separate photos?',
-          a: 'Not directly. The hug is made from one picture. You can place both in one image with any photo editor first, as long as everyone shown agrees.',
+          q: 'Can I make a hug video from two photos?',
+          a: 'Yes, if you combine them into one picture first. Anyone shown must be 18 or older and agree to appear.',
         },
         {
-          q: 'Can a pet and a person hug?',
-          a: 'It can work when both are clearly visible side by side. Results vary more with pets because of their shape and size.',
+          q: 'Can I make a video of me hugging my pet?',
+          a: 'Yes. Use one picture where you and your pet are clearly visible side by side. You must be 18 or older.',
         },
         {
           q: 'Can I make two cartoon characters hug?',
           a: 'Yes, if they’re your own characters or you have permission to use them. Put both in one picture, side by side.',
         },
         {
-          q: 'Why didn’t the two hug the way I expected?',
-          a: 'The model works from the picture as it is. If the two are far apart, very different in size or partly hidden, try a picture where they stand close together and both are fully visible.',
+          q: 'Why was my picture blocked?',
+          a: 'Our automatic check blocks public figures, anyone who is or looks under 18, and nudity. Blocked uploads use no credits. Try another picture, or appeal on the Report page if you think it was a mistake.',
+        },
+        {
+          q: 'Why didn’t they hug in my video?',
+          a: 'If they’re far apart or one is partly hidden, try a picture where both are close together and their faces and shoulders are in view.',
         },
         {
           q: 'Can I make a celebrity hug?',
           a: 'No. Pictures of public figures, including celebrities, are blocked, even in a photo you took together.',
         },
         {
-          q: 'Is my picture kept after the video is made?',
-          a: 'No. Uploaded pictures are deleted 24 hours after upload. The finished video stays in My videos until you delete it.',
+          q: 'How long do you keep my photo?',
+          a: 'We schedule uploaded pictures for deletion after 24 hours. Your finished video is saved separately in My videos.',
         },
         {
           q: 'Can I post my hug video?',
-          a: 'Yes. Download it and post it where you like. Keep the AI Generated label visible and don’t present the clip as a real recording.',
+          a: 'Yes. The AI Generated label appears on the result page, not in the downloaded file, so mention that the clip is AI-generated when you post, and don’t present it as a real recording.',
         },
       ],
     },
@@ -151,14 +163,14 @@ export const memes: readonly MemePublic[] = [
       line: 'Make a side-to-side sway video from one full-body picture.',
       image: '/memes/sway/card.jpg',
     },
-    pictureTip: 'One person or character with the whole body showing.',
+    pictureTip: 'One full-body picture, with room on both sides.',
     landing: {
       title: 'AI Sway Dance Generator',
       h1: ['AI SWAY', 'DANCE'],
       intro:
         'Turn one full-body picture into a short, silent side-to-side sway video. Works with one person, a cartoon, a toy figure, or a pet.',
       description:
-        'Make an AI sway dance video from one full-body picture. A person, cartoon, toy figure or pet sways side to side in a short, silent clip you can share.',
+        'Make a short, silent AI sway dance video from one full-body picture. Watch your pet, toy or character sway side to side, then download the clip.',
       updatedAt: '2026-12-21',
       faq: [
         {
@@ -175,32 +187,36 @@ export const memes: readonly MemePublic[] = [
           a: 'No. Videos are silent, so you can add your own sound when you post.',
         },
         {
-          q: 'How is Sway different from Dance?',
-          a: 'Sway keeps the subject in one spot with a relaxed side-to-side move. Dance has more movement. Both start from one full-body picture.',
+          q: 'What’s the difference between Sway and Dance?',
+          a: 'Sway rocks side to side in place. Dance is a more active move. Both start with a full-body picture.',
         },
         {
-          q: 'Can a pet sway?',
-          a: 'Yes. Use a picture where the pet’s whole body is visible and easy to tell apart from the background.',
+          q: 'Can I make my pet sway?',
+          a: 'Yes. Use a clear photo that shows your pet’s whole body against a simple background.',
         },
         {
-          q: 'How long will I wait?',
-          a: 'Free videos wait in line and start on their own, and buying credits lets you skip the line. If a video hasn’t started within 30 minutes, we stop waiting and return its credits.',
+          q: 'How long is the wait for a Sway video?',
+          a: 'Free videos start when a slot opens, and priority videos skip the free line. If a video is still waiting to start after 30 minutes, it can time out, and we release the credits set aside for it.',
         },
         {
-          q: 'Can I make a sway video of myself?',
-          a: 'Yes. Use a full-body photo of yourself standing, if you’re 18 or older. Arms hanging free and a plain background usually help.',
+          q: 'Can I use a photo of myself?',
+          a: 'Yes, if you’re 18 or older. Use a full-body photo where you’re standing with your arms at your sides.',
         },
         {
-          q: 'Does Sway work with drawings?',
-          a: 'Yes. A drawing or cartoon with a clear, full-body figure usually works well. Make sure it’s your own art or you have permission to use it.',
+          q: 'Can I make a drawing sway?',
+          a: 'Yes. Use a drawing you own or have permission to use, with one full-body figure clearly visible.',
         },
         {
-          q: 'Can I change how the sway moves?',
-          a: 'No. There are no settings to adjust: every Sway video uses the same built-in move.',
+          q: 'What file types can I upload?',
+          a: 'JPEG, PNG or WebP. A photo straight from your camera keeps more detail than a screenshot or a forwarded copy.',
         },
         {
-          q: 'What if my picture is blocked?',
-          a: 'No credits are used. Try a different picture, or appeal from the report page if you think the check got it wrong.',
+          q: 'Can I change the sway move?',
+          a: 'No. Sway uses a preset style.',
+        },
+        {
+          q: 'What if my photo is blocked?',
+          a: 'You won’t use any credits. Try another picture, or appeal on the Report page if you think it was blocked by mistake.',
         },
       ],
     },
@@ -227,7 +243,7 @@ export const memes: readonly MemePublic[] = [
       image: '/memes/headbop/card.jpg',
     },
     createTitle: 'AI Headbop Generator',
-    pictureTip: 'One subject facing the camera, waist up or full body.',
+    pictureTip: 'One front-facing subject, framed from the waist up or farther back.',
     landing: {
       title: 'Head Bop Animation Maker – Headbop AI',
       h1: ['HEAD BOP', 'ANIMATION'],
@@ -253,16 +269,24 @@ export const memes: readonly MemePublic[] = [
           a: 'No. Videos are silent, so you can add your own sound when you post.',
         },
         {
-          q: 'Can I make my cat or dog head bop?',
-          a: 'Yes. Use a clear photo where the pet faces the camera and its head is easy to see. A front-facing shot gives the best chance of a clean nod.',
+          q: 'Can I make my cat or dog nod?',
+          a: 'Yes. Use a clear photo where your pet is facing the camera and you can see its whole head.',
         },
         {
-          q: 'Can I use a drawing or anime-style art?',
-          a: 'Yes, if it’s your own art or you have permission to use it. Drawings with a clear face and outline tend to nod cleanly.',
+          q: 'Can I use a group photo?',
+          a: 'Crop it to one person or pet first. With several faces in the picture, it’s unclear whose head should nod.',
         },
         {
-          q: 'Where do I find my head bop video later?',
-          a: 'In My videos after you sign in. Only you can see it there, and you can download it again.',
+          q: 'Can I use a cartoon or anime drawing?',
+          a: 'Yes, if you made it or have permission to use it. Choose a picture with a clear face and outline.',
+        },
+        {
+          q: 'Where can I find my saved video?',
+          a: 'Open My videos after signing in. You can download it again there.',
+        },
+        {
+          q: 'Why was my picture blocked?',
+          a: 'Our automatic check blocks public figures, anyone who is or looks under 18, and nudity. Blocked uploads use no credits. Try another picture, or appeal on the Report page if you think it was a mistake.',
         },
         {
           q: 'Can I use a photo of myself?',

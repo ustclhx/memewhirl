@@ -30,16 +30,10 @@ export function HomeGuide() {
             m.memes_home_tips_avoid_2(),
             m.memes_home_tips_avoid_3(),
             m.memes_home_tips_avoid_4(),
-            m.memes_home_tips_avoid_5(),
           ]}
         />
       </GuideSection>
-      <GuideSection
-        id="flow"
-        title={m.memes_home_flow_title()}
-        intro={m.memes_home_flow_intro()}
-        className="py-12"
-      >
+      <GuideSection id="flow" title={m.memes_home_flow_title()} className="py-12">
         <InfoCards
           items={[
             { title: m.memes_home_flow_check_title(), text: m.memes_home_flow_check_text() },
@@ -62,12 +56,7 @@ export function HomeGuide() {
           </Link>
         </div>
       </GuideSection>
-      <GuideSection
-        id="ideas"
-        title={m.memes_home_ideas_title()}
-        intro={m.memes_home_ideas_intro()}
-        className="py-12"
-      >
+      <GuideSection id="ideas" title={m.memes_home_ideas_title()} className="py-12">
         <InfoCards
           items={[
             { title: m.memes_home_ideas_chat_title(), text: m.memes_home_ideas_chat_text() },

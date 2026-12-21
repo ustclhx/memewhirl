@@ -145,7 +145,7 @@ export function staticPage(path: string, locale: string): SeoPage {
       ? ['积分包价格', '比较各档积分包的价格和积分数，按需购买，制作梗视频。']
       : [
           'Credit pack pricing',
-          'Credit pack pricing for MemeWhirl: pay once, use credits on any meme video, see how long credits last, and get credits back when a video fails.',
+          'Compare MemeWhirl credit packs and see how many videos each pack can make. Pay once, use credits on any meme, and see when your credits expire.',
         ],
     '/blog': zh
       ? ['博客', '阅读产品更新、实践指南与创作技巧。']

@@ -519,7 +519,7 @@ export function PricingBody({ children }: { children: ReactNode }) {
 function PricingProse({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="grid content-start gap-4">
-      <h2 id={id} className="font-display text-poster-md uppercase">
+      <h2 id={id} className="font-display text-poster-md uppercase text-balance">
         {title}
       </h2>
       <div className="grid justify-items-start gap-3 text-muted-foreground">{children}</div>
@@ -561,7 +561,7 @@ export function PricingGuide({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | n
     <div className="grid gap-16 px-4 pb-16 md:px-8 md:pb-24">
       <section aria-labelledby="pricing-credits" className="mx-auto grid w-full max-w-6xl gap-6">
         <div className="grid gap-2">
-          <h2 id="pricing-credits" className="font-display text-poster-md uppercase">
+          <h2 id="pricing-credits" className="font-display text-poster-md uppercase text-balance">
             {m.pricing_page_credits_title()}
           </h2>
           <p className="max-w-3xl text-muted-foreground">{m.pricing_page_credits_intro()}</p>
@@ -585,7 +585,7 @@ export function PricingGuide({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | n
         </ul>
       </section>
       <section aria-labelledby="pricing-buy" className="mx-auto grid w-full max-w-6xl gap-8">
-        <h2 id="pricing-buy" className="font-display text-poster-md uppercase">
+        <h2 id="pricing-buy" className="font-display text-poster-md uppercase text-balance">
           {m.pricing_page_buy_title()}
         </h2>
         <NumberedSteps
@@ -610,7 +610,7 @@ export function PricingGuide({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | n
         />
       </section>
       <section aria-labelledby="pricing-choose" className="mx-auto grid w-full max-w-6xl gap-6">
-        <h2 id="pricing-choose" className="font-display text-poster-md uppercase">
+        <h2 id="pricing-choose" className="font-display text-poster-md uppercase text-balance">
           {m.pricing_page_choose_title()}
         </h2>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -633,7 +633,7 @@ export function PricingGuide({ freeLaneRule }: { freeLaneRule?: FreeLaneRule | n
         </PricingProse>
         {signupBonus > 0 && (
           <PricingProse id="pricing-free" title={m.pricing_page_free_title()}>
-            <p>{m.pricing_page_free_body({ count: signupBonus })}</p>
+            <p>{m.pricing_page_free_body()}</p>
           </PricingProse>
         )}
         <PricingProse id="pricing-lines" title={m.pricing_page_lines_title()}>

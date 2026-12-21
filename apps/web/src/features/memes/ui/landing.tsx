@@ -11,7 +11,7 @@ import { GenerationClosedLine, MemeCards, pageContainer } from './home.tsx'
 import { ExampleTile } from './media.tsx'
 
 /**
- * 梗落地页：两行 h1、导语、生成入口、示例视频、本页的预置动作，首屏以下是做法、选图建议、用途、
+ * 梗落地页：两行 h1、导语、生成入口、示例视频、本页的预置动作，首屏以下是做法、成片说明、选图建议、选图问题与对策、用途、
  * 常见问题和其他梗（design D10）
  */
 export function MemeLanding({
@@ -59,7 +59,7 @@ export function MemeLanding({
       ))}
       {guide && (
         <>
-          <GuideSection id="how-to" title={guide.howTo.title} intro={guide.howTo.intro}>
+          <GuideSection id="how-to" title={guide.howTo.title}>
             <NumberedSteps steps={guide.howTo.steps} />
           </GuideSection>
           <GuideSection id="about" title={guide.about.title}>
@@ -69,10 +69,13 @@ export function MemeLanding({
               ))}
             </div>
           </GuideSection>
-          <GuideSection id="photo-tips" title={guide.tips.title} intro={guide.tips.intro}>
+          <GuideSection id="photo-tips" title={guide.tips.title}>
             <TipLists good={guide.tips.good} avoid={guide.tips.avoid} />
           </GuideSection>
-          <GuideSection id="ideas" title={guide.ideas.title} intro={guide.ideas.intro}>
+          <GuideSection id="fixes" title={guide.fixes.title}>
+            <InfoCards items={guide.fixes.items} />
+          </GuideSection>
+          <GuideSection id="ideas" title={guide.ideas.title}>
             <InfoCards items={guide.ideas.items} />
           </GuideSection>
         </>

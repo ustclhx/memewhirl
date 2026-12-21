@@ -5,7 +5,8 @@ import { pageContainer } from './container.ts'
 
 // 首屏以下说明区块（做法、选图建议、用途、常见问题）：首页与各梗落地页共用，沿用首页步骤、梗卡片与常见问题的样式。
 
-const sectionTitle = 'font-display text-poster-md uppercase md:text-poster-lg'
+// 大字标题在窄屏上平衡换行，避免末行只剩一个词
+const sectionTitle = 'font-display text-poster-md uppercase text-balance md:text-poster-lg'
 
 /** 一个说明区块：h2、可选导语、内容；间距由调用方按所在页面的节奏传入 */
 export function GuideSection({

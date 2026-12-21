@@ -351,7 +351,7 @@ describe('梗落地页由配置生成', () => {
         </RouterContextProvider>,
       )
       expect(html.match(/<h1[\s>]/g), meme.id).toHaveLength(1)
-      for (const id of ['how-to', 'about', 'photo-tips', 'ideas', 'faq-title'])
+      for (const id of ['how-to', 'about', 'photo-tips', 'fixes', 'ideas', 'faq-title'])
         expect(html, `${meme.id} #${id}`).toContain(`id="${id}`)
       const faq = meme.landing.faq
       // 按 React 的转义比较（问句里有撇号）

@@ -49,6 +49,8 @@ describe('梗配置', () => {
         'about-title',
         'photo-tips',
         'photo-tips-title',
+        'fixes',
+        'fixes-title',
         'ideas',
         'ideas-title',
       ]).not.toContain(meme.id)
