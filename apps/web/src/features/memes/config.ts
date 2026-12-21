@@ -21,6 +21,7 @@ export const memes: readonly MemePublic[] = [
       title: 'AI Dance Generator',
       h1: ['AI DANCE', 'GENERATOR'],
       intro: 'Turn a full-body picture into a short, silent dance video.',
+      updatedAt: '2026-12-21',
       faq: [
         {
           q: 'What pictures work?',
@@ -57,6 +58,7 @@ export const memes: readonly MemePublic[] = [
       h1: ['AI HUG', 'GENERATOR'],
       intro:
         'Start with two characters, pets or people side by side in one picture. Turn it into a short, silent hug video.',
+      updatedAt: '2026-12-21',
       faq: [
         {
           q: 'What pictures work?',
@@ -96,6 +98,7 @@ export const memes: readonly MemePublic[] = [
       h1: ['AI SWAY', 'DANCE'],
       intro:
         'Turn one full-body picture into a short, silent side-to-side sway video. Works with one person, a cartoon, a toy figure, or a pet.',
+      updatedAt: '2026-12-21',
       faq: [
         {
           q: 'What does the sway look like?',
@@ -140,6 +143,7 @@ export const memes: readonly MemePublic[] = [
       h1: ['HEAD BOP', 'ANIMATION'],
       intro:
         'Turn one picture of a pet, a cartoon or a person into a short, silent headbop animation. The head nods in place while the body stays still.',
+      updatedAt: '2026-12-21',
       faq: [
         {
           q: 'What does the headbop look like?',
@@ -150,10 +154,6 @@ export const memes: readonly MemePublic[] = [
           a: "Use one pet, cartoon or person facing the camera, waist up or full body. No group photos. Cartoons and drawings work best. Pets sometimes turn their head. If it's a photo of a real person, they must be 18+ and agree.",
         },
         peopleFaq,
-        {
-          q: 'How do I make a headbop animation?',
-          a: "Upload your picture, check the permission box and press Generate. Download the video once it's ready.",
-        },
         {
           q: 'Does the video have music?',
           a: 'No. Videos are silent, so you can add your own sound when you post.',

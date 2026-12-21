@@ -1,5 +1,6 @@
 import { allDocs, allGuides, allLegalPages, allPosts } from 'content-collections'
 import { templateConfig } from '../../server/template-config.ts'
+import { withMessageDescription } from './descriptions.ts'
 import { indexedPages, type SeoPage } from './metadata.ts'
 import { type PageLinks, pageLinks } from './page-links.ts'
 import { publicPages } from './pages.ts'
@@ -10,7 +11,7 @@ export function getPublicPages() {
     legal: allLegalPages,
     docs: allDocs,
     guides: allGuides,
-  })
+  }).map(withMessageDescription)
 }
 
 // 内链区块按请求计算：清单在同一分钟内复用，定时发布的文章最多延迟一分钟出现在区块中

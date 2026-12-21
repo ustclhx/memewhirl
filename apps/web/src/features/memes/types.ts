@@ -27,6 +27,11 @@ export interface LandingMeme extends MemeBase {
     readonly title: string
     readonly h1: readonly [string, string]
     readonly intro: string
+    /**
+     * 落地页正文（本配置与 guides.ts）最后一次实质修改的日期，站点地图输出为 lastmod；
+     * 改正文时一并更新，发版的 IndexNow 增量据此提交
+     */
+    readonly updatedAt: string
     readonly faq: readonly { readonly q: string; readonly a: string }[]
   }
   /** 生成页大标题；缺省用 landing.title（落地页标题为搜索词写得长时，生成页用短标题） */

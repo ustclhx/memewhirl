@@ -1,5 +1,5 @@
 import { createFileRoute, notFound as featureNotFound, useRouter } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { trackEvent } from '../features/analytics/track.ts'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
 import { StaticPageBreadcrumb, staticTrail } from '../features/marketing/page-links.tsx'
@@ -16,13 +16,16 @@ import {
   PricingFacts,
   PricingFaq,
   PricingGroups,
+  PricingGuide,
   PricingHero,
   type PricingKind,
   PricingSkeleton,
   pricingKind,
 } from '../features/marketing/pricing-page.tsx'
+import { useConfirmedRule } from '../features/marketing/pricing-rule.ts'
 import type { FreeLaneRule } from '../features/memes/queue-copy.ts'
 import { getPublicFreeLaneRule } from '../features/memes/queue-rule.functions.ts'
+import { withMessageDescription } from '../features/seo/descriptions.ts'
 import { originFromMatches, pageHead, staticPage } from '../features/seo/metadata.ts'
 import { mainLabel } from '../features/seo/page-links.ts'
 import { breadcrumbListData, pricingData } from '../features/seo/structured-data.ts'
@@ -51,7 +54,7 @@ export const Route = createFileRoute('/pricing')({
   ),
   errorComponent: PricingFailed,
   head: ({ matches, loaderData }) => {
-    const page = staticPage('/pricing', getLocale())
+    const page = withMessageDescription(staticPage('/pricing', getLocale()))
     const appUrl = originFromMatches(matches)
     return pageHead(page, appUrl, [
       breadcrumbListData(staticTrail(page.path, page.locale), mainLabel(page), appUrl, page.locale),
@@ -80,6 +83,7 @@ function PricingFrame({
       <PricingHero kind={kind} />
       {facts}
       <PricingBody>{children}</PricingBody>
+      <PricingGuide freeLaneRule={freeLaneRule} />
       <PricingFaq freeLaneRule={freeLaneRule} />
     </MarketingShell>
   )
@@ -97,26 +101,6 @@ function PricingFailed() {
 /** 快重读（cachedOnly）在生产只查共享缓存（本地、预发或冒烟构建开启模拟支付时限时直读），小时轮询正常读取 */
 const readPricing = (cachedOnly: boolean, signal: AbortSignal) =>
   getMarketingPricing({ data: { cachedOnly }, signal })
-
-/** 首屏没确认排队规则（null）时，水合后补读一次；确认前 FAQ 不列排队这一问 */
-function useConfirmedRule(initial: FreeLaneRule | null) {
-  const [rule, setRule] = useState(initial)
-  useEffect(() => {
-    setRule(initial)
-    if (initial) return
-    let active = true
-    getPublicFreeLaneRule().then(
-      (next) => {
-        if (active && next) setRule(next)
-      },
-      () => {},
-    )
-    return () => {
-      active = false
-    }
-  }, [initial])
-  return rule
-}
 
 function PricingPage() {
   const router = useRouter()

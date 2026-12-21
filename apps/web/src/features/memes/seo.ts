@@ -11,7 +11,9 @@ export function memeSeoPage(meme: LandingMeme, locale: string): SeoPage {
     path,
     locale,
     title: meme.landing.title,
+    // 有消息键描述的梗页（seo/descriptions.ts）在运行时换上，这里先用首屏导语
     description: meme.landing.intro,
+    lastmod: meme.landing.updatedAt,
     titleMain: meme.landing.title,
     anchorShort: `AI ${meme.name}`,
     parent: '/',

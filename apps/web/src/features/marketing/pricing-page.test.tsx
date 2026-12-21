@@ -13,7 +13,14 @@ import {
   subscriptionDisplayPrice,
   yearlySavings,
 } from './pricing-data.ts'
-import { PricingFaq, PricingGroups, PricingHero, pricingKind } from './pricing-page.tsx'
+import { pricingFaqItems } from './pricing-faq.ts'
+import {
+  PricingFaq,
+  PricingGroups,
+  PricingGuide,
+  PricingHero,
+  pricingKind,
+} from './pricing-page.tsx'
 
 vi.mock('@tanstack/react-router', () => ({
   useHydrated: () => true,
@@ -132,6 +139,25 @@ describe('定价页订阅与积分包并列（add-ui-design-system 8.7）', () =
       expect(faq).toContain(m.pricing_page_faq_3_q())
     },
   )
+
+  it('价格区之后的说明：排队条件只在规则确认后写，常见问题与 FAQPage 同源', () => {
+    // 按 React 的转义比较（文案里有撇号）
+    const escaped = (text: string) => renderToStaticMarkup(<p>{text}</p>).slice(3, -4)
+    for (const rule of ['has_valid_payment', 'no_purchased_credits_in_hold'] as const) {
+      expect(renderToStaticMarkup(<PricingGuide freeLaneRule={rule} />)).toContain(
+        escaped(getQueueCopy(rule)),
+      )
+      const unconfirmed = renderToStaticMarkup(<PricingGuide freeLaneRule={null} />)
+      expect(unconfirmed).not.toContain(escaped(getQueueCopy(rule)))
+      expect(unconfirmed).toContain(escaped(m.pricing_page_lines_paid()))
+    }
+    for (const rule of ['has_valid_payment', null] as const) {
+      const faq = renderToStaticMarkup(<PricingFaq freeLaneRule={rule} />)
+      const items = pricingFaqItems(rule)
+      expect(faq.match(/<details/g)).toHaveLength(items.length)
+      for (const item of items) expect(faq).toContain(escaped(item.a))
+    }
+  })
 
   it('三个购买入口分别带上所选积分包', () => {
     const html = render(packs)

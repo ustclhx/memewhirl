@@ -43,7 +43,8 @@ export interface SeoPage {
   alternates?: Readonly<Record<string, string>> | undefined
   /**
    * 正文的真实更新日期（内容 frontmatter 的 updatedAt，文章未写时取发布日期），站点地图输出为 lastmod。
-   * 没有内容文件的页面（静态页、列表页、标签页、分页）不设，不用构建时间。
+   * 没有内容文件的页面（列表页、标签页、分页）不设，不用构建时间；项目手写了正文的静态页与梗落地页
+   * 填手动维护的正文日期（staticPage 的 contentUpdated、梗配置 landing.updatedAt）。
    */
   lastmod?: string | undefined
 }
@@ -133,16 +134,17 @@ export function alternateLinks(
   }))
 }
 
+/** 有手写正文的静态页及其正文最后修改日期；其余静态页没有正文日期，不输出 lastmod */
+const contentUpdated: Record<string, string> = { '/': '2026-12-21', '/pricing': '2026-12-21' }
+
 export function staticPage(path: string, locale: string): SeoPage {
   const zh = locale === 'zh'
   const copy: Record<string, [string, string]> = {
     '/': homePageCopy(locale),
     '/pricing': zh
       ? ['积分包价格', '比较各档积分包的价格和积分数，按需购买，制作梗视频。']
-      : [
-          'Credit pack pricing',
-          'Compare one-time credit packs for meme videos and choose the number of credits you need.',
-        ],
+      : // 英文描述走消息键 pricing_page_meta_description，运行时由 seo/descriptions.ts 换上；清单里先用标题占位
+        ['Credit pack pricing', 'Credit pack pricing'],
     '/blog': zh
       ? ['博客', '阅读产品更新、实践指南与创作技巧。']
       : ['Blog', 'Product updates, practical guides and creation tips.'],
@@ -171,12 +173,15 @@ export function staticPage(path: string, locale: string): SeoPage {
     '/waitlist': [zh ? '候补名单' : 'Waitlist', zh ? '候补' : 'Waitlist'],
   }
   const [titleMain, anchorShort] = main[path] ?? [title, undefined]
+  // 项目在首屏以下写了正文的静态页：正文实质修改时手动更新这个日期（站点地图 lastmod）
+  const lastmod = contentUpdated[path]
   return {
     path,
     title,
     description,
     locale,
     titleMain,
+    ...(lastmod !== undefined && { lastmod }),
     ...(anchorShort !== undefined && anchorShort !== titleMain && { anchorShort }),
     ...(path !== '/' && { parent: '/' }),
   }

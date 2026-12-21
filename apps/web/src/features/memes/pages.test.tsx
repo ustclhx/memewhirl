@@ -7,13 +7,19 @@ import {
 } from '@tanstack/react-router'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { m } from '../../paraglide/messages.js'
 import { signInDestination } from '../auth/auth-client.ts'
 import { isPrerenderedPath } from '../marketing/prerender.ts'
-import { ogImagePath, SITE_OG_IMAGE } from '../seo/metadata.ts'
+import { llmsTxt } from '../seo/crawlers.ts'
+import { withMessageDescription } from '../seo/descriptions.ts'
+import { ogImagePath, SITE_OG_IMAGE, staticPage } from '../seo/metadata.ts'
 import { projectPages } from '../seo/pages.project.ts'
 import { hasLanding, hostedMemes, landingMemes, memePage, memes } from './config.ts'
+import { memeFaq } from './faq.ts'
+import { memeGuide } from './guides.ts'
 import { memeGridLayout, memePath, memePickerClass } from './layout.ts'
 import { reportBody, validateReport } from './report.ts'
+import { memeSeoPage } from './seo.ts'
 import {
   canShareVideo,
   copyPageLink,
@@ -25,7 +31,8 @@ import { generateAction, type MemeTaskView, selectedFormMeme, stageFromTask } fr
 import { MEME_TERMS_VERSION } from './terms.ts'
 import type { HostedMeme } from './types.ts'
 import { CreateForm, type CreateFormProps } from './ui/create-view.tsx'
-import { generationClosedNotice, HomeHero } from './ui/home.tsx'
+import { generationClosedNotice, HomeHero, homeFaq } from './ui/home.tsx'
+import { HomeGuide, pictureTips } from './ui/home-guide.tsx'
 import { MemeLanding } from './ui/landing.tsx'
 import { type StageActions, StageView } from './ui/stage-view.tsx'
 import { uploadMemePicture } from './upload.ts'
@@ -335,6 +342,100 @@ describe('梗落地页由配置生成', () => {
     expect(isPrerenderedPath('/create', ['en'])).toBe(false)
     expect(ogImagePath({ path: '/', locale: 'en' })).toBe(SITE_OG_IMAGE)
     expect(ogImagePath({ path: '/pricing', locale: 'en' })).toBe(SITE_OG_IMAGE)
+  })
+
+  it('首屏以下有做法、选图建议、用途和常见问题，只有一个 h1；问答与 FAQPage 同源；有正文日期', () => {
+    const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+    const pages = projectPages(context)
+    for (const meme of landingMemes) {
+      const guide = memeGuide(meme.id)
+      expect(guide, `${meme.id} 缺少 guides.ts 里的说明`).toBeDefined()
+      const html = renderToString(
+        <RouterContextProvider router={router}>
+          <MemeLanding meme={meme} hosted={[]} />
+        </RouterContextProvider>,
+      )
+      expect(html.match(/<h1[\s>]/g), meme.id).toHaveLength(1)
+      for (const id of ['how-to', 'about', 'photo-tips', 'fixes', 'ideas', 'faq-title'])
+        expect(html, `${meme.id} #${id}`).toContain(`id="${id}`)
+      const faq = memeFaq(meme)
+      expect(html.match(/<details/g), meme.id).toHaveLength(faq.length)
+      // 按 React 的转义比较（问句里有撇号）
+      for (const item of faq) expect(html).toContain(renderToString(<p>{item.q}</p>).slice(3, -4))
+      const page = pages.find((item) => item.path === memePath(meme.slug))
+      expect(page?.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    }
+  })
+
+  it('Dance、Hug、Sway 与定价页的元描述走消息键，head 与 /llms.txt 运行时清单同一份；首页与 Head Bop 不变', async () => {
+    // 文章类内容与本条无关，构建生成的内容集合在单测里换成空的
+    vi.doMock('content-collections', () => ({
+      allDocs: [],
+      allGuides: [],
+      allLegalPages: [],
+      allPosts: [],
+    }))
+    onTestFinished(() => void vi.doUnmock('content-collections'))
+    const { getPublicPages } = await import('../seo/pages.server.ts')
+    const runtime = getPublicPages()
+    const expected: Record<string, string> = {
+      '/ai-dance-generator': m.memes_meta_description_dance(),
+      '/ai-hug-generator': m.memes_meta_description_hug(),
+      '/ai-sway-dance': m.memes_meta_description_sway(),
+      '/pricing': m.pricing_page_meta_description(),
+    }
+    for (const [path, description] of Object.entries(expected)) {
+      // 单独写的元描述控制在搜索结果能完整显示的长度
+      expect(description.length, path).toBeGreaterThanOrEqual(120)
+      expect(description.length, path).toBeLessThanOrEqual(155)
+      const page = runtime.find((item) => item.path === path && item.locale === 'en')
+      expect(page?.description, path).toBe(description)
+      expect(llmsTxt(runtime, 'https://example.com')).toContain(`): ${description}`)
+    }
+    const headbop = landingMemes.find((meme) => meme.id === 'headbop')
+    if (!headbop) throw new Error('缺少 Head Bop')
+    const page = memeSeoPage(headbop, 'en')
+    expect(withMessageDescription(page)).toBe(page)
+    const home = staticPage('/', 'en')
+    expect(withMessageDescription(home)).toBe(home)
+  })
+
+  it('生成步骤四页同一套按钮名，说明各写各的；Head Bop 改写的做法问答插回原位', () => {
+    const texts = landingMemes.flatMap(
+      (meme) => memeGuide(meme.id)?.howTo.steps.map((step) => step.text) ?? [],
+    )
+    expect(new Set(texts).size).toBe(texts.length)
+    const headbop = landingMemes.find((meme) => meme.id === 'headbop')
+    if (!headbop) throw new Error('缺少 Head Bop')
+    const questions = memeFaq(headbop).map((item) => item.q)
+    const own = headbop.landing.faq.map((item) => item.q)
+    expect(questions.slice(0, own.length + 1)).toEqual([
+      ...own.slice(0, 3),
+      m.memes_faq_headbop_howto_q(),
+      ...own.slice(3),
+    ])
+  })
+})
+
+describe('首页首屏以下的说明', () => {
+  it('每个梗都有选图一句话，常见问题与 FAQPage 同源', () => {
+    const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+    const html = renderToString(
+      <RouterContextProvider router={router}>
+        <HomeGuide />
+      </RouterContextProvider>,
+    )
+    for (const meme of memes) {
+      const tip = pictureTips[meme.id]
+      expect(tip, `${meme.id} 缺少首页选图一句话`).toBeDefined()
+      expect(html).toContain(renderToString(<p>{tip?.()}</p>).slice(3, -4))
+    }
+    for (const id of ['photo-tips', 'flow', 'rules', 'ideas', 'faq'])
+      expect(html).toContain(`id="${id}"`)
+    const faq = homeFaq()
+    expect(html.match(/<details/g)).toHaveLength(faq.length)
+    for (const item of faq) expect(html).toContain(renderToString(<p>{item.q}</p>).slice(3, -4))
+    expect(html).not.toMatch(/<h1[\s>]/)
   })
 })
 
