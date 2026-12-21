@@ -7,15 +7,19 @@ import {
 } from '@tanstack/react-router'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { m } from '../../paraglide/messages.js'
 import { signInDestination } from '../auth/auth-client.ts'
 import { isPrerenderedPath } from '../marketing/prerender.ts'
-import { ogImagePath, SITE_OG_IMAGE } from '../seo/metadata.ts'
+import { llmsTxt } from '../seo/crawlers.ts'
+import { withMessageDescription } from '../seo/descriptions.ts'
+import { ogImagePath, SITE_OG_IMAGE, staticPage } from '../seo/metadata.ts'
 import { projectPages } from '../seo/pages.project.ts'
 import { hasLanding, hostedMemes, landingMemes, memePage, memes } from './config.ts'
 import { memeFaq } from './faq.ts'
 import { memeGuide } from './guides.ts'
 import { memeGridLayout, memePath, memePickerClass } from './layout.ts'
 import { reportBody, validateReport } from './report.ts'
+import { memeSeoPage } from './seo.ts'
 import {
   canShareVideo,
   copyPageLink,
@@ -360,12 +364,56 @@ describe('梗落地页由配置生成', () => {
       for (const item of faq) expect(html).toContain(renderToString(<p>{item.q}</p>).slice(3, -4))
       const page = pages.find((item) => item.path === memePath(meme.slug))
       expect(page?.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-      // 单独写的元描述控制在搜索结果能完整显示的长度
-      if (meme.landing.description)
-        expect(meme.landing.description.length, meme.id).toBeGreaterThanOrEqual(120)
-      if (meme.landing.description)
-        expect(meme.landing.description.length, meme.id).toBeLessThanOrEqual(155)
     }
+  })
+
+  it('Dance、Hug、Sway 与定价页的元描述走消息键，head 与 /llms.txt 运行时清单同一份；首页与 Head Bop 不变', async () => {
+    // 文章类内容与本条无关，构建生成的内容集合在单测里换成空的
+    vi.doMock('content-collections', () => ({
+      allDocs: [],
+      allGuides: [],
+      allLegalPages: [],
+      allPosts: [],
+    }))
+    onTestFinished(() => void vi.doUnmock('content-collections'))
+    const { getPublicPages } = await import('../seo/pages.server.ts')
+    const runtime = getPublicPages()
+    const expected: Record<string, string> = {
+      '/ai-dance-generator': m.memes_meta_description_dance(),
+      '/ai-hug-generator': m.memes_meta_description_hug(),
+      '/ai-sway-dance': m.memes_meta_description_sway(),
+      '/pricing': m.pricing_page_meta_description(),
+    }
+    for (const [path, description] of Object.entries(expected)) {
+      // 单独写的元描述控制在搜索结果能完整显示的长度
+      expect(description.length, path).toBeGreaterThanOrEqual(120)
+      expect(description.length, path).toBeLessThanOrEqual(155)
+      const page = runtime.find((item) => item.path === path && item.locale === 'en')
+      expect(page?.description, path).toBe(description)
+      expect(llmsTxt(runtime, 'https://example.com')).toContain(`): ${description}`)
+    }
+    const headbop = landingMemes.find((meme) => meme.id === 'headbop')
+    if (!headbop) throw new Error('缺少 Head Bop')
+    const page = memeSeoPage(headbop, 'en')
+    expect(withMessageDescription(page)).toBe(page)
+    const home = staticPage('/', 'en')
+    expect(withMessageDescription(home)).toBe(home)
+  })
+
+  it('生成步骤四页同一套按钮名，说明各写各的；Head Bop 改写的做法问答插回原位', () => {
+    const texts = landingMemes.flatMap(
+      (meme) => memeGuide(meme.id)?.howTo.steps.map((step) => step.text) ?? [],
+    )
+    expect(new Set(texts).size).toBe(texts.length)
+    const headbop = landingMemes.find((meme) => meme.id === 'headbop')
+    if (!headbop) throw new Error('缺少 Head Bop')
+    const questions = memeFaq(headbop).map((item) => item.q)
+    const own = headbop.landing.faq.map((item) => item.q)
+    expect(questions.slice(0, own.length + 1)).toEqual([
+      ...own.slice(0, 3),
+      m.memes_faq_headbop_howto_q(),
+      ...own.slice(3),
+    ])
   })
 })
 

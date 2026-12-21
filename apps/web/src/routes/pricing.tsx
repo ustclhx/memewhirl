@@ -25,6 +25,7 @@ import {
 import { useConfirmedRule } from '../features/marketing/pricing-rule.ts'
 import type { FreeLaneRule } from '../features/memes/queue-copy.ts'
 import { getPublicFreeLaneRule } from '../features/memes/queue-rule.functions.ts'
+import { withMessageDescription } from '../features/seo/descriptions.ts'
 import { originFromMatches, pageHead, staticPage } from '../features/seo/metadata.ts'
 import { mainLabel } from '../features/seo/page-links.ts'
 import { breadcrumbListData, pricingData } from '../features/seo/structured-data.ts'
@@ -53,7 +54,7 @@ export const Route = createFileRoute('/pricing')({
   ),
   errorComponent: PricingFailed,
   head: ({ matches, loaderData }) => {
-    const page = staticPage('/pricing', getLocale())
+    const page = withMessageDescription(staticPage('/pricing', getLocale()))
     const appUrl = originFromMatches(matches)
     return pageHead(page, appUrl, [
       breadcrumbListData(staticTrail(page.path, page.locale), mainLabel(page), appUrl, page.locale),

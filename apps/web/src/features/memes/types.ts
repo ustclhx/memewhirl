@@ -28,12 +28,6 @@ export interface LandingMeme extends MemeBase {
     readonly h1: readonly [string, string]
     readonly intro: string
     /**
-     * 元描述；缺省用 intro（首屏导语）。元描述要单独调整、又不能动首屏时填写。
-     * 与 title、intro 一样写在配置里而不走消息键：分享图与站点地图的构建插件在 Vite 加载配置时就读梗配置，
-     * 那时消息模块（src/paraglide，构建中由插件生成）还不存在
-     */
-    readonly description?: string
-    /**
      * 落地页正文（本配置与 guides.ts）最后一次实质修改的日期，站点地图输出为 lastmod；
      * 改正文时一并更新，发版的 IndexNow 增量据此提交
      */

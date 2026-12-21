@@ -21,8 +21,6 @@ export const memes: readonly MemePublic[] = [
       title: 'AI Dance Generator',
       h1: ['AI DANCE', 'GENERATOR'],
       intro: 'Turn a full-body picture into a short, silent dance video.',
-      description:
-        'Turn one full-body picture into a short, silent AI dance video. Use a photo of yourself, a pet or a drawing, then download the clip to share.',
       updatedAt: '2026-12-21',
       faq: [
         {
@@ -60,8 +58,6 @@ export const memes: readonly MemePublic[] = [
       h1: ['AI HUG', 'GENERATOR'],
       intro:
         'Start with two characters, pets or people side by side in one picture. Turn it into a short, silent hug video.',
-      description:
-        'Make a short, silent AI hug video from one picture with two people, pets or characters side by side. Download the clip to share your hug.',
       updatedAt: '2026-12-21',
       faq: [
         {
@@ -102,8 +98,6 @@ export const memes: readonly MemePublic[] = [
       h1: ['AI SWAY', 'DANCE'],
       intro:
         'Turn one full-body picture into a short, silent side-to-side sway video. Works with one person, a cartoon, a toy figure, or a pet.',
-      description:
-        'Make a short, silent AI sway dance video from one full-body picture. Watch your pet, toy or character sway side to side, then download the clip.',
       updatedAt: '2026-12-21',
       faq: [
         {
@@ -160,10 +154,6 @@ export const memes: readonly MemePublic[] = [
           a: "Use one pet, cartoon or person facing the camera, waist up or full body. No group photos. Cartoons and drawings work best. Pets sometimes turn their head. If it's a photo of a real person, they must be 18+ and agree.",
         },
         peopleFaq,
-        {
-          q: 'How do I make a headbop animation?',
-          a: "Select Make a headbop video, then Upload a picture and sign in if asked. Choose your picture and check the permission box to upload it. Press Generate, then download the video once it's ready.",
-        },
         {
           q: 'Does the video have music?',
           a: 'No. Videos are silent, so you can add your own sound when you post.',

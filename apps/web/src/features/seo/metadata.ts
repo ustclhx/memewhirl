@@ -143,10 +143,8 @@ export function staticPage(path: string, locale: string): SeoPage {
     '/': homePageCopy(locale),
     '/pricing': zh
       ? ['积分包价格', '比较各档积分包的价格和积分数，按需购买，制作梗视频。']
-      : [
-          'Credit pack pricing',
-          'Compare MemeWhirl credit packs and see how many videos each pack can make. Pay once, use credits on any meme, and see when your credits expire.',
-        ],
+      : // 英文描述走消息键 pricing_page_meta_description，运行时由 seo/descriptions.ts 换上；清单里先用标题占位
+        ['Credit pack pricing', 'Credit pack pricing'],
     '/blog': zh
       ? ['博客', '阅读产品更新、实践指南与创作技巧。']
       : ['Blog', 'Product updates, practical guides and creation tips.'],

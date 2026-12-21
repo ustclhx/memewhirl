@@ -6,6 +6,7 @@ import { memeFaq } from '../features/memes/faq.ts'
 import { posterPreloads } from '../features/memes/hero.ts'
 import { memeSeoPage } from '../features/memes/seo.ts'
 import { MemeLanding } from '../features/memes/ui/landing.tsx'
+import { withMessageDescription } from '../features/seo/descriptions.ts'
 import { originFromMatches, pageHead } from '../features/seo/metadata.ts'
 import { mainLabel } from '../features/seo/page-links.ts'
 import { breadcrumbListData, faqData } from '../features/seo/structured-data.ts'
@@ -22,7 +23,7 @@ export const Route = createFileRoute('/$memeSlug')({
   loader: ({ context }) => context.meme,
   head: ({ matches, loaderData }) => {
     if (!loaderData) return {}
-    const page = memeSeoPage(loaderData, getLocale())
+    const page = withMessageDescription(memeSeoPage(loaderData, getLocale()))
     const appUrl = originFromMatches(matches)
     const head = pageHead(page, appUrl, [
       breadcrumbListData(staticTrail(page.path, page.locale), mainLabel(page), appUrl, page.locale),

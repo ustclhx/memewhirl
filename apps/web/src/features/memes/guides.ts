@@ -4,7 +4,7 @@ import type { MemeId } from './types.ts'
 /**
  * 梗落地页首屏以下的说明：做法、成片说明、选图建议、常见问题与对策、用途（常见问题见 faq.ts，与 FAQPage 结构化数据同源）。
  * 文字都在英文消息文件 memes_guide_*；本文件只排结构，只被落地页组件引用，长文只进落地页分包。
- * 每页按自己的梗写，不互相复制段落；第 2–4 步（上传、确认、生成）是同一套生成流程，四页共用同一组消息。
+ * 每页按自己的梗写，不互相复制段落；四步是同一套生成流程，步骤标题（按钮名）共用，说明各写各的。
  * 写法以真实流程为准：上传按钮未登录时先去登录（create-view.tsx），勾选确认才开始上传（create-page.tsx），
  * 余额不足时生成按钮换成 Get credits；积分数、免费额度不写死；AI 标注只在结果页，不写成下载文件自带。
  */
@@ -24,21 +24,24 @@ export interface MemeGuide {
   readonly ideas: { readonly title: string; readonly items: readonly Item[] }
 }
 
-/** 打开生成页之后的三步：四个梗相同 */
-const sharedSteps = (): Item[] => [
-  { title: m.memes_guide_step_upload_title(), text: m.memes_guide_step_upload_text() },
-  { title: m.memes_guide_step_confirm_title(), text: m.memes_guide_step_confirm_text() },
-  { title: m.memes_guide_step_generate_title(), text: m.memes_guide_step_generate_text() },
+/** 四步同一套生成流程、同样的按钮名，说明按各梗的选图要点和成片用途分开写 */
+const steps = (open: string, upload: string, confirm: string, generate: string): Item[] => [
+  { title: m.memes_guide_step_open_title(), text: open },
+  { title: m.memes_guide_step_upload_title(), text: upload },
+  { title: m.memes_guide_step_confirm_title(), text: confirm },
+  { title: m.memes_guide_step_generate_title(), text: generate },
 ]
 
 const guides: Readonly<Record<MemeId, () => MemeGuide>> = {
   dance: () => ({
     howTo: {
       title: m.memes_guide_dance_howto_title(),
-      steps: [
-        { title: m.memes_guide_step_open_title(), text: m.memes_guide_dance_open_text() },
-        ...sharedSteps(),
-      ],
+      steps: steps(
+        m.memes_guide_dance_open_text(),
+        m.memes_guide_dance_upload_text(),
+        m.memes_guide_dance_confirm_text(),
+        m.memes_guide_dance_generate_text(),
+      ),
     },
     about: {
       title: m.memes_guide_about_title(),
@@ -87,10 +90,12 @@ const guides: Readonly<Record<MemeId, () => MemeGuide>> = {
   hug: () => ({
     howTo: {
       title: m.memes_guide_hug_howto_title(),
-      steps: [
-        { title: m.memes_guide_step_open_title(), text: m.memes_guide_hug_open_text() },
-        ...sharedSteps(),
-      ],
+      steps: steps(
+        m.memes_guide_hug_open_text(),
+        m.memes_guide_hug_upload_text(),
+        m.memes_guide_hug_confirm_text(),
+        m.memes_guide_hug_generate_text(),
+      ),
     },
     about: {
       title: m.memes_guide_about_title(),
@@ -139,10 +144,12 @@ const guides: Readonly<Record<MemeId, () => MemeGuide>> = {
   sway: () => ({
     howTo: {
       title: m.memes_guide_sway_howto_title(),
-      steps: [
-        { title: m.memes_guide_step_open_title(), text: m.memes_guide_sway_open_text() },
-        ...sharedSteps(),
-      ],
+      steps: steps(
+        m.memes_guide_sway_open_text(),
+        m.memes_guide_sway_upload_text(),
+        m.memes_guide_sway_confirm_text(),
+        m.memes_guide_sway_generate_text(),
+      ),
     },
     about: {
       title: m.memes_guide_about_title(),
@@ -191,10 +198,12 @@ const guides: Readonly<Record<MemeId, () => MemeGuide>> = {
   headbop: () => ({
     howTo: {
       title: m.memes_guide_headbop_howto_title(),
-      steps: [
-        { title: m.memes_guide_step_open_title(), text: m.memes_guide_headbop_open_text() },
-        ...sharedSteps(),
-      ],
+      steps: steps(
+        m.memes_guide_headbop_open_text(),
+        m.memes_guide_headbop_upload_text(),
+        m.memes_guide_headbop_confirm_text(),
+        m.memes_guide_headbop_generate_text(),
+      ),
     },
     about: {
       title: m.memes_guide_about_title(),
