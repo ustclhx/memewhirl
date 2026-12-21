@@ -81,7 +81,7 @@
   "memes_upload_hint": "Choose a JPEG, PNG or WebP. You’ll confirm permission before it uploads.",
   "memes_upload_selected": "Check the box below to upload this picture.",
   "memes_uploading": "Uploading and checking…",
-  "memes_upload_deleted": "Deleted after 24 hours",
+  "memes_upload_deleted": "Scheduled for deletion after 24 hours",
   "memes_upload_replace": "Replace",
   "memes_upload_preview": "Your picture",
   "memes_meme": "Meme",
