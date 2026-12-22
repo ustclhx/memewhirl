@@ -71,6 +71,7 @@
 | S3 兼容对象存储 | `deploy/selfhost/object-storage-health.sh`（内置 SeaweedFS） | 外部 S3 / R2：创建桶与访问密钥并填写端点 | `packages/storage/src/node/client.ts`、`deploy/selfhost/README.md`、[Studio 公开媒体](06-ai.md#studio-公开媒体) | [R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/)、[SeaweedFS S3](https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API)、[S3 GetObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html) | 2026-11-26 | 文档 |
 | WAL-G | `deploy/selfhost/backup/backup.py`（`wal-g backup-list`，作为健康检查） | 配置备份桶与密钥、执行恢复演练 | `deploy/selfhost/backup/`、`docs/runbooks/selfhost-backup.md`、`docs/runbooks/selfhost-restore.md` | [PostgreSQL](https://wal-g.readthedocs.io/PostgreSQL/) | 2026-10-16 | 真账号 |
 | Redis 与 Valkey | `deploy/selfhost/valkey-health.sh`；Node `/api/health` 缓存探测 | 无（随自托管栈启动） | `packages/platform/src/node/cache.ts`、`deploy/selfhost/README.md`、`docs/platform-node-adapters.md` | [Valkey](https://valkey.io/docs/) | 2026-10-16 | 真账号 |
+| gifenc（本地 GIF 编码库） | — | 无（纯前端库，不连接任何服务、不需要账号或密钥） | `apps/web/src/features/obsession/gif.worker.ts`、`apps/web/src/features/obsession/gifenc.d.ts` | [gifenc README 与 API](https://github.com/mattdesl/gifenc#api) | 2026-12-22 | 模拟 |
 
 
 ## 可改为自动查询

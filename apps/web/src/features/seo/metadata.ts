@@ -18,6 +18,8 @@ export interface SeoPage {
   description: string
   locale: string
   cover?: string | undefined
+  /** 分享图的替代文字（画面描述）；省略时用标题 */
+  coverAlt?: string | undefined
   date?: string | undefined
   /** 上级页面；除首页外每个可索引页面都必须声明，且指向存在的可索引页面 */
   parent?: string | undefined
@@ -269,12 +271,12 @@ export function pageHead(
       { property: 'og:type', content: page.date ? 'article' : 'website' },
       { property: 'og:locale', content: page.locale },
       { property: 'og:image', content: image },
-      { property: 'og:image:alt', content: title },
+      { property: 'og:image:alt', content: page.coverAlt ?? title },
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:title', content: title },
       { name: 'twitter:description', content: page.description },
       { name: 'twitter:image', content: image },
-      { name: 'twitter:image:alt', content: title },
+      { name: 'twitter:image:alt', content: page.coverAlt ?? title },
     ],
     links: [
       { rel: 'canonical', href: url },

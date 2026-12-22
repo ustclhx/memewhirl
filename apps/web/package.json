@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node scripts/inline-critical-css.mjs && node scripts/check-home-bundle.mjs && node scripts/check-client-server-only.mjs",
+    "build": "vite build && node scripts/inline-critical-css.mjs && node scripts/check-home-bundle.mjs && node scripts/check-obsession-bundle.mjs && node scripts/check-client-server-only.mjs",
     "deploy:staging": "CLOUDFLARE_ENV=staging vite build && wrangler deploy",
     "preview": "vite preview",
     "check:links": "node scripts/check-links.mjs",
@@ -48,6 +48,7 @@
     "ai": "^7.0.127",
     "better-auth": "^1.7.7",
     "drizzle-orm": "^0.45.3",
+    "gifenc": "1.0.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "zod": "^4.6.5"

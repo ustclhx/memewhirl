@@ -41,17 +41,17 @@ export function GuideSection({
 const stepColumns = (count: number) =>
   count === 3 ? 'md:grid-cols-3' : count === 4 ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-2'
 
-/** 编号步骤：黄绿圆形编号 56，与首页「How it works」同一版式 */
+/** 编号步骤：黄绿圆形编号 56，与首页「How it works」同一版式；步骤可只有一句说明、不带小标题 */
 export function NumberedSteps({
   steps,
 }: {
-  steps: readonly { readonly title: string; readonly text: string }[]
+  steps: readonly { readonly title?: string; readonly text: string }[]
 }) {
   return (
     // biome-ignore lint/a11y/noRedundantRoles: list-none 会让 Safari 读屏丢失列表语义，需显式声明
     <ol role="list" className={`m-0 grid list-none gap-8 p-0 ${stepColumns(steps.length)}`}>
       {steps.map((step, index) => (
-        <li key={step.title} className="flex items-start gap-4">
+        <li key={step.title ?? step.text} className="flex items-start gap-4">
           {/* 编号由有序列表语义表达，圆形数字只作视觉 */}
           <span
             aria-hidden="true"
@@ -60,8 +60,10 @@ export function NumberedSteps({
             {String(index + 1).padStart(2, '0')}
           </span>
           <div className="grid gap-1">
-            <h3 className="font-bold text-title">{step.title}</h3>
-            <p className="text-body text-muted-foreground">{step.text}</p>
+            {step.title && <h3 className="font-bold text-title">{step.title}</h3>}
+            <p className={step.title ? 'text-body text-muted-foreground' : 'pt-4 text-body'}>
+              {step.text}
+            </p>
           </div>
         </li>
       ))}

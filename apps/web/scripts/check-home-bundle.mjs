@@ -88,7 +88,8 @@ const BINARY_IMPORT =
 
 // 压缩后的静态导入 / 再导出：`import{a}from"./x.js"`、`import"./x.js"`、`export*from"./x.js"`；
 // `import("./x.js")` 的引号前是括号，不匹配
-const STATIC_IMPORT = /\b(?:import|export)\s*(?:[\w$*{}\s,]*?\bfrom\s*)?["']([^"']+\.js)["']/g
+export const STATIC_IMPORT =
+  /\b(?:import|export)\s*(?:[\w$*{}\s,]*?\bfrom\s*)?["']([^"']+\.js)["']/g
 const HTML_SCRIPT = /["'](\/assets\/[^"']+\.js)["']/g
 
 /** 首页 HTML 中出现的全部本站脚本（script src、modulepreload 与内联引导脚本里的路径） */
