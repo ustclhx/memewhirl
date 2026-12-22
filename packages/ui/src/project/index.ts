@@ -13,4 +13,5 @@ export {
 } from 'lucide-react'
 export { BrandButton } from './brand-button.tsx'
 export { ChoiceGroup, type ChoiceOption } from './choice-group.tsx'
+export { ProgressBar } from './progress-bar.tsx'
 export { RangeSlider } from './range-slider.tsx'

@@ -8,13 +8,18 @@ const VIDEO_TYPES = [
   'video/webm',
 ] as const
 
-/** 浏览器能录的第一种视频格式，按 MP4/H.264、MP4、WebM/VP8、WebM 的顺序；不能录时为 null */
-export function pickVideoType(): string | null {
+/** 浏览器宣称能录的视频格式，按 MP4/H.264、MP4、WebM/VP8、WebM 的顺序；导出时逐个尝试到真正录得出、解得开为止 */
+export function videoTypes(): string[] {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function')
-    return null
+    return []
   if (typeof HTMLCanvasElement === 'undefined' || !('captureStream' in HTMLCanvasElement.prototype))
-    return null
-  return VIDEO_TYPES.find((type) => MediaRecorder.isTypeSupported(type)) ?? null
+    return []
+  return VIDEO_TYPES.filter((type) => MediaRecorder.isTypeSupported(type))
+}
+
+/** 是否显示「Save video」：至少有一种宣称可录的格式 */
+export function videoSupported(): boolean {
+  return videoTypes().length > 0
 }
 
 export function gifSupported(): boolean {

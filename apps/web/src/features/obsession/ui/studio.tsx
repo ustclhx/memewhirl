@@ -7,6 +7,7 @@ import {
   CircleAlert,
   Download,
   Play,
+  ProgressBar,
   RangeSlider,
   Share2,
   Square,
@@ -27,7 +28,7 @@ import {
   type SceneMode,
 } from '../scene.ts'
 import { OBSESSION_POSTER } from '../seo.ts'
-import { gifSupported, pickVideoType } from '../support.ts'
+import { gifSupported, videoSupported } from '../support.ts'
 import {
   beatPulse,
   blinkAt,
@@ -75,6 +76,12 @@ function fontsReady(): Promise<unknown> {
   ]).catch(() => undefined)
 }
 
+/** 导出错误的原因：导出模块的错误带 reason；模块没加载成功等其他错误一律算失败 */
+function reasonOf(error: unknown): string {
+  const reason = error instanceof Error ? (error as Error & { reason?: unknown }).reason : undefined
+  return typeof reason === 'string' ? reason : 'failed'
+}
+
 function useReducedMotion(): boolean {
   const [reduce, setReduce] = useState(false)
   useEffect(() => {
@@ -106,6 +113,7 @@ export function Studio() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const jobId = useRef(0)
   const resultRef = useRef<Result | null>(null)
   const playStart = useRef(0)
   const dirty = useRef(true)
@@ -129,7 +137,7 @@ export function Studio() {
   dirty.current = true
 
   useEffect(() => {
-    setSupport({ video: pickVideoType() !== null, gif: gifSupported() })
+    setSupport({ video: videoSupported(), gif: gifSupported() })
     fontsReady().then(() => {
       dirty.current = true
     })
@@ -175,8 +183,11 @@ export function Studio() {
       let progress = current.target
       let blink = current.reduceMotion ? 0 : blinkAt(now / 1000)
       let hold = false
+      // 装饰时钟：空闲时随墙钟浮动；播放时与成片同为从零开始，最后一秒停在第 7 秒
+      let clock = now / 1000
       if (isPlaying) {
         const elapsed = (now - playStart.current) / 1000
+        clock = Math.min(elapsed, RAMP_SECONDS)
         progress = exportProgressAt(elapsed, current.target)
         blink = exportBlinkAt(elapsed, current.target)
         hold = elapsed >= RAMP_SECONDS
@@ -198,7 +209,7 @@ export function Studio() {
           progress,
           pulse: animate ? beatPulse(beats) : 0,
           blink,
-          seconds: current.reduceMotion ? 0 : now / 1000,
+          seconds: current.reduceMotion ? 0 : clock,
         },
         labels,
       )
@@ -221,6 +232,8 @@ export function Studio() {
   }, [])
   useEffect(
     () => () => {
+      // 离页：作废进行中的任务，取消后它的结果不再写回页面
+      jobId.current++
       abortRef.current?.abort()
       clearResult()
     },
@@ -241,25 +254,35 @@ export function Studio() {
     signal,
   })
 
+  /** 开始一次导出；已有任务在跑时返回 null（不重复启动）。live() 为假时该任务已被取代或离页，不再写回结果 */
   const begin = (status: 'recording' | 'encoding') => {
+    if (abortRef.current) return null
     clearResult()
     setPlaying('idle')
     const controller = new AbortController()
     abortRef.current = controller
+    const id = ++jobId.current
     setJob({ status, percent: 0 })
-    return controller
+    return { controller, live: () => jobId.current === id }
+  }
+  const finishTask = (controller: AbortController) => {
+    if (abortRef.current === controller) abortRef.current = null
   }
 
   const saveVideo = async () => {
-    const controller = begin('recording')
-    await fontsReady()
-    const { exportVideo, VideoExportError } = await import('../export-video.ts')
+    const task = begin('recording')
+    if (!task) return
     try {
+      await fontsReady()
+      // 导出模块点击时才加载；加载失败（断网、发版后旧分包已删）按导出失败处理
+      const { exportVideo } = await import('../export-video.ts')
       const result = await exportVideo({
-        ...exportOptions(controller.signal),
-        onProgress: (fraction) =>
-          setJob({ status: 'recording', percent: Math.round(fraction * 100) }),
+        ...exportOptions(task.controller.signal),
+        onProgress: (fraction) => {
+          if (task.live()) setJob({ status: 'recording', percent: Math.round(fraction * 100) })
+        },
       })
+      if (!task.live()) return
       const file = new File([result.blob], `obsession-animation.${result.extension}`, {
         type: result.blob.type,
       })
@@ -273,7 +296,8 @@ export function Studio() {
         small: false,
       })
     } catch (error) {
-      const reason = error instanceof VideoExportError ? error.reason : 'failed'
+      if (!task.live()) return
+      const reason = reasonOf(error)
       if (reason === 'cancelled') setJob({ status: 'idle', notice: m.obsession_export_cancelled() })
       else if (reason === 'background')
         setJob({ status: 'error', message: m.obsession_export_failed_background(), hint: null })
@@ -287,35 +311,38 @@ export function Studio() {
           hint: support.gif ? m.obsession_export_failed_gif_hint() : null,
         })
     } finally {
-      abortRef.current = null
+      finishTask(task.controller)
     }
   }
 
   const saveGif = async () => {
-    const controller = begin('encoding')
-    await fontsReady()
-    const { exportGif, GifExportError, preferSmallGif } = await import('../export-gif.ts')
-    const run = (size: 'full' | 'small') =>
-      exportGif({
-        ...exportOptions(controller.signal),
-        size,
-        onProgress: (fraction) =>
-          setJob({ status: 'encoding', percent: Math.round(fraction * 100) }),
-      })
-    const reasonOf = (error: unknown) => (error instanceof GifExportError ? error.reason : 'failed')
-    let size: 'full' | 'small' = preferSmallGif() ? 'small' : 'full'
+    const task = begin('encoding')
+    if (!task) return
     try {
+      await fontsReady()
+      const { exportGif, preferSmallGif } = await import('../export-gif.ts')
+      const run = (size: 'full' | 'small') =>
+        exportGif({
+          ...exportOptions(task.controller.signal),
+          size,
+          onProgress: (fraction) => {
+            if (task.live()) setJob({ status: 'encoding', percent: Math.round(fraction * 100) })
+          },
+        })
+      let size: 'full' | 'small' = preferSmallGif() ? 'small' : 'full'
       let result: Awaited<ReturnType<typeof run>>
       try {
         result = await run(size)
       } catch (error) {
         const reason = reasonOf(error)
         // 大尺寸分配或编码失败多半是内存不够：改出 360×640 再试一次，结果如实标明尺寸
-        if (size === 'small' || (reason !== 'memory' && reason !== 'failed')) throw error
+        if (size === 'small' || (reason !== 'memory' && reason !== 'failed') || !task.live())
+          throw error
         size = 'small'
         setJob({ status: 'encoding', percent: 0 })
         result = await run(size)
       }
+      if (!task.live()) return
       const file = new File([result.blob], 'obsession-animation.gif', { type: 'image/gif' })
       showResult({
         kind: 'gif',
@@ -327,6 +354,7 @@ export function Studio() {
         small: size === 'small',
       })
     } catch (error) {
+      if (!task.live()) return
       const reason = reasonOf(error)
       if (reason === 'cancelled') setJob({ status: 'idle', notice: m.obsession_export_cancelled() })
       else if (reason === 'unsupported') {
@@ -334,7 +362,7 @@ export function Studio() {
         setJob({ status: 'idle' })
       } else setJob({ status: 'error', message: m.obsession_export_failed(), hint: null })
     } finally {
-      abortRef.current = null
+      finishTask(task.controller)
     }
   }
 
@@ -349,7 +377,7 @@ export function Studio() {
   const result = job.status === 'done' ? job.result : null
 
   return (
-    <div data-clarity-mask="true" className="grid items-start gap-6 md:grid-cols-2 lg:gap-6">
+    <div data-clarity-mask="true" className="grid items-start gap-3 md:grid-cols-2 md:gap-6">
       <Stage
         ready={ready}
         result={result}
@@ -366,8 +394,9 @@ export function Studio() {
           </p>
         ) : result ? null : (
           <>
-            <button
+            <Button
               type="button"
+              size="icon"
               aria-label={
                 playing === 'playing'
                   ? m.obsession_stop()
@@ -382,14 +411,14 @@ export function Studio() {
                   setPlaying('playing')
                 }
               }}
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-lime text-lime-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-lime"
+              className="size-11 shrink-0 rounded-full text-lime-foreground before:bg-lime before:ring-lime hover:before:bg-lime/90 hover:before:ring-lime/90 active:before:bg-lime/80 focus-visible:outline-lime pointer-coarse:size-11"
             >
               {playing === 'playing' ? (
                 <Square aria-hidden="true" className="size-4 fill-current" />
               ) : (
                 <Play aria-hidden="true" className="size-5 fill-current" />
               )}
-            </button>
+            </Button>
             <RangeSlider
               label={m.obsession_slider_label()}
               valueText={m.obsession_slider_value({ level, percent })}
@@ -413,7 +442,7 @@ export function Studio() {
         )}
       </Stage>
 
-      <div className="grid content-start gap-4 md:rounded-xl md:border md:bg-card md:p-6">
+      <div className="grid content-start gap-2 md:gap-4 md:rounded-xl md:border md:bg-card md:p-6">
         {busy ? (
           <ExportProgress job={job} onCancel={() => abortRef.current?.abort()} />
         ) : job.status === 'done' ? (
@@ -449,23 +478,32 @@ export function Studio() {
                   <p className={`${sectionLabel} max-md:sr-only`}>
                     {m.obsession_character_label()}
                   </p>
+                  {/* 手机上头像行压到 44–48 高，名字只给读屏 */}
                   <ChoiceGroup
                     label={m.obsession_character_label()}
                     value={character}
                     onChange={setCharacter}
                     variant="tile"
                     className="grid-cols-4"
+                    tileClassName="max-md:p-1"
+                    labelClassName="max-md:sr-only"
                     options={CHARACTER_IDS.map((id) => ({
                       value: id,
                       label: characterNames[id](),
                       media: (
-                        <img src={AVATAR(id)} alt="" width={56} height={56} className="size-14" />
+                        <img
+                          src={AVATAR(id)}
+                          alt=""
+                          width={56}
+                          height={56}
+                          className="size-9 md:size-14"
+                        />
                       ),
                     }))}
                   />
                 </div>
                 <div className="grid gap-2">
-                  <p className={sectionLabel}>{m.obsession_bubble_label()}</p>
+                  <p className={`${sectionLabel} max-md:sr-only`}>{m.obsession_bubble_label()}</p>
                   <ChoiceGroup
                     label={m.obsession_bubble_label()}
                     value={kind}
@@ -483,11 +521,7 @@ export function Studio() {
                       value={text}
                       max={TEXT_MAX}
                       placeholder={m.obsession_bubble_text_placeholder()}
-                      hint={
-                        tooLong
-                          ? m.obsession_bubble_too_long()
-                          : m.obsession_bubble_text_hint({ max: TEXT_MAX })
-                      }
+                      hint={tooLong ? m.obsession_bubble_too_long() : undefined}
                       onChange={(value) => setText(cleanText(value))}
                     />
                   )}
@@ -508,6 +542,7 @@ export function Studio() {
                       onChange={setIcon}
                       variant="tile"
                       showLabel={false}
+                      tileClassName="max-md:p-1"
                       className="grid-cols-4"
                       options={ICON_IDS.map((id) => ({
                         value: id,
@@ -522,7 +557,7 @@ export function Studio() {
               </>
             ) : (
               <div className="grid gap-2">
-                <Label htmlFor="obsession-letter" className={sectionLabel}>
+                <Label htmlFor="obsession-letter" className={`${sectionLabel} max-md:sr-only`}>
                   {m.obsession_eyes_letter_label()}
                 </Label>
                 <CountedInput
@@ -531,18 +566,10 @@ export function Studio() {
                   max={1}
                   letter
                   placeholder={m.obsession_bubble_initial_placeholder()}
-                  hint={m.obsession_bubble_initial_hint()}
                   onChange={(value) => setLetter(cleanLetter(value))}
                 />
               </div>
             )}
-
-            <div className="grid gap-1 text-caption text-muted-foreground">
-              <p>{m.obsession_target_hint()}</p>
-              <p>
-                {m.obsession_bpm_value({ bpm: bpmAt(target) })} · {m.obsession_bpm_note()}
-              </p>
-            </div>
 
             <SaveButtons
               job={job}
@@ -557,6 +584,11 @@ export function Studio() {
               }
               onVideo={saveVideo}
               onGif={saveGif}
+              notes={[
+                ...(mode === 'eyes' ? [m.obsession_bubble_initial_hint()] : []),
+                m.obsession_target_hint(),
+                `${m.obsession_bpm_value({ bpm: bpmAt(target) })} · ${m.obsession_bpm_note()}`,
+              ]}
             />
           </>
         )}
@@ -582,7 +614,7 @@ function Stage({
   const media = useRef<HTMLVideoElement>(null)
   const [gifKey, setGifKey] = useState(0)
   return (
-    <div className="grid gap-3 rounded-xl bg-stage p-3 text-stage-foreground md:p-4">
+    <div className="grid gap-1 rounded-xl bg-stage p-2 pb-1 text-stage-foreground md:gap-3 md:p-4">
       <div className="relative mx-auto aspect-9/16 h-68 overflow-hidden rounded-sm md:h-96 lg:h-132">
         {/* 服务端首帧海报：挂载后画布画出第一帧即隐藏 */}
         {!ready && (
@@ -622,8 +654,9 @@ function Stage({
       </div>
       <div className="flex min-h-11 items-center gap-3">
         {result ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => {
               if (result.kind === 'gif') setGifKey((value) => value + 1)
               else if (media.current) {
@@ -631,11 +664,11 @@ function Stage({
                 void media.current.play()
               }
             }}
-            className="flex h-11 items-center gap-2 rounded-full px-2 font-semibold text-body outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-lime"
+            className="h-11 rounded-full px-2 font-semibold text-stage-foreground hover:bg-stage-foreground/10 hover:text-stage-foreground focus-visible:outline-lime"
           >
             <Play aria-hidden="true" className="size-5 fill-current" />
             {m.obsession_replay()}
-          </button>
+          </Button>
         ) : (
           children
         )}
@@ -660,7 +693,7 @@ function CountedInput({
   max: number
   letter?: boolean
   placeholder: string
-  hint?: string
+  hint?: string | undefined
   onChange: (value: string) => void
 }) {
   const hintId = id ? `${id}-hint` : `obsession-hint-${letter ? 'letter' : 'text'}`
@@ -674,7 +707,7 @@ function CountedInput({
           autoComplete="off"
           autoCapitalize={letter ? 'characters' : 'sentences'}
           spellCheck={false}
-          className="h-12 pr-16"
+          className="h-11 pr-16 md:h-12"
           placeholder={placeholder}
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -702,6 +735,7 @@ function SaveButtons({
   emptyHint,
   onVideo,
   onGif,
+  notes,
 }: {
   job: Job
   support: { video: boolean; gif: boolean }
@@ -709,10 +743,15 @@ function SaveButtons({
   emptyHint: string | null
   onVideo: () => void
   onGif: () => void
+  /** 模式相关的说明（字母提示、结尾档位、模拟心率），放在保存按钮下，不挤占手机首屏 */
+  notes: readonly string[]
 }) {
   const error = job.status === 'error' ? job : null
   return (
-    <section aria-labelledby="obsession-export-title" className="grid gap-3 border-t pt-4">
+    <section
+      aria-labelledby="obsession-export-title"
+      className="mt-1 grid gap-3 md:mt-0 md:border-t md:pt-4"
+    >
       <h2 id="obsession-export-title" className="sr-only">
         {m.obsession_export_heading()}
       </h2>
@@ -731,7 +770,12 @@ function SaveButtons({
       </div>
       <div className="grid grid-cols-2 gap-3">
         {support.video && (
-          <BrandButton type="button" disabled={empty} onClick={onVideo} className="w-full px-4">
+          <BrandButton
+            type="button"
+            disabled={empty}
+            onClick={onVideo}
+            className="h-12 w-full px-4"
+          >
             <Download aria-hidden="true" />
             {m.obsession_export_video()}
           </BrandButton>
@@ -739,10 +783,11 @@ function SaveButtons({
         {support.gif && (
           <BrandButton
             type="button"
-            variant="outline"
+            // 不能录视频时 GIF 是唯一的保存方式，用主按钮样式
+            variant={support.video ? 'outline' : 'default'}
             disabled={empty}
             onClick={onGif}
-            className={support.video ? 'w-full px-4' : 'col-span-2 w-full px-4'}
+            className={support.video ? 'h-12 w-full px-4' : 'col-span-2 h-12 w-full px-4'}
           >
             {m.obsession_export_gif()}
           </BrandButton>
@@ -756,6 +801,9 @@ function SaveButtons({
       )}
       {!support.gif && <p className="text-body">{m.obsession_export_unsupported_gif()}</p>}
       <div className="grid gap-1 text-center text-caption text-muted-foreground">
+        {notes.map((note) => (
+          <p key={note}>{note}</p>
+        ))}
         <p>{m.obsession_export_note()}</p>
         <p>{m.obsession_watermark_note()}</p>
         {support.video && <p>{m.obsession_format_note()}</p>}
@@ -764,23 +812,31 @@ function SaveButtons({
   )
 }
 
+/** 导出状态替换编辑区后，把状态区滚进视口（上方留 16 像素），手机上不让标题贴着屏幕顶 */
+function useInView() {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  return ref
+}
+
 function ExportProgress({ job, onCancel }: { job: Job; onCancel: () => void }) {
+  const ref = useInView()
   if (job.status !== 'recording' && job.status !== 'encoding') return null
+  const heading =
+    job.status === 'recording'
+      ? m.obsession_export_recording({ percent: job.percent })
+      : m.obsession_export_gif_progress({ percent: job.percent })
   return (
-    <div className="grid gap-4" role="status" aria-live="polite">
+    <div ref={ref} className="grid scroll-mt-4 gap-4" role="status" aria-live="polite">
       <div className="grid gap-1">
-        <p className="font-display text-poster-sm uppercase">
-          {job.status === 'recording'
-            ? m.obsession_export_recording({ percent: job.percent })
-            : m.obsession_export_gif_progress({ percent: job.percent })}
-        </p>
+        <p className="font-display text-poster-sm uppercase">{heading}</p>
         {job.status === 'recording' && (
           <p className="text-body text-muted-foreground">{m.obsession_export_recording_hint()}</p>
         )}
       </div>
-      <div className="h-3 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-foreground" style={{ width: `${job.percent}%` }} />
-      </div>
+      <ProgressBar value={job.percent} label={heading} />
       <Button type="button" variant="outline" size="lg" className="w-full" onClick={onCancel}>
         {m.obsession_export_cancel()}
       </Button>
@@ -799,6 +855,7 @@ function Done({
   onSaved: () => void
   onEdit: () => void
 }) {
+  const ref = useInView()
   const [canShare, setCanShare] = useState(false)
   useEffect(() => {
     setCanShare(
@@ -814,7 +871,7 @@ function Done({
     }
   }
   return (
-    <div className="grid gap-4" role="status" aria-live="polite">
+    <div ref={ref} className="grid scroll-mt-4 gap-4" role="status" aria-live="polite">
       <div className="grid gap-1">
         <p className="font-display text-poster-sm uppercase">
           {m.obsession_export_done({ format: result.format })}

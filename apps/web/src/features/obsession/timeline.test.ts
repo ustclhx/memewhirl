@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanLetter, cleanText, graphemeCount, TEXT_MAX } from './input.ts'
+import { cleanLetter, cleanText, graphemeCount, graphemesFallback, TEXT_MAX } from './input.ts'
 import {
   BPM_MAX,
   BPM_MIN,
@@ -73,5 +73,17 @@ describe('访客输入清理', () => {
     expect(cleanLetter('ab')).toBe('B')
     expect(cleanLetter('1!')).toBe('')
     expect(cleanLetter('é')).toBe('É')
+    // 组合字母算一个字母，大写后仍是一个字形
+    expect(cleanLetter('xe\u0301')).toBe('E\u0301')
+    // 大写会变成两个字母（ß → SS）时保留原字母
+    expect(cleanLetter('ß')).toBe('ß')
+    expect(graphemeCount(cleanLetter('ß'))).toBe(1)
+  })
+
+  it('没有 Intl.Segmenter 时按字形簇回退，不切开组合字母和组合表情', () => {
+    expect(graphemesFallback('e\u0301a')).toEqual(['e\u0301', 'a'])
+    expect(graphemesFallback('👩‍👩‍👧x')).toEqual(['👩‍👩‍👧', 'x'])
+    expect(graphemesFallback('👍🏽🇨🇦')).toEqual(['👍🏽', '🇨🇦'])
+    expect(graphemesFallback('❤️ok')).toEqual(['❤️', 'o', 'k'])
   })
 })

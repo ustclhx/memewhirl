@@ -44,7 +44,7 @@
 - **THEN** 守卫测试失败并指出字段
 
 ### Requirement: 转化引导不影响免费导出
-保存成功后 SHALL 显示一个到 /create 的次级链接与积分说明（链接 /pricing），受 `memeGenerationOpen` 控制；关闭时只隐藏这组引导，免费导出照常可用。引导 MUST NOT 自动跳转或携带用户输入。
+访客点击下载或系统分享成功后 SHALL 显示一个到 /create 的次级链接与积分说明（链接 /pricing），受 `memeGenerationOpen` 控制；关闭时只隐藏这组引导，免费导出照常可用。引导 MUST NOT 自动跳转或携带用户输入。
 
 #### Scenario: 生成关闭
 - **WHEN** AI 生成处于关闭状态

@@ -24,6 +24,7 @@ const scope = self as unknown as {
 let encoder: Encoder | null = null
 let palette: Palette = []
 let size = { width: 0, height: 0, delay: 100 }
+let frames = 0
 
 const reply = (message: GifResponse, transfer: Transferable[] = []) =>
   scope.postMessage(message, transfer)
@@ -35,11 +36,18 @@ scope.onmessage = (event: MessageEvent<GifRequest>) => {
       size = { width: message.width, height: message.height, delay: message.delay }
       palette = quantize(message.sample, 256)
       encoder = GIFEncoder()
+      frames = 0
       reply({ type: 'ready' })
     } else if (message.type === 'frame' && encoder) {
       const index = applyPalette(message.pixels, palette)
-      // repeat 0 = 无限循环；全局调色板写在第一帧
-      encoder.writeFrame(index, size.width, size.height, { palette, delay: size.delay, repeat: 0 })
+      // 全局调色板与 repeat 0（无限循环）只写在第一帧；后续帧沿用全局表，不再写局部调色板
+      encoder.writeFrame(
+        index,
+        size.width,
+        size.height,
+        frames === 0 ? { palette, delay: size.delay, repeat: 0 } : { delay: size.delay },
+      )
+      frames++
       reply({ type: 'frame-done' })
     } else if (message.type === 'finish' && encoder) {
       encoder.finish()

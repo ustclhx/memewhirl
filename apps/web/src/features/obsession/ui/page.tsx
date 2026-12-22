@@ -16,10 +16,15 @@ export function ObsessionPage() {
   const faq = obsessionFaq()
   return (
     <>
-      <section className="pt-6 pb-12">
-        <div className={`${pageContainer} grid gap-6`}>
-          <PageBreadcrumb trail={staticTrail(OBSESSION_PATH)} current={m.obsession_breadcrumb()} />
-          <div className="grid gap-3">
+      <section className="pt-4 pb-12 md:pt-6">
+        <div className={`${pageContainer} grid gap-4 md:gap-6`}>
+          {/* 手机首屏要露出输入与保存：面包屑只给读屏与链接图，结构化数据照常输出 */}
+          <PageBreadcrumb
+            trail={staticTrail(OBSESSION_PATH)}
+            current={m.obsession_breadcrumb()}
+            className="max-md:sr-only"
+          />
+          <div className="grid gap-2 md:gap-3">
             <h1 className="font-display text-poster-md uppercase md:text-poster">
               {m.obsession_h1()}
             </h1>

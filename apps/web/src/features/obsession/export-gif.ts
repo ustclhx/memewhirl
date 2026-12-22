@@ -9,6 +9,7 @@ import {
   exportBeatAt,
   exportBlinkAt,
   exportProgressAt,
+  RAMP_SECONDS,
 } from './timeline.ts'
 
 // GIF 导出（openspec add-obsession-animation design D3）：主线程按帧号画 80 帧（10fps × 8 秒），逐帧交给同源 Worker。
@@ -61,7 +62,7 @@ export async function exportGif(options: {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) throw new GifExportError('unsupported')
   const scale = width / EXPORT_WIDTH
-  const frameAt = (seconds: number) => {
+  const drawAt = (seconds: number) => {
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     drawScene(
       ctx,
@@ -70,10 +71,14 @@ export async function exportGif(options: {
         progress: exportProgressAt(seconds, options.target),
         pulse: beatPulse(exportBeatAt(seconds, options.target)),
         blink: exportBlinkAt(seconds, options.target),
-        seconds: options.motion ? seconds : 0,
+        // 装饰时钟与播放时钟同为从零开始，最后一秒停在第 7 秒，成片末秒定格
+        seconds: options.motion ? Math.min(seconds, RAMP_SECONDS) : 0,
       },
       options.labels,
     )
+  }
+  const frameAt = (seconds: number) => {
+    drawAt(seconds)
     return ctx.getImageData(0, 0, width, height).data
   }
 
@@ -87,7 +92,8 @@ export async function exportGif(options: {
   const picks = [0, 2, 3.5, 5, 6.2, EXPORT_SECONDS]
   const sample = new Uint8ClampedArray(90 * 160 * 4 * picks.length)
   picks.forEach((seconds, index) => {
-    frameAt(seconds)
+    // 只读缩略画布，不读全尺寸像素
+    drawAt(seconds)
     sampleCtx.clearRect(0, 0, 90, 160)
     sampleCtx.drawImage(canvas, 0, 0, 90, 160)
     sample.set(sampleCtx.getImageData(0, 0, 90, 160).data, index * 90 * 160 * 4)
