@@ -37,10 +37,13 @@ afterEach(() => {
 })
 
 describe('旧浏览器分词回退的加载过程', () => {
-  for (const outcome of ['延迟', '失败'] as const)
-    it(`加载${outcome}时气泡文字与首字母不拆开组合字`, async () => {
+  for (const [title, broken] of [
+    ['回退还没到时气泡文字与首字母不拆开组合字', false],
+    ['回退取不到时气泡文字与首字母不拆开组合字', true],
+  ] as const)
+    it(title, async () => {
       const { input, fail } = await load()
-      if (outcome === '失败') {
+      if (broken) {
         fail()
         await new Promise((resolve) => setTimeout(resolve, 20))
       }
