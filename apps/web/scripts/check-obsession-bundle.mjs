@@ -37,14 +37,16 @@ export const EXPORT_MARKERS = ['videoBitsPerSecond', 'NETSCAPE2.0', 'gif.worker'
 
 /**
  * 四个梗页在 #64 合并后（main cef60c262）的首屏脚本 gzip，check-kling-cost-bundle.mjs 也用这一份。
+ * 口径：全新检出该提交，pnpm install --frozen-lockfile 后用 Node 22（与 CI 相同）pnpm build，取本脚本打印的数；
+ * gzip 由 Node 自带的 zlib 计算，换大版本会差一百多字节（同一份产物 Node 26 为 326526）。
  * 之后的新功能只许它们各多 1 KiB（路由登记、导航文字与描述）；
  * 以后梗页自身有改动、体积合理变化时，在同一 PR 里更新这里的基准并说明原因。
  */
 export const LANDING_BASELINE = {
-  'ai-dance-generator.html': 326526,
-  'ai-hug-generator.html': 326526,
-  'ai-sway-dance.html': 326526,
-  'head-bop-animation.html': 326526,
+  'ai-dance-generator.html': 326388,
+  'ai-hug-generator.html': 326388,
+  'ai-sway-dance.html': 326388,
+  'head-bop-animation.html': 326388,
 }
 export const LANDING_GROWTH_LIMIT = 1024
 

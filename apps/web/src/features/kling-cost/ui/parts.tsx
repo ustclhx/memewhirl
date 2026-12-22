@@ -2,6 +2,8 @@ import { cn } from '@memewhirl/ui'
 import { ArrowUpRight } from '@memewhirl/ui/project'
 import { type ReactNode, useEffect, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
+import { nextRefresh } from '../calculate.ts'
+import { RATES, type RateRow } from '../rates.ts'
 
 /** 本页正文宽 1152（设计稿），比梗页的 1280 窄 */
 export const container = 'mx-auto box-content max-w-6xl px-4 md:px-8'
@@ -65,15 +67,29 @@ export function Section({
 }
 
 /**
- * 当前时间；服务端输出与水合时为 null，挂载后取浏览器时间并每分钟更新。
- * 静态页因此只写核对日，复核提示与限时价由浏览器按实际时间判断，页面开着时限时价到期也会停用。
+ * 当前时间；服务端输出与水合时为 null，挂载后取浏览器时间。
+ * 静态页因此只写核对日，复核提示与限时价由浏览器按实际时间判断。传入费率时在限时价截止时刻重取；
+ * 后台标签页的定时器会被浏览器推迟，恢复可见时立即重取。`rates` 要传固定引用。
  */
-export function useNow(): number | null {
+export function useNow(rates: readonly RateRow[] = RATES): number | null {
   const [now, setNow] = useState<number | null>(null)
   useEffect(() => {
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = () => {
+      clearTimeout(timer)
+      const current = Date.now()
+      setNow(current)
+      timer = setTimeout(refresh, nextRefresh(rates, current))
+    }
+    const resume = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    refresh()
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [rates])
   return now
 }

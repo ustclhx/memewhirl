@@ -42,7 +42,7 @@ test('Kling 成本页：草稿转高清与网页手填的结果正确，输入�
   const field = (key: string) => page.getByRole('textbox', { name: message(key), exact: true })
   const choose = (key: string) =>
     page.getByRole('radio', { name: message(key), exact: true }).click()
-  const usd = (value: string) => `US$${value}`
+  const usd = (value: string) => fillMessage(message('kling_cost_result_unit_usd'), { value })
 
   // fal，5 秒，每条两份草稿再转高清，两条
   await choose('kling_cost_calc_mode_upgrade')
@@ -54,7 +54,7 @@ test('Kling 成本页：草稿转高清与网页手填的结果正确，输入�
   // 越界时说明原因，不留旧金额
   await field('kling_cost_calc_seconds_label').fill('46')
   await expect(field('kling_cost_calc_seconds_label')).toHaveAttribute('aria-invalid', 'true')
-  await expect(result).not.toContainText('US$')
+  await expect(result).not.toContainText(usd(''))
 
   // Kling 网页账户：余额 29、每条 10、做 3 条
   await choose('kling_cost_calc_source_web')
@@ -68,9 +68,18 @@ test('Kling 成本页：草稿转高清与网页手填的结果正确，输入�
   )
   await expect(result).toContainText(message('kling_cost_result_web_short_one'))
 
+  // 扣分填非数字：只提示改正，不给零价也不说余额够用
+  await field('kling_cost_calc_web_credits_clip_label').fill('abc')
+  await expect(result).toHaveText(new RegExp(`^—?${message('kling_cost_result_fix')}$`))
+  await field('kling_cost_calc_web_credits_clip_label').fill('10')
+
   // 换画质后清空扣分、保留余额
   await field('kling_cost_calc_web_balance_label').fill(BALANCE)
-  await page.getByRole('radio', { name: '480p', exact: true }).click()
+  await page
+    .getByRole('radiogroup', { name: message('kling_cost_calc_resolution_label') })
+    .getByRole('radio')
+    .first()
+    .click()
   await expect(page.getByText(message('kling_cost_calc_web_reset_notice'))).toBeVisible()
   await expect(field('kling_cost_calc_web_credits_clip_label')).toHaveValue('')
   await expect(field('kling_cost_calc_web_balance_label')).toHaveValue(BALANCE)
@@ -84,6 +93,32 @@ test('Kling 成本页：草稿转高清与网页手填的结果正确，输入�
   expect(stored).not.toContain(BALANCE)
 })
 
+test.describe('窄屏', () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true })
+  test('Kling 成本页：标签折行时并排输入框仍顶边对齐，页面不横向滚动', async ({ page }) => {
+    await page.goto(PATH)
+    await hydrated(page)
+    const calculator = page.locator('[data-kling-calculator]')
+    const pick = async (label: string, option: string) => {
+      await calculator.getByRole('combobox', { name: message(label), exact: true }).click()
+      await page.getByRole('option', { name: message(option), exact: true }).click()
+    }
+    const top = async (key: string) =>
+      (await calculator.getByRole('textbox', { name: message(key), exact: true }).boundingBox())?.y
+    await pick('kling_cost_calc_source_label', 'kling_cost_calc_source_web')
+    await pick('kling_cost_calc_mode_label', 'kling_cost_calc_mode_upgrade')
+    // 右侧标签在这个宽度折成两行，左侧只有一行
+    await expect(calculator.getByRole('option')).toHaveCount(0)
+    expect(await top('kling_cost_calc_web_credits_draft_label')).toBe(
+      await top('kling_cost_calc_web_credits_convert_label'),
+    )
+    expect(await top('kling_cost_calc_clips_label')).toBe(await top('kling_cost_calc_drafts_label'))
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0)
+  })
+})
+
 test.describe('没有脚本', () => {
   test.use({ javaScriptEnabled: false })
   test('Kling 成本页：隐藏计算器并说明，示例、价格表与问答仍可读', async ({ page }) => {
@@ -92,7 +127,9 @@ test.describe('没有脚本', () => {
     await expect(page.getByText(message('kling_cost_noscript'))).toBeVisible()
     await expect(
       page.getByRole('region', { name: message('kling_cost_calc_default_title') }),
-    ).toContainText('US$')
-    await expect(page.getByRole('table')).toContainText('US$')
+    ).toContainText(fillMessage(message('kling_cost_result_unit_usd'), { value: '' }))
+    await expect(page.getByRole('table')).toContainText(
+      fillMessage(message('kling_cost_result_unit_usd'), { value: '' }),
+    )
   })
 })

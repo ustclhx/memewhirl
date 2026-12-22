@@ -36,13 +36,36 @@ function files(dir: string): string[] {
 const ALLOWED_SENTENCES = [
   "MemeWhirl is independent and isn't affiliated with or endorsed by Kling AI.",
 ]
-const BANNED =
-  /\b(?:un)?official(?:ly)?\b|\bauthori[sz]ed\b|\bpartner(?:s|ed|ship)?\b|\bendorsed\b|\bunlimited\s+free\b|\bfree\s+unlimited\b|\bguaranteed\s+(?:the\s+)?lowest\b|\blowest\s+price\s+guaranteed?\b/gi
+/** 中间隔几个词、换语序都算同一种说法；不跨句 */
+const BANNED = new RegExp(
+  [
+    /\b(?:un)?official(?:ly)?\b/,
+    /\bauthori[sz]ed\b/,
+    /\bpartner(?:s|ed|ship)?\b/,
+    /\bendorsed\b/,
+    /\bunlimited,? (?:\w+ ){0,2}free\b/,
+    /\bfree,? (?:\w+ ){0,2}unlimited\b/,
+    /\bguarant\w+\b[^.!?]*?\b(?:lowest|cheapest|best)\b/,
+    /\b(?:lowest|cheapest|best)\b[^.!?]*?\bguarant\w+/,
+  ]
+    .map((pattern) => pattern.source)
+    .join('|'),
+  'gi',
+)
+
+/** 全角、弯引号、各种连字符与分隔符、连续空白都归一，换个写法也拦得住 */
+const normalize = (text: string) =>
+  text
+    .normalize('NFKC')
+    .replace(/[\u00ad\u200b-\u200d\u2060]/g, '')
+    .replace(/[’ʼ]/g, "'")
+    .replace(/[\p{Pd}\u2212_/·•+]/gu, ' ')
+    .replace(/\s+/g, ' ')
 
 function bannedHits(fields: Readonly<Record<string, string>>): string[] {
   return Object.entries(fields).flatMap(([field, value]) => {
-    let text = value.normalize('NFKC').replace(/’/g, "'").replace(/\s+/g, ' ')
-    for (const sentence of ALLOWED_SENTENCES) text = text.replaceAll(sentence, '')
+    let text = normalize(value)
+    for (const sentence of ALLOWED_SENTENCES) text = text.replaceAll(normalize(sentence), '')
     return (text.match(BANNED) ?? []).map((word) => `${field}: ${word}`)
   })
 }
@@ -85,6 +108,20 @@ describe('Kling 成本页守卫', () => {
     expect(bannedHits({ b: 'Endorsed by Kling AI.' })).toEqual(['b: Endorsed'])
     expect(bannedHits({ c: 'Unlimited  free videos, guaranteed lowest price' })).toHaveLength(2)
     expect(bannedHits({ d: ALLOWED_SENTENCES.join(' ') })).toEqual([])
+    for (const text of [
+      'Unlimited-free videos',
+      'Unlimited\u2011free videos',
+      'Free, unlimited Kling clips',
+      'Unlimited Kling videos free',
+      'We guarantee the lowest price.',
+      'The lowest price is guaranteed',
+      'Lowest-price guarantee',
+      'Guaranteeing you the cheapest clip',
+      'An un-official guide',
+    ])
+      expect(bannedHits({ e: text }), text).toHaveLength(1)
+    // 两句话各说各的不算
+    expect(bannedHits({ f: 'Results are not guaranteed. Pick the lowest rate.' })).toEqual([])
   })
 
   it('每行费率有正整数费率或 null、来源、可解析的核对日，限时价带时区', () => {
@@ -161,9 +198,24 @@ describe('Kling 成本页静态输出', () => {
     )
   })
 
+  it('转换只有限时价：水合前不提供该流程，不声称限时价仍有效', () => {
+    const rates = RATES.map((row) =>
+      row.platform === 'fal' && row.mode === 'convert'
+        ? {
+            ...row,
+            rate: null,
+            promo: { rate: 1500, endsAt: '2099-01-01T00:00:00Z', timeZone: 'UTC' },
+          }
+        : row,
+    )
+    const html = render(<Calculator rates={rates} />)
+    expect(html).not.toContain(m.kling_cost_calc_mode_upgrade())
+    expect(html).toContain(render(m.kling_cost_calc_mode_upgrade_unsupported({ platform: 'fal' })))
+  })
+
   it('所选平台没有可用费率时不显示金额，指向来源', () => {
     const html = render(<Calculator rates={without('fal')} />)
     expect(html).toContain(m.kling_cost_empty_rate({ platform: 'fal' }))
-    expect(html).not.toContain('US$')
+    expect(html).not.toContain(m.kling_cost_result_unit_usd({ value: '' }))
   })
 })

@@ -69,7 +69,7 @@ function examples(rates: readonly RateRow[]) {
  * 价格对比（锚点 #compare）。只有一份表格标记：1280 起按表格排，以下每个平台一张卡片、数值前带列名。
  */
 export function Compare({ rates = RATES }: { rates?: readonly RateRow[] }) {
-  const now = useNow()
+  const now = useNow(rates)
   const text = examples(rates)
   return (
     <Section

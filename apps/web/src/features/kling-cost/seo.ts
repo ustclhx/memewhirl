@@ -21,8 +21,7 @@ export function klingCostSeoPage(locale: string): SeoPage {
     parent: '/',
     // 原创分享图 1200×630：不含价格（会过期）与对方标志
     cover: '/kling-cost/og.png',
-    coverAlt:
-      'A price tag with a dollar sign and a question mark beside the words Is Kling 4.5 free?',
+    coverAlt: 'Is Kling 4.5 free? Independent guide and cost calculator by MemeWhirl.',
     lastmod: KLING_COST_UPDATED,
   }
 }

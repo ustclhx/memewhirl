@@ -48,15 +48,16 @@ export const formatCell = (value: number, unit: RateUnit) =>
 export const formatRateCell = (value: number, unit: RateUnit) =>
   unit === 'usd' ? formatUsdRate(value) : formatNumber(value, unit)
 
+/** 摊销金额，`value` 已经是分，不再舍入 */
 export function formatMoney(value: number, currency: string): string {
-  if (currency === 'USD') return formatUsd(value)
+  if (currency === 'USD') return m.kling_cost_result_unit_usd({ value: cents.format(value / 100) })
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
     currencyDisplay: 'code',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(hundredths(value))
+  }).format(value / 100)
 }
 
 export const formatDate = (date: string) => day.format(new Date(`${date}T00:00:00Z`))

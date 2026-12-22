@@ -16,17 +16,19 @@ import { ChoiceGroup, type ChoiceOption, CircleAlert, ReceiptText } from '@memew
 import { type ReactNode, useId, useState } from 'react'
 import { m } from '../../../paraglide/messages.js'
 import {
-  amortized,
+  amortizedCents,
   balanceFit,
   type Cost,
   cost,
   effectiveRate,
+  entryError,
   type FieldError,
   isStale,
-  type Parsed,
+  offersConvert,
   parseMoney,
   parseSeconds,
   parseWhole,
+  webEstimate,
 } from '../calculate.ts'
 import {
   amountLabel,
@@ -56,17 +58,21 @@ interface Settings {
   resolution: Resolution
 }
 
+// 并排的字段共用两行网格：标签一行、输入框和说明一行。某个标签折行时整排标签一起变高，
+// 输入框顶边仍对齐；标签贴着自己的输入框，说明和报错留在各自输入框下
+const PAIRED = 'row-span-2 grid-rows-subgrid'
+
 const NO_CREDITS = { clip: '', draft: '', convert: '' }
 
-/** 有转换费率的平台才提供「草稿转 1080p」；网页账户由访客手填，始终提供 */
-function canConvert(rates: readonly RateRow[], { source, third }: Settings) {
-  if (source === 'web') return true
-  const row = findRate(rates, source === 'api' ? 'kling-api' : third, 'convert', '1080p')
-  return row !== undefined && row.rate !== null
-}
+const platformOf = ({ source, third }: Pick<Settings, 'source' | 'third'>): PlatformId =>
+  source === 'api' ? 'kling-api' : third
+
+/** 网页账户由访客手填，始终提供转换；其余看当前有效的转换费率 */
+const canConvert = (rates: readonly RateRow[], settings: Settings, now: number | null) =>
+  settings.source === 'web' || offersConvert(rates, platformOf(settings), now)
 
 export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
-  const now = useNow()
+  const now = useNow(rates)
   const [settings, setSettings] = useState<Settings>({
     source: 'third',
     third: 'fal',
@@ -86,13 +92,13 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
 
   const { source, third, mode, resolution } = settings
   const web = source === 'web'
-  const platform: PlatformId = source === 'api' ? 'kling-api' : third
-  const convertible = canConvert(rates, settings)
+  const platform = platformOf(settings)
+  const convertible = canConvert(rates, settings, now)
 
   // 换平台、流程或画质后，手填的扣分对不上新设置：清空扣分、保留余额
   const change = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch }
-    if (next.mode === 'convert' && !canConvert(rates, next)) next.mode = 'direct'
+    if (next.mode === 'convert' && !canConvert(rates, next, now)) next.mode = 'direct'
     if (
       next.source === settings.source &&
       next.third === settings.third &&
@@ -118,71 +124,49 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
   const parsedDrafts = parseWhole(drafts, 1)
   const parsedSeconds = parseSeconds(seconds, range)
   const parsedBalance = parseWhole(balance, 0)
-  const costFields: Parsed[] =
-    mode === 'direct'
-      ? [parseWhole(credits.clip, 1)]
-      : mode === 'draft'
-        ? [parseWhole(credits.draft, 1)]
-        : [parseWhole(credits.draft, 1), parseWhole(credits.convert, 1)]
   const parsedPaid = parseMoney(paid)
   const parsedPaidCredits = parseWhole(paidCredits, 1)
 
-  /** 手填项还没填时不报错，结果区说明要填什么；其余错误当场写在字段下 */
-  const optional = (raw: string, parsed: Parsed) => (raw.trim() === '' ? undefined : parsed.error)
   const paidStarted = paidOpen && (paid.trim() !== '' || paidCredits.trim() !== '')
-
-  const quantityErrors = [parsedClips.error, mode === 'convert' ? parsedDrafts.error : undefined]
-  const webBlank =
-    balance.trim() === '' ||
-    (mode === 'direct'
-      ? [credits.clip]
-      : mode === 'draft'
-        ? [credits.draft]
-        : [credits.draft, credits.convert]
-    ).some((value) => value.trim() === '')
-  const invalid = web
-    ? [...quantityErrors, optional(balance, parsedBalance)].some(Boolean) ||
-      costFields.some((field) => field.error && field.error !== 'required')
-    : [...quantityErrors, parsedSeconds.error].some(Boolean)
+  const paidInvalid =
+    paidStarted &&
+    Boolean(entryError(paid, parsedPaid) ?? entryError(paidCredits, parsedPaidCredits))
 
   const clipCount = parsedClips.value ?? 1
   const draftCount = parsedDrafts.value ?? 1
-  const effective = row && effectiveRate(row, now)
-  const effectiveConvert = convertRow && effectiveRate(convertRow, now)
+  const estimate = webEstimate({
+    clips,
+    drafts,
+    balance,
+    steps:
+      mode === 'convert'
+        ? [credits.draft, credits.convert]
+        : [mode === 'draft' ? credits.draft : credits.clip],
+  })
+  const rate = row ? effectiveRate(row, now).rate : null
+  const convertRate = convertRow ? effectiveRate(convertRow, now).rate : null
 
   let result: Cost | null | 'invalid' | 'blank' | 'no-rate'
-  if (invalid) result = 'invalid'
-  else if (web) {
-    const [first, second] = costFields
-    result = webBlank
-      ? 'blank'
-      : cost(
-          mode === 'convert'
-            ? {
-                clips: clipCount,
-                drafts: draftCount,
-                draftPrice: first?.value ?? 0,
-                finalPrice: second?.value ?? 0,
-              }
-            : { clips: clipCount, finalPrice: first?.value ?? 0 },
-        )
-  } else {
-    const length = parsedSeconds.value ?? range.min
-    const rate = effective?.rate ?? null
-    const convertRate = effectiveConvert?.rate ?? null
-    if (rate === null || (mode === 'convert' && convertRate === null)) result = 'no-rate'
-    else
-      result = cost(
-        mode === 'convert' && convertRate !== null
-          ? {
-              clips: clipCount,
-              drafts: draftCount,
-              draftPrice: rate * length,
-              finalPrice: convertRate * length,
-            }
-          : { clips: clipCount, finalPrice: rate * length },
-      )
-  }
+  if (web)
+    result = paidInvalid ? 'invalid' : typeof estimate === 'string' ? estimate : estimate.cost
+  else if (
+    parsedClips.value === undefined ||
+    parsedSeconds.value === undefined ||
+    (mode === 'convert' && parsedDrafts.value === undefined)
+  )
+    result = 'invalid'
+  else if (rate === null || (mode === 'convert' && convertRate === null)) result = 'no-rate'
+  else
+    result = cost(
+      mode === 'convert' && convertRate !== null
+        ? {
+            clips: clipCount,
+            drafts: draftCount,
+            draftPrice: rate * parsedSeconds.value,
+            finalPrice: convertRate * parsedSeconds.value,
+          }
+        : { clips: clipCount, finalPrice: rate * parsedSeconds.value },
+    )
 
   const platformName = web
     ? m.kling_cost_calc_source_web()
@@ -200,7 +184,8 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
   const modes: ChoiceOption<Mode>[] = [
     { value: 'direct', label: m.kling_cost_calc_mode_direct() },
     { value: 'draft', label: m.kling_cost_calc_mode_draft() },
-    ...(convertible
+    // 选着转换时限时价到期：保留所选流程，结果区撤下金额并指向来源，不悄悄换成另一种流程的价格
+    ...(convertible || mode === 'convert'
       ? [{ value: 'convert' as const, label: m.kling_cost_calc_mode_upgrade() }]
       : []),
   ]
@@ -321,7 +306,7 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
                   value={credits.clip}
                   onChange={(clip) => editCredits({ clip })}
                   unit={m.kling_cost_calc_web_credits_unit()}
-                  error={errorText(optional(credits.clip, parseWhole(credits.clip, 1)))}
+                  error={errorText(entryError(credits.clip, parseWhole(credits.clip, 1)))}
                 />
               ) : (
                 <NumberField
@@ -329,7 +314,7 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
                   value={credits.draft}
                   onChange={(draft) => editCredits({ draft })}
                   unit={m.kling_cost_calc_web_credits_unit()}
-                  error={errorText(optional(credits.draft, parseWhole(credits.draft, 1)))}
+                  error={errorText(entryError(credits.draft, parseWhole(credits.draft, 1)))}
                 />
               )}
               {mode === 'convert' && (
@@ -338,7 +323,7 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
                   value={credits.convert}
                   onChange={(convert) => editCredits({ convert })}
                   unit={m.kling_cost_calc_web_credits_unit()}
-                  error={errorText(optional(credits.convert, parseWhole(credits.convert, 1)))}
+                  error={errorText(entryError(credits.convert, parseWhole(credits.convert, 1)))}
                 />
               )}
               <NumberField
@@ -346,7 +331,7 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
                 value={balance}
                 onChange={setBalance}
                 unit={m.kling_cost_calc_web_credits_unit()}
-                error={errorText(optional(balance, parsedBalance))}
+                error={errorText(entryError(balance, parsedBalance))}
                 className={mode === 'convert' ? 'col-span-2' : undefined}
               />
             </div>
@@ -378,6 +363,7 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
                     options={CURRENCIES.map((code) => ({ value: code, label: code }))}
                     value={currency}
                     onChange={setCurrency}
+                    className={PAIRED}
                   />
                   <NumberField
                     label={m.kling_cost_calc_web_paid_credits_label()}
@@ -464,11 +450,13 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
                 </dl>
                 {web && (
                   <div className="grid gap-2 border-t pt-4 text-title">
-                    <BalanceLines
-                      draft={mode === 'draft'}
-                      count={clipCount}
-                      {...balanceFit(parsedBalance.value ?? 0, result.perClip, result.total)}
-                    />
+                    {typeof estimate === 'object' && (
+                      <BalanceLines
+                        draft={mode === 'draft'}
+                        count={clipCount}
+                        {...balanceFit(estimate.balance, result.perClip, result.total)}
+                      />
+                    )}
                     <PaidLine
                       show={paidStarted}
                       draft={mode === 'draft'}
@@ -481,7 +469,9 @@ export function Calculator({ rates = RATES }: { rates?: readonly RateRow[] }) {
                 )}
               </>
             )}
-            {!web && <RateNotices rows={[row, convertRow]} now={now} platform={platformName} />}
+            {!web && result !== 'invalid' && (
+              <RateNotices rows={[row, convertRow]} now={now} platform={platformName} />
+            )}
           </div>
           {!web && row && (
             <div className="grid gap-2 border-t pt-4 text-body text-muted-foreground">
@@ -609,7 +599,7 @@ function PaidLine({
   currency: string
 }) {
   if (!show || paid === undefined || credits === undefined) return null
-  const value = amortized(paid, perClip, credits)
+  const value = amortizedCents(paid, perClip, credits)
   if (value === null) return <p>{m.kling_cost_error_too_large()}</p>
   const amount = formatMoney(value, currency)
   return (
@@ -684,7 +674,7 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
-  return <p className="font-semibold text-body">{children}</p>
+  return <p className="self-end font-semibold text-body">{children}</p>
 }
 
 /** 手机与窄双栏用下拉，宽度够时用同一组选项的单选按钮（设计稿） */
@@ -726,14 +716,16 @@ function Picker<T extends string>({
   options,
   value,
   onChange,
+  className,
 }: {
   label: string
   options: readonly { value: T; label: string }[]
   value: T
   onChange: (value: T) => void
+  className?: string | undefined
 }) {
   return (
-    <div className="grid gap-2">
+    <div className={cn('grid gap-2', className)}>
       <FieldLabel>{label}</FieldLabel>
       <Select value={value} onValueChange={(next) => onChange(next as T)}>
         <SelectTrigger
@@ -776,43 +768,45 @@ function NumberField({
   const id = useId()
   const note = error ?? hint
   return (
-    <div className={cn('grid content-start gap-2', className)}>
-      <Label htmlFor={id} className="font-semibold leading-5">
+    <div className={cn('grid gap-2', PAIRED, className)}>
+      <Label htmlFor={id} className="self-end font-semibold leading-5">
         {label}
       </Label>
-      <div className="relative">
-        <Input
-          id={id}
-          type="text"
-          inputMode={decimal ? 'decimal' : 'numeric'}
-          autoComplete="off"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={note ? `${id}-note` : undefined}
-          className={cn('h-11', unit && 'pr-16')}
-        />
-        {unit && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-body text-muted-foreground"
+      <div className="grid content-start gap-2">
+        <div className="relative">
+          <Input
+            id={id}
+            type="text"
+            inputMode={decimal ? 'decimal' : 'numeric'}
+            autoComplete="off"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={note ? `${id}-note` : undefined}
+            className={cn('h-11', unit && 'pr-16')}
+          />
+          {unit && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-body text-muted-foreground"
+            >
+              {unit}
+            </span>
+          )}
+        </div>
+        {note && (
+          <p
+            id={`${id}-note`}
+            className={cn(
+              'flex items-start gap-1 text-body',
+              error ? 'text-destructive' : 'text-muted-foreground',
+            )}
           >
-            {unit}
-          </span>
+            {error && <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+            <span>{note}</span>
+          </p>
         )}
       </div>
-      {note && (
-        <p
-          id={`${id}-note`}
-          className={cn(
-            'flex items-start gap-1 text-body',
-            error ? 'text-destructive' : 'text-muted-foreground',
-          )}
-        >
-          {error && <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
-          <span>{note}</span>
-        </p>
-      )}
     </div>
   )
 }

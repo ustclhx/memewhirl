@@ -1,4 +1,4 @@
-import { type RateRow, SCALE } from './rates.ts'
+import { findRate, type PlatformId, type RateRow, SCALE } from './rates.ts'
 
 // 成本计算的纯函数（openspec add-kling-cost-page design D2、D3）：金额一律是万分之一单位的整数，显示时才舍入。
 
@@ -14,16 +14,33 @@ export type Parsed = { value: number; error?: undefined } | { value?: undefined;
 const DAY = 86_400_000
 export const STALE_AFTER_DAYS = 7
 
+interface Decimal {
+  negative: boolean
+  /** 去掉前导零的整数部分，零为 '0' */
+  whole: string
+  /** 去掉末尾零的小数部分，没有时为空串 */
+  fraction: string
+}
+
+/** 十进制字符串拆成整数与小数部分。不先转浮点：1.0000000000000001 转成数字就等于 1 */
+function decimal(raw: string): Decimal | null {
+  const match = /^([+-]?)(?:(\d+)\.?(\d*)|\.(\d+))$/.exec(raw.trim())
+  if (!match) return null
+  const whole = (match[2] ?? '').replace(/^0+/, '') || '0'
+  const fraction = (match[3] ?? match[4] ?? '').replace(/0+$/, '')
+  return { negative: match[1] === '-' && !(whole === '0' && fraction === ''), whole, fraction }
+}
+
 /** 整数输入；`min` 为 1 时 0 报「至少 1」，为 0 时 0 有效 */
 export function parseWhole(raw: string, min: 0 | 1): Parsed {
-  const text = raw.trim()
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(text)) return { error: 'required' }
-  const value = Number(text)
-  if (value < 0) return { error: 'negative' }
-  if (!Number.isInteger(value)) return { error: 'whole' }
+  const parts = decimal(raw)
+  if (!parts) return { error: 'required' }
+  if (parts.negative) return { error: 'negative' }
+  if (parts.fraction !== '') return { error: 'whole' }
+  const value = Number(parts.whole)
   if (!Number.isSafeInteger(value)) return { error: 'too_large' }
   if (value < min) return { error: 'min_one' }
-  return { value: Math.abs(value) }
+  return { value }
 }
 
 /** 秒数：范围取自所选平台的费率行 */
@@ -35,14 +52,21 @@ export function parseSeconds(raw: string, range: { min: number; max: number }): 
   return parsed
 }
 
-/** 付费金额：可带小数，返回万分之一单位的整数 */
+const MONEY_DIGITS = String(SCALE).length - 1
+
+/** 付费金额：可带小数，返回万分之一单位的整数；更细的小数看下一位四舍五入 */
 export function parseMoney(raw: string): Parsed {
-  const text = raw.trim()
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(text)) return { error: 'required' }
-  if (Number(text) < 0) return { error: 'negative' }
-  const value = Math.round(Number(text) * SCALE)
-  return Number.isSafeInteger(value) ? { value: Math.abs(value) } : { error: 'too_large' }
+  const parts = decimal(raw)
+  if (!parts) return { error: 'required' }
+  if (parts.negative) return { error: 'negative' }
+  const kept = Number(parts.whole + parts.fraction.slice(0, MONEY_DIGITS).padEnd(MONEY_DIGITS, '0'))
+  const value = kept + ((parts.fraction[MONEY_DIGITS] ?? '0') >= '5' ? 1 : 0)
+  return Number.isSafeInteger(value) ? { value } : { error: 'too_large' }
 }
+
+/** 选填或待填的输入：空白不算错，填了但不合法才算 */
+export const entryError = (raw: string, parsed: Parsed): FieldError | undefined =>
+  raw.trim() === '' ? undefined : parsed.error
 
 /** 乘积或和超出可精确表示的整数时返回 null */
 const safe = (value: number) => (Number.isSafeInteger(value) ? value : null)
@@ -84,10 +108,64 @@ export function balanceFit(balance: number, perClip: number, total: number) {
   return { covers: Math.floor(balance / perClip), missing: Math.max(0, total - balance) }
 }
 
-/** 自愿填写的摊销单价：付费金额 × 每条扣分 ÷ 付费积分，四舍五入到万分之一；溢出返回 null */
-export function amortized(paid: number, perClip: number, paidCredits: number): number | null {
-  const product = safe(paid * perClip)
-  return product === null || paidCredits <= 0 ? null : Math.round(product / paidCredits)
+/**
+ * 网页账户的估算，输入是访客手填的原文。`steps` 依次是每一步的扣分：直出或草稿一项，草稿转高清两项。
+ * 有非法输入时为 invalid，都合法但还没填全时为 blank；只有全部解析为合法值才计算，缺的值不用 0 顶替。
+ */
+export function webEstimate({
+  clips,
+  drafts,
+  steps,
+  balance,
+}: {
+  clips: string
+  drafts: string
+  steps: readonly [string] | readonly [string, string]
+  balance: string
+}): 'invalid' | 'blank' | { cost: Cost | null; balance: number } {
+  const count = parseWhole(clips, 1)
+  const perClip = steps.length === 2 ? parseWhole(drafts, 1) : { value: 1 }
+  const first = parseWhole(steps[0], 1)
+  const second = steps[1] === undefined ? undefined : parseWhole(steps[1], 1)
+  const left = parseWhole(balance, 0)
+  if (
+    count.value === undefined ||
+    perClip.value === undefined ||
+    entryError(steps[0], first) ||
+    (second && entryError(steps[1] ?? '', second)) ||
+    entryError(balance, left)
+  )
+    return 'invalid'
+  if (
+    first.value === undefined ||
+    left.value === undefined ||
+    (second && second.value === undefined)
+  )
+    return 'blank'
+  return {
+    cost: cost(
+      second?.value === undefined
+        ? { clips: count.value, finalPrice: first.value }
+        : {
+            clips: count.value,
+            drafts: perClip.value,
+            draftPrice: first.value,
+            finalPrice: second.value,
+          },
+    ),
+    balance: left.value,
+  }
+}
+
+/**
+ * 自愿填写的摊销单价：付费金额 × 每条扣分 ÷ 付费积分，返回分（百分之一单位）。
+ * 分子分母保持整数，只在这里舍入一次：先舍入到万分之一再舍入到分会多报一分。
+ */
+export function amortizedCents(paid: number, perClip: number, paidCredits: number): number | null {
+  if (paidCredits <= 0) return null
+  const numerator = BigInt(paid) * BigInt(perClip)
+  const denominator = BigInt(paidCredits) * BigInt(SCALE / 100)
+  return safe(Number((2n * numerator + denominator) / (2n * denominator)))
 }
 
 export interface EffectiveRate {
@@ -102,6 +180,20 @@ export function effectiveRate(row: RateRow, now: number | null): EffectiveRate {
   return now < Date.parse(row.promo.endsAt)
     ? { rate: row.promo.rate, promo: 'active' }
     : { rate: row.rate, promo: 'expired' }
+}
+
+/** 有转换费率（标准价或仍有效的限时价）的平台才提供「草稿转 1080p」 */
+export function offersConvert(rates: readonly RateRow[], platform: PlatformId, now: number | null) {
+  const row = findRate(rates, platform, 'convert', '1080p')
+  return row !== undefined && effectiveRate(row, now).rate !== null
+}
+
+const REFRESH = 60_000
+
+/** 下次重新取时间的等待毫秒数：每分钟一次，有限时价在此之前截止就正好在截止时刻 */
+export function nextRefresh(rates: readonly RateRow[], now: number): number {
+  const deadlines = rates.flatMap((row) => (row.promo ? [Date.parse(row.promo.endsAt) - now] : []))
+  return Math.min(REFRESH, ...deadlines.filter((wait) => wait > 0))
 }
 
 /** 核对日距今的整天数 */

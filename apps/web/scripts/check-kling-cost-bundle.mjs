@@ -28,12 +28,13 @@ const FEATURE_SOURCE = /(?:^|\/)src\/features\/kling-cost\//
 export const KLING_COST_MARKERS = ['docs.venice.ai/models', 'data-kling-calculator']
 
 /**
- * 本功能加入前（main cef60c262，已含滑块动画页）的首屏脚本 gzip；梗页与滑块页检查共用 LANDING_BASELINE。
+ * 本功能加入前（main cef60c262，已含滑块动画页）的首屏脚本 gzip；梗页与滑块页检查共用 LANDING_BASELINE，
+ * 测量口径写在那里。
  * 旧页自身有改动、体积合理变化时，在同一 PR 里更新并说明原因。
  */
 export const OLD_PAGE_BASELINE = {
-  'index.html': 210633,
-  'obsession-animation.html': 230487,
+  'index.html': 210733,
+  'obsession-animation.html': 230738,
   ...LANDING_BASELINE,
 }
 
