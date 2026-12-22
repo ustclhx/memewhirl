@@ -314,6 +314,7 @@ const publicPaths = [
   '/legal/refund',
   '/report',
   '/obsession-animation',
+  '/kling-4-5-cost',
   ...landingMemes.map((meme) => memePath(meme.slug)),
 ]
 const privatePaths = ['/app/me', '/account', '/admin']

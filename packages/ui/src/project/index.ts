@@ -3,9 +3,12 @@
 // 梗生成页与结果舞台用到、模板图标入口没有登记的图标（docs/design-system.md §4「图标」）
 export {
   ArrowLeft,
+  ArrowUpRight,
   CircleAlert,
+  Clapperboard,
   Download,
   Play,
+  ReceiptText,
   RotateCcw,
   Share2,
   Square,

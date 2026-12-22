@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { KLING_COST_PATH } from '../kling-cost/seo.ts'
 import { OBSESSION_PATH } from '../obsession/seo.ts'
 import { SiteSettings } from '../theme/site-settings.tsx'
 
@@ -15,6 +16,9 @@ export function SiteFooter() {
   const links = [
     <Link key="obsession" to={OBSESSION_PATH} preload={false} className={footerLink}>
       {m.obsession_nav_label()}
+    </Link>,
+    <Link key="kling-cost" to={KLING_COST_PATH} preload={false} className={footerLink}>
+      {m.kling_cost_nav_label()}
     </Link>,
     <Link key="terms" to="/legal/$slug" params={{ slug: 'terms' }} className={footerLink}>
       {m.memes_footer_terms()}

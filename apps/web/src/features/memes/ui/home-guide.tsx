@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { m } from '../../../paraglide/messages.js'
+import { KlingCostHomeLink } from '../../kling-cost/ui/home-link.tsx'
 import { ObsessionHomeLink } from '../../obsession/ui/home-link.tsx'
 import { memes } from '../config.ts'
 import { FaqList, GuideSection, InfoCards, TipLists } from './guide.tsx'
@@ -82,7 +83,10 @@ export function HomeGuide() {
             { title: m.memes_home_ideas_sound_title(), text: m.memes_home_ideas_sound_text() },
           ]}
         />
-        <ObsessionHomeLink />
+        <div className="grid gap-3">
+          <ObsessionHomeLink />
+          <KlingCostHomeLink />
+        </div>
       </GuideSection>
       <GuideSection id="faq" title={m.memes_landing_faq()} className="py-12 md:pb-24">
         <FaqList items={homeFaq()} />

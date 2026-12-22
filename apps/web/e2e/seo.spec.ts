@@ -20,6 +20,7 @@ const publicPaths = [
   '/legal/refund',
   '/report',
   '/obsession-animation',
+  '/kling-4-5-cost',
   ...memePaths,
 ]
 if (templateConfig.features.blog)
@@ -175,7 +176,13 @@ test('地图发布过滤、robots 与 构建期 PNG 输出', async ({ request })
   const xml = await response.text()
   for (const locale of locales) {
     const prefix = urlPrefix(locale)
-    for (const path of ['/pricing', '/report', '/obsession-animation', ...memePaths])
+    for (const path of [
+      '/pricing',
+      '/report',
+      '/obsession-animation',
+      '/kling-4-5-cost',
+      ...memePaths,
+    ])
       expect(xml).toContain(`${prefix}${path}</loc>`)
     if (templateConfig.features.blog) expect(xml).toContain(`${prefix}/blog/welcome</loc>`)
   }

@@ -1,4 +1,5 @@
 import { localePrefix, prefixLocale } from '../i18n/locale-url.ts'
+import { KLING_COST_PATH } from '../kling-cost/seo.ts'
 import { landingMemes } from '../memes/config.ts'
 import { memePath } from '../memes/layout.ts'
 import { OBSESSION_PATH } from '../obsession/seo.ts'
@@ -12,10 +13,11 @@ import { OBSESSION_PATH } from '../obsession/seo.ts'
  */
 export const PRERENDERED_PREFIXES = ['/blog', '/legal', '/docs', '/guides'] as const
 
-/** 本项目另外预渲染的公开页：梗落地页（按梗配置生成）、免费滑块动画页与投诉页。都不读数据库。 */
+/** 本项目另外预渲染的公开页：梗落地页（按梗配置生成）、免费滑块动画页、Kling 成本页与投诉页。都不读数据库。 */
 export const PRERENDERED_PROJECT_PATHS: readonly string[] = [
   ...landingMemes.map((meme) => memePath(meme.slug)),
   OBSESSION_PATH,
+  KLING_COST_PATH,
   '/report',
 ]
 
