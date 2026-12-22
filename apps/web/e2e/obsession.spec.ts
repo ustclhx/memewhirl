@@ -9,13 +9,17 @@ const PATH = '/obsession-animation'
 // 不会出现在页面其他地方的测试输入（不超过 12 个字形簇）
 const PROBE = 'ZQ Probe 42'
 
-/** 同源静态文件：构建产物、页面素材与字体；blob/data 地址是本地成片 */
+/**
+ * 同源静态文件：构建产物、页面素材与字体；blob/data 地址是本地成片。
+ * 夜间 e2e 打在 vite dev 上，点保存时按需加载的导出模块以源码路径（/src、/node_modules/.vite、/@fs、/@id、/@vite）提供，同样是静态代码
+ */
 function isStatic(request: Request, origin: string) {
   const url = new URL(request.url())
   if (url.protocol === 'blob:' || url.protocol === 'data:') return true
   if (url.origin !== origin || request.method() !== 'GET') return false
   return (
     /^\/(assets|obsession|fonts)\//.test(url.pathname) ||
+    /^\/(src|node_modules\/\.vite|@fs|@id|@vite)\//.test(url.pathname) ||
     /\.(woff2?|svg|png|webp)$/.test(url.pathname)
   )
 }

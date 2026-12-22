@@ -70,6 +70,9 @@ export default defineConfig(({ command, isPreview }) => {
       modulePreload: false,
     },
     server: { port, strictPort: true },
+    // gifenc 只被点「Save GIF」时才动态加载的导出模块与 Worker 引用，dev 启动时的依赖扫描找不到它；
+    // 运行中才发现会重新预构建并整页刷新，进行中的导出随之丢失（夜间 e2e 的 GIF 用例因此失败），所以预先列入
+    optimizeDeps: { include: ['gifenc'] },
     preview: { port, strictPort: true },
     define: {
       __APP_VERSION__: JSON.stringify(appVersion),
