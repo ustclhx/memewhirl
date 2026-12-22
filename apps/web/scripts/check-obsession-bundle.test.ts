@@ -90,7 +90,10 @@ describe('滑块动画页包检查', () => {
       fixture({
         ...scene,
         'assets/tree.js':
-          'export const routes=[{load:()=>import("./scene.js")}];function save(){return import(`./scene.js`)}',
+          'export const routes=[{load:()=>import("./scene.js")}];function save(){return import(`./scene.js`)}' +
+          ';export const click=async function(){await import("./scene.js")};button.onclick=click' +
+          ';export const lazy=function*(){yield import("./scene.js")}();' +
+          'export const later=async function*(){await import("./scene.js")}();',
       }),
       baselines,
     )
@@ -116,6 +119,44 @@ describe('滑块动画页包检查', () => {
     const { errors } = checkObsessionBundle(
       fixture({
         'assets/tree.js': 'new Worker(new URL("/assets/foo.js",import.meta.url),{type:"module"})',
+        'assets/foo.js': 'onmessage=()=>{}',
+        'assets/foo.js.map': map('../../src/features/obsession/gif.worker.ts'),
+      }),
+      baselines,
+    )
+    expect(errors.some((error) => error.includes('src/features/obsession/gif.worker.ts'))).toBe(
+      true,
+    )
+  })
+
+  it('启动时立即调用的异步包装里 import() 滑块器时失败', () => {
+    for (const code of [
+      '(async () => await import("./scene.js"))()',
+      '(async()=>{await import("./scene.js")})();',
+      '(async function(){await import("./scene.js")})();',
+      '!async function(){await import("./scene.js")}();',
+      'export const eager=async function(){await import("./scene.js")}();',
+    ]) {
+      const { errors } = checkObsessionBundle(
+        fixture({
+          'assets/tree.js': code,
+          'assets/scene.js': 'export const x=1',
+          'assets/scene.js.map': map('../../src/features/obsession/scene.ts'),
+        }),
+        baselines,
+      )
+      expect(
+        errors.some((error) => error.includes('src/features/obsession/scene.ts')),
+        code,
+      ).toBe(true)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('启动脚本用字面量地址创建 Worker 时按 sourcemap 失败', () => {
+    const { errors } = checkObsessionBundle(
+      fixture({
+        'assets/tree.js': 'new Worker("/assets/foo.js")',
         'assets/foo.js': 'onmessage=()=>{}',
         'assets/foo.js.map': map('../../src/features/obsession/gif.worker.ts'),
       }),

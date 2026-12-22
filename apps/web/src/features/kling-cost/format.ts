@@ -48,16 +48,31 @@ export const formatCell = (value: number, unit: RateUnit) =>
 export const formatRateCell = (value: number, unit: RateUnit) =>
   unit === 'usd' ? formatUsdRate(value) : formatNumber(value, unit)
 
+/**
+ * 整数分按商和余数格式化：大额除以 100 得到的浮点数会差一分，Firefox 116 以前传字符串也会先转成浮点数。
+ * `formatter` 须固定两位小数，`value` 是非负整数
+ */
+function formatCents(formatter: Intl.NumberFormat, value: number): string {
+  const rest = value % 100
+  return formatter
+    .formatToParts((value - rest) / 100)
+    .map((part) => (part.type === 'fraction' ? String(rest).padStart(2, '0') : part.value))
+    .join('')
+}
+
 /** 摊销金额，`value` 已经是分，不再舍入 */
 export function formatMoney(value: number, currency: string): string {
-  if (currency === 'USD') return m.kling_cost_result_unit_usd({ value: cents.format(value / 100) })
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    currencyDisplay: 'code',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value / 100)
+  if (currency === 'USD') return m.kling_cost_result_unit_usd({ value: formatCents(cents, value) })
+  return formatCents(
+    new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      currencyDisplay: 'code',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
+    value,
+  )
 }
 
 export const formatDate = (date: string) => day.format(new Date(`${date}T00:00:00Z`))

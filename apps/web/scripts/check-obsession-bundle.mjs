@@ -1,7 +1,7 @@
 // 滑块动画页包检查（openspec add-obsession-animation tasks 5.2）：
 // 1. 首页与各梗落地页的启动脚本里不得有滑块器、画面素材、导出、GIF Worker 与 gifenc。启动脚本从 HTML 列出的脚本
-//    与水合入口的 import() 出发，递归追踪静态导入、模块顶层立即执行的 import()（含 Vite 预加载及其依赖）
-//    和启动脚本里创建的 Worker；放在函数里（点击、路由懒加载）才执行的 import() 不算。
+//    与水合入口的 import() 出发，递归追踪静态导入、模块顶层立即执行的 import()（含 Vite 预加载及其依赖、
+//    定义后立即调用的函数里的）和启动脚本里创建的 Worker；放在函数里（点击、路由懒加载）才执行的 import() 不算。
 //    按 sourcemap 识别实际模块来源，另查代码特征（Worker 资源名、导出参数）；只许入口链接与 head 需要的纯数据模块。
 // 2. 四个梗页的首屏脚本 gzip 比基准多出不超过 1 KiB。
 // 3. 本页启动脚本不含导出与 GIF 编码代码：它们只在点击保存时 import()。
@@ -228,9 +228,34 @@ const DEPS_TABLE = /m\.f\|\|\(m\.f=(\[[^\]]*\])/
 const IMPORT_CALL = /^import\(\s*["'`]([^"'`$]+\.js)["'`]\s*\)/
 const WORKER =
   /\bnew\s+(?:Shared)?Worker\(\s*(?:(["'`])\1\s*\+\s*)?new\s+URL\(\s*["'`]([^"'`$]+?\.js)["'`]/g
+/** 地址直接写成字面量的 Worker：`new Worker("/assets/x.js")` */
+const LITERAL_WORKER = /\bnew\s+(?:Shared)?Worker\(\s*(["'`])([^"'`$]+?\.js)\1\s*[,)]/g
 
 const resolveAsset = (asset, specifier) =>
   specifier.startsWith('/') ? specifier : posix.join(posix.dirname(asset), specifier)
+
+/** `from` 处的记号是否紧接着开始一次调用：`(` 前只有空白 */
+function calledAt(code, tokens, from) {
+  const next = tokens[from + 1]
+  return next?.t === '(' && code.slice(tokens[from].i + 1, next.i).trim() === ''
+}
+
+/** 箭头函数是否写成 `(async () => …)()`：包住它的括号紧接着被调用；`end` 是函数体后的记号下标 */
+function invokedArrow(code, tokens, arrow, end) {
+  const close = tokens[end]
+  if (close?.t !== ')' || close.match === undefined || !calledAt(code, tokens, end)) return false
+  const head = code.slice(tokens[close.match].i + 1, tokens[arrow].i).trim()
+  return /^(?:async\b\s*)?(?:\([\s\S]*\)|[\w$]+)$/.test(head)
+}
+
+/** 函数表达式是否定义后立即调用（生成器不算：调用只创建迭代器）：`(function(){…})()`、`(function(){…}())`、`!function(){…}()`、`x=function(){…}()` */
+function invokedFunction(code, tokens, params, bodyEnd) {
+  const head = code.slice(0, tokens[params].i)
+  if (!/(?:[(!+~\-=,:?&|[]|\bvoid\b)\s*(?:async\s+)?function\b\s*[\w$]*\s*$/.test(head))
+    return false
+  if (calledAt(code, tokens, bodyEnd)) return true
+  return tokens[bodyEnd + 1]?.t === ')' && calledAt(code, tokens, bodyEnd + 1)
+}
 
 /**
  * 模块加载时就会执行的 import() 目标（以 `/assets/...` 表示）：不在任何函数体里的 import()，
@@ -249,7 +274,8 @@ export function immediateImports(asset, code) {
         body.match !== undefined &&
         code.slice(token.i + 2, body.i).trim() === ''
       ) {
-        deferred.push([body.i, tokens[body.match].i])
+        if (!invokedArrow(code, tokens, k, body.match + 1))
+          deferred.push([body.i, tokens[body.match].i])
         continue
       }
       const end = expressionEnd(tokens, k + 1)
@@ -264,7 +290,7 @@ export function immediateImports(asset, code) {
           ? code.slice(endIndex + 1).match(MAP_DEPS)
           : null
       if (deps) preloads.push({ at: tokens[k - 3].i, deps: deps[1] })
-      else deferred.push([token.i, endIndex])
+      else if (!invokedArrow(code, tokens, k, end)) deferred.push([token.i, endIndex])
       continue
     }
     // 函数、方法的 `(…){` 体（if/for/while/switch/catch/with 的块除外）
@@ -272,7 +298,9 @@ export function immediateImports(asset, code) {
       const close = tokens[k - 1]
       if (code.slice(close.i + 1, token.i).trim() !== '' || close.match === undefined) continue
       const word = code.slice(0, tokens[close.match].i).match(/([\w$]+)\s*$/)?.[1]
-      if (!word || !CONTROL_WORDS.has(word)) deferred.push([token.i, tokens[token.match].i])
+      if (word && CONTROL_WORDS.has(word)) continue
+      if (!invokedFunction(code, tokens, close.match, token.match))
+        deferred.push([token.i, tokens[token.match].i])
     }
   }
   const immediate = (index) => !deferred.some(([start, end]) => index > start && index < end)
@@ -297,7 +325,11 @@ export function immediateImports(asset, code) {
 
 /** 代码里创建的 Worker 的脚本（不论在哪里创建：旧页启动脚本本就不该引用滑块器的 Worker） */
 export function workerTargets(asset, code) {
-  return [...code.matchAll(WORKER)].map((match) => resolveAsset(asset, match[2]))
+  return [
+    ...[...code.matchAll(WORKER)].map((match) => resolveAsset(asset, match[2])),
+    // 字面量地址相对页面解析（预渲染页都在根目录），不相对脚本所在目录
+    ...[...code.matchAll(LITERAL_WORKER)].map((match) => posix.join('/', match[2])),
+  ]
 }
 
 /**
