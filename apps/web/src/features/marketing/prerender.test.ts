@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { landingMemes } from '../memes/config.ts'
 import { memePath } from '../memes/layout.ts'
+import { OBSESSION_PATH } from '../obsession/seo.ts'
 import { isPrerenderedPath, PRERENDERED_PROJECT_PATHS, prerenderEntryPages } from './prerender.ts'
 
 const locales = ['en', 'zh']
@@ -21,9 +22,9 @@ describe('预渲染范围（tasks.md 3.1、3.3）', () => {
     }
   })
 
-  it('项目预渲染页恰好是有落地页的梗与投诉页，预置动作不产生地址', () => {
+  it('项目预渲染页恰好是有落地页的梗、投诉页与滑块动画页，预置动作不产生地址', () => {
     expect([...PRERENDERED_PROJECT_PATHS].sort()).toEqual(
-      [...landingMemes.map((meme) => memePath(meme.slug)), '/report'].sort(),
+      [...landingMemes.map((meme) => memePath(meme.slug)), '/report', OBSESSION_PATH].sort(),
     )
     for (const path of PRERENDERED_PROJECT_PATHS) expect(path).toMatch(/^\/[a-z0-9-]+$/)
   })

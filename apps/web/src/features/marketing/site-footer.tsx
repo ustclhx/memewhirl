@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
 import { m } from '../../paraglide/messages.js'
+import { OBSESSION_PATH } from '../obsession/seo.ts'
 import { SiteSettings } from '../theme/site-settings.tsx'
 
 const footerLink = 'underline underline-offset-4 hover:text-foreground pointer-coarse:py-3'
@@ -12,6 +13,9 @@ const footerLink = 'underline underline-offset-4 hover:text-foreground pointer-c
  */
 export function SiteFooter() {
   const links = [
+    <Link key="obsession" to={OBSESSION_PATH} preload={false} className={footerLink}>
+      {m.obsession_nav_label()}
+    </Link>,
     <Link key="terms" to="/legal/$slug" params={{ slug: 'terms' }} className={footerLink}>
       {m.memes_footer_terms()}
     </Link>,

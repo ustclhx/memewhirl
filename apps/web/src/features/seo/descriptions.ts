@@ -2,6 +2,7 @@ import { m } from '../../paraglide/messages.js'
 import { baseLocale, isLocale } from '../../paraglide/runtime.js'
 import { memeForPath } from '../memes/seo.ts'
 import type { MemeId } from '../memes/types.ts'
+import { OBSESSION_PATH } from '../obsession/seo.ts'
 import type { SeoPage } from './metadata.ts'
 
 // 走消息键的元描述：页面 head 与 /llms.txt、内链区块用的运行时清单都经 withMessageDescription 取同一份。
@@ -17,6 +18,7 @@ const memeDescriptions: Partial<Record<MemeId, Describe>> = {
 
 const staticDescriptions: Readonly<Record<string, Describe>> = {
   '/pricing': (options) => m.pricing_page_meta_description({}, options),
+  [OBSESSION_PATH]: (options) => m.obsession_meta_description({}, options),
 }
 
 const localeOf = (locale: string) => (isLocale(locale) ? locale : baseLocale)

@@ -339,6 +339,12 @@ describe('梗落地页由配置生成', () => {
     }
     expect(pages.some((item) => item.path === '/report')).toBe(true)
     expect(isPrerenderedPath('/report', ['en'])).toBe(true)
+    // 滑块动画页：预渲染，用自绘分享图
+    expect(pages.find((item) => item.path === '/obsession-animation')).toMatchObject({
+      parent: '/',
+      cover: '/obsession/og.png',
+    })
+    expect(isPrerenderedPath('/obsession-animation', ['en'])).toBe(true)
     expect(isPrerenderedPath('/create', ['en'])).toBe(false)
     expect(ogImagePath({ path: '/', locale: 'en' })).toBe(SITE_OG_IMAGE)
     expect(ogImagePath({ path: '/pricing', locale: 'en' })).toBe(SITE_OG_IMAGE)

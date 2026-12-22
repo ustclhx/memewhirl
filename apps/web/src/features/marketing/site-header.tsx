@@ -8,6 +8,7 @@ import { signedInHint } from '../i18n/home-locale.ts'
 import { getMemeAccount, type MemeAccount } from '../memes/account.functions.ts'
 import { onAccount } from '../memes/account-events.ts'
 import { landingMemes } from '../memes/config.ts'
+import { OBSESSION_PATH } from '../obsession/seo.ts'
 import { site } from './site.ts'
 
 // 触屏上链接自身上下内边距撑到 44（20 + 12 × 2），文字与左右间距不变；鼠标设备不变（add-ui-touch-targets 5.8）
@@ -55,6 +56,12 @@ function navItems() {
       label: m.memes_nav_label({ name: meme.name }),
       link: { to: '/$memeSlug' as const, params: { memeSlug: meme.slug } },
     })),
+    // 免费滑块动画页：不预加载，悬停或触碰导航时不提前拉取它的画布与导出代码
+    {
+      key: 'obsession',
+      label: m.obsession_nav_label(),
+      link: { to: OBSESSION_PATH, preload: false as const },
+    },
   ]
 }
 

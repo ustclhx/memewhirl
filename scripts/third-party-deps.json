@@ -30,7 +30,8 @@
     "^grammy$",
     "^node-telegram-bot-api$",
     "^discord\\.js$",
-    "turnstile"
+    "turnstile",
+    "^gifenc$"
   ],
   "packages": {
     "stripe": "Stripe",
@@ -52,7 +53,8 @@
     "@cloudflare/vitest-plugin": "Cloudflare Workers",
     "@cloudflare/workers-types": "Cloudflare Workers",
     "wrangler": "Cloudflare Workers",
-    "ioredis": "Redis 与 Valkey"
+    "ioredis": "Redis 与 Valkey",
+    "gifenc": "gifenc（本地 GIF 编码库）"
   },
   "ignore": {
     "@ai-sdk/react": "只提供前端 hooks，经本项目接口通信，不直接连接第三方服务",
