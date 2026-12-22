@@ -37,28 +37,58 @@ function formatOf(type: string): Pick<VideoResult, 'format' | 'extension'> {
     : { format: 'WebM', extension: 'webm' }
 }
 
-/** 读回录出的文件：能解出画面尺寸才算成功 */
-function probe(blob: Blob): Promise<{ width: number; height: number }> {
+/** 成片时长与 8 秒相差超过这个秒数就不收（编码掉帧的格式会录出明显偏短的片子） */
+const DURATION_TOLERANCE = 0.75
+
+const cancelled = () => new VideoExportError('cancelled')
+
+/**
+ * 读回录出的文件：能解出画面尺寸、可播放时长接近 8 秒才算成功。
+ * 取消时立即放弃并释放对象地址。录屏得到的 WebM 头里常没有时长（duration 为 Infinity），
+ * 先跳到末尾让浏览器算出实际时长再读。
+ */
+function probe(blob: Blob, signal: AbortSignal): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob)
     const video = document.createElement('video')
+    let size = { width: 0, height: 0 }
     const done = (error?: unknown) => {
       clearTimeout(timer)
-      // 先取尺寸再清来源：清掉 src 后 videoWidth/videoHeight 归零
-      const size = { width: video.videoWidth, height: video.videoHeight }
+      signal.removeEventListener('abort', onAbort)
+      video.onloadedmetadata = null
+      video.ondurationchange = null
+      video.onerror = null
       URL.revokeObjectURL(url)
       video.removeAttribute('src')
       video.load()
       if (error) reject(error)
       else resolve(size)
     }
+    const onAbort = () => done(cancelled())
     const timer = setTimeout(() => done(new Error('probe timeout')), 8000)
+    const check = () => {
+      if (!Number.isFinite(video.duration)) return false
+      if (Math.abs(video.duration - EXPORT_SECONDS) > DURATION_TOLERANCE)
+        done(new Error(`duration ${video.duration}`))
+      else done()
+      return true
+    }
+    signal.addEventListener('abort', onAbort)
     video.muted = true
     video.preload = 'metadata'
-    video.onloadedmetadata = () =>
-      video.videoWidth > 0 ? done() : done(new Error('no video track'))
+    video.onloadedmetadata = () => {
+      // 先取尺寸：清掉 src 后 videoWidth/videoHeight 归零
+      size = { width: video.videoWidth, height: video.videoHeight }
+      if (size.width === 0) return done(new Error('no video track'))
+      if (check()) return
+      video.ondurationchange = () => {
+        check()
+      }
+      video.currentTime = Number.MAX_SAFE_INTEGER
+    }
     video.onerror = () => done(new Error('decode failed'))
-    video.src = url
+    if (signal.aborted) onAbort()
+    else video.src = url
   })
 }
 
@@ -72,23 +102,26 @@ interface VideoOptions {
   onProgress: (fraction: number) => void
 }
 
-/** 这种格式录不出或解不开：换下一种格式重录 */
+/** 这种格式录不出、解不开或时长不对：换下一种格式重录 */
 class TryNextFormat extends Error {}
 
 export async function exportVideo(options: VideoOptions): Promise<VideoResult> {
   const types = videoTypes()
   if (types.length === 0) throw new VideoExportError('unsupported')
   for (const type of types) {
+    if (options.signal.aborted) throw cancelled()
     try {
       return await recordOnce(type, options)
     } catch (error) {
+      // 取消一律按取消结束，不再换格式重录
+      if (options.signal.aborted) throw cancelled()
       if (!(error instanceof TryNextFormat)) throw error
     }
   }
   throw new VideoExportError('failed')
 }
 
-/** 用一种格式录 8 秒；构造、启动、录制出错或录出的文件解不开时抛 TryNextFormat */
+/** 用一种格式录 8 秒；构造、启动、录制出错，或录出的文件解不开、时长不对时抛 TryNextFormat */
 async function recordOnce(type: string, options: VideoOptions): Promise<VideoResult> {
   const canvas = document.createElement('canvas')
   canvas.width = EXPORT_WIDTH
@@ -133,24 +166,30 @@ async function recordOnce(type: string, options: VideoOptions): Promise<VideoRes
   const stopped = new Promise<void>((resolve) => {
     resolveStopped = resolve
   })
-  // 所有结束路径（正常结束、取消、切后台、同步或异步出错）都走这里：先停帧回调、定时器和监听，
-  // 再停录制器；正常结束要等最后一次 dataavailable 之后的 stop 事件
+  // 所有结束路径（正常结束、取消、切后台、同步或异步出错）都走这里：先停帧回调、定时器和后台监听，
+  // 再停录制器；正常结束要等最后一次 dataavailable 之后的 stop 事件。取消监听留到本次录制完全结束
   const end = (reason: VideoError | 'next' | null) => {
-    if (settled) return
+    if (settled) {
+      // 已在等 stop 事件时点了取消：不再等，直接按取消结束
+      if (reason === 'cancelled') {
+        failure = reason
+        resolveStopped()
+      }
+      return
+    }
     settled = true
     failure = reason
     cancelAnimationFrame(frame)
     clearTimeout(endTimer)
     document.removeEventListener('visibilitychange', onVisibility)
-    options.signal.removeEventListener('abort', onAbort)
     if (recorder.state === 'inactive') return resolveStopped()
     try {
       recorder.stop()
     } catch {
       return resolveStopped()
     }
-    // 出错后部分浏览器不再派发 stop 事件：最多再等 2 秒
-    if (reason) guardTimer = setTimeout(resolveStopped, 2000)
+    // 部分浏览器出错后不再派发 stop 事件，正常结束也不无限等：最多再等 2 秒，之后由探测判断文件是否完整
+    guardTimer = setTimeout(resolveStopped, 2000)
   }
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') end('background')
@@ -159,7 +198,11 @@ async function recordOnce(type: string, options: VideoOptions): Promise<VideoRes
   recorder.ondataavailable = (event) => {
     if (event.data.size > 0) chunks.push(event.data)
   }
-  recorder.onstop = () => resolveStopped()
+  recorder.onstop = () => {
+    // 不是我们叫停的（如画面轨被浏览器结束）：录出的片子不完整，换下一种格式
+    if (!settled) end('next')
+    resolveStopped()
+  }
   recorder.onerror = () => end('next')
   document.addEventListener('visibilitychange', onVisibility)
   options.signal.addEventListener('abort', onAbort)
@@ -170,36 +213,48 @@ async function recordOnce(type: string, options: VideoOptions): Promise<VideoRes
       recorder.start(1000)
       const started = performance.now()
       const tick = () => {
-        const seconds = (performance.now() - started) / 1000
-        if (seconds >= EXPORT_SECONDS) {
-          draw(EXPORT_SECONDS)
-          options.onProgress(1)
-          // 末帧再留一小段，确保最后一帧被编码
-          endTimer = setTimeout(() => end(null), 120)
-          return
+        // 帧回调里的异常（绘制、进度回调）同样走统一清理，按导出失败结束
+        try {
+          const seconds = (performance.now() - started) / 1000
+          if (seconds >= EXPORT_SECONDS) {
+            draw(EXPORT_SECONDS)
+            options.onProgress(1)
+            // 末帧再留一小段，确保最后一帧被编码
+            endTimer = setTimeout(() => end(null), 120)
+            return
+          }
+          draw(seconds)
+          options.onProgress(seconds / EXPORT_SECONDS)
+          frame = requestAnimationFrame(tick)
+        } catch {
+          end('failed')
         }
-        draw(seconds)
-        options.onProgress(seconds / EXPORT_SECONDS)
-        frame = requestAnimationFrame(tick)
       }
       frame = requestAnimationFrame(tick)
     } catch {
       end('next')
     }
   }
-  await stopped
-  clearTimeout(guardTimer)
-  recorder.ondataavailable = null
-  recorder.onstop = null
-  recorder.onerror = null
-  stopTracks()
+  try {
+    await stopped
+    clearTimeout(guardTimer)
+    recorder.ondataavailable = null
+    recorder.onstop = null
+    recorder.onerror = null
+    stopTracks()
 
-  if (failure === 'next') throw new TryNextFormat()
-  if (failure) throw new VideoExportError(failure)
-  const blob = new Blob(chunks, { type: recorder.mimeType || type })
-  if (blob.size === 0) throw new TryNextFormat()
-  const size = await probe(blob).catch(() => {
-    throw new TryNextFormat()
-  })
-  return { blob, ...formatOf(blob.type), ...size }
+    if (failure === 'next') throw new TryNextFormat()
+    if (failure) throw new VideoExportError(failure)
+    const blob = new Blob(chunks, { type: recorder.mimeType || type })
+    if (blob.size === 0) throw new TryNextFormat()
+    const size = await probe(blob, options.signal).catch((error: unknown) => {
+      throw error instanceof VideoExportError ? error : new TryNextFormat()
+    })
+    // 探测完成与点取消可能同在一轮：发布结果前再看一次
+    if (options.signal.aborted) throw cancelled()
+    return { blob, ...formatOf(blob.type), ...size }
+  } finally {
+    clearTimeout(guardTimer)
+    options.signal.removeEventListener('abort', onAbort)
+  }
 }

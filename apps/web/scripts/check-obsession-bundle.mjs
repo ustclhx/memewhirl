@@ -1,18 +1,20 @@
 // 滑块动画页包检查（openspec add-obsession-animation tasks 5.2）：
-// 1. 首页与各梗落地页的启动脚本（HTML 列出的脚本、水合入口立即 import() 的分包及它们的静态闭包，
-//    与 check-home-bundle 的水合闭包同一口径）里不得有滑块器、画面素材、导出、GIF Worker 与 gifenc。
+// 1. 首页与各梗落地页的启动脚本里不得有滑块器、画面素材、导出、GIF Worker 与 gifenc。启动脚本从 HTML 列出的脚本
+//    与水合入口的 import() 出发，递归追踪静态导入、模块顶层立即执行的 import()（含 Vite 预加载及其依赖）
+//    和启动脚本里创建的 Worker；放在函数里（点击、路由懒加载）才执行的 import() 不算。
 //    按 sourcemap 识别实际模块来源，另查代码特征（Worker 资源名、导出参数）；只许入口链接与 head 需要的纯数据模块。
 // 2. 四个梗页的首屏脚本 gzip 比改动前基准多出不超过 1 KiB。
 // 3. 本页启动脚本不含导出与 GIF 编码代码：它们只在点击保存时 import()。
 // 用法：node scripts/check-obsession-bundle.mjs [dist/client]；`pnpm build` 在首页包检查后自动执行。
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, posix, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { isMain } from '../../../scripts/lib/is-main.mjs'
 import {
   entryDynamicImports,
   entryScripts,
   htmlScripts,
+  STATIC_IMPORT,
   staticClosure,
 } from './check-home-bundle.mjs'
 
@@ -58,12 +60,263 @@ function mapSources(clientDir, asset) {
   }
 }
 
-/** 页面启动脚本：HTML 列出的脚本与水合入口立即 import() 的分包，及它们的静态闭包 */
+// 压缩后代码的轻量词法扫描：跳过字符串、模板、注释与正则字面量，记下括号、逗号、分号、箭头与 import 的位置
+const CLOSE = { '(': ')', '[': ']', '{': '}' }
+const WORD = /[\w$]/
+const REGEX_AFTER = '(,=:[!&|?{};+-*%<>~^'
+const REGEX_AFTER_WORD = new Set([
+  'return',
+  'typeof',
+  'case',
+  'do',
+  'else',
+  'in',
+  'of',
+  'new',
+  'delete',
+  'void',
+  'throw',
+  'instanceof',
+  'yield',
+  'await',
+])
+const CONTROL_WORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with'])
+
+function skipQuoted(code, i, quote) {
+  let j = i + 1
+  while (j < code.length && code[j] !== quote) j += code[j] === '\\' ? 2 : 1
+  return j + 1
+}
+
+function skipRegex(code, i) {
+  let j = i + 1
+  let inClass = false
+  while (j < code.length) {
+    const c = code[j]
+    if (c === '\\') j += 2
+    else {
+      if (c === '[') inClass = true
+      else if (c === ']') inClass = false
+      else if (c === '/' && !inClass) break
+      else if (c === '\n') return i + 1
+      j++
+    }
+  }
+  j++
+  while (j < code.length && WORD.test(code[j])) j++
+  return j
+}
+
+/** 词法记号：{ i, t, match? }，括号互记配对记号的下标 */
+export function tokenize(code) {
+  const tokens = []
+  const stack = []
+  let prev = ''
+  let prevWord = ''
+  let i = 0
+  // 模板字面量：从 i 读到结尾反引号或 `${`
+  const template = (start) => {
+    let j = start
+    while (j < code.length) {
+      if (code[j] === '\\') j += 2
+      else if (code[j] === '`') return { end: j + 1, open: false }
+      else if (code[j] === '$' && code[j + 1] === '{') return { end: j + 2, open: true, at: j + 1 }
+      else j++
+    }
+    return { end: j, open: false }
+  }
+  const enterTemplate = (start) => {
+    const part = template(start)
+    if (part.open) {
+      tokens.push({ i: part.at, t: '{' })
+      stack.push({ token: tokens.length - 1, template: true })
+      prev = '{'
+    } else prev = '"'
+    prevWord = ''
+    return part.end
+  }
+  while (i < code.length) {
+    const c = code[i]
+    if (c === ' ' || c === '\n' || c === '\t' || c === '\r') {
+      i++
+      continue
+    }
+    if (c === '/' && code[i + 1] === '/') {
+      const end = code.indexOf('\n', i)
+      i = end < 0 ? code.length : end
+      continue
+    }
+    if (c === '/' && code[i + 1] === '*') {
+      const end = code.indexOf('*/', i + 2)
+      i = end < 0 ? code.length : end + 2
+      continue
+    }
+    if (c === '"' || c === "'") {
+      i = skipQuoted(code, i, c)
+      prev = '"'
+      prevWord = ''
+      continue
+    }
+    if (c === '`') {
+      i = enterTemplate(i + 1)
+      continue
+    }
+    if (
+      c === '/' &&
+      (prev === '' || REGEX_AFTER.includes(prev) || REGEX_AFTER_WORD.has(prevWord))
+    ) {
+      i = skipRegex(code, i)
+      prev = '"'
+      prevWord = ''
+      continue
+    }
+    if (WORD.test(c)) {
+      let j = i
+      while (j < code.length && WORD.test(code[j])) j++
+      const word = code.slice(i, j)
+      if (word === 'import') tokens.push({ i, t: 'import' })
+      prev = 'a'
+      prevWord = word
+      i = j
+      continue
+    }
+    prevWord = ''
+    if (c === '=' && code[i + 1] === '>') {
+      tokens.push({ i, t: '=>' })
+      prev = '>'
+      i += 2
+      continue
+    }
+    if (c in CLOSE) {
+      tokens.push({ i, t: c })
+      stack.push({ token: tokens.length - 1, template: false })
+    } else if (c === ')' || c === ']' || c === '}') {
+      const open = stack.pop()
+      tokens.push({ i, t: c })
+      if (open) {
+        tokens[open.token].match = tokens.length - 1
+        tokens[tokens.length - 1].match = open.token
+        // 模板里的 `${…}` 结束：回到模板文字
+        if (open.template) {
+          i = enterTemplate(i + 1)
+          continue
+        }
+      }
+    } else if (c === ',' || c === ';') tokens.push({ i, t: c })
+    prev = c
+    i++
+  }
+  return tokens
+}
+
+/** 箭头函数表达式体的结束记号：同层的逗号、分号或外层的右括号 */
+function expressionEnd(tokens, from) {
+  let k = from
+  while (k < tokens.length) {
+    const { t, match } = tokens[k]
+    if (t === ',' || t === ';' || t === ')' || t === ']' || t === '}') return k
+    k = (t === '(' || t === '[' || t === '{') && match !== undefined ? match + 1 : k + 1
+  }
+  return k
+}
+
+const MAP_DEPS = /^\s*__vite__mapDeps\(\s*\[([\d,\s]*)\]\s*\)/
+const DEPS_TABLE = /m\.f\|\|\(m\.f=(\[[^\]]*\])/
+const IMPORT_CALL = /^import\(\s*["'`]([^"'`$]+\.js)["'`]\s*\)/
+const WORKER =
+  /\bnew\s+(?:Shared)?Worker\(\s*(?:(["'`])\1\s*\+\s*)?new\s+URL\(\s*["'`]([^"'`$]+?\.js)["'`]/g
+
+const resolveAsset = (asset, specifier) =>
+  specifier.startsWith('/') ? specifier : posix.join(posix.dirname(asset), specifier)
+
+/**
+ * 模块加载时就会执行的 import() 目标（以 `/assets/...` 表示）：不在任何函数体里的 import()，
+ * 以及 Vite 预加载 `helper(() => import(x), __vite__mapDeps([...]))` 立即调用时的 x 与预加载依赖。
+ */
+export function immediateImports(asset, code) {
+  const tokens = tokenize(code)
+  const deferred = []
+  const preloads = []
+  for (let k = 0; k < tokens.length; k++) {
+    const token = tokens[k]
+    if (token.t === '=>') {
+      const body = tokens[k + 1]
+      if (
+        body?.t === '{' &&
+        body.match !== undefined &&
+        code.slice(token.i + 2, body.i).trim() === ''
+      ) {
+        deferred.push([body.i, tokens[body.match].i])
+        continue
+      }
+      const end = expressionEnd(tokens, k + 1)
+      const endIndex = tokens[end]?.i ?? code.length
+      // Vite 预加载：`helper(()=>import(x)…, __vite__mapDeps([…]))` 中的箭头由 helper 立即调用
+      const deps =
+        tokens[k - 1]?.t === ')' &&
+        tokens[k - 2]?.t === '(' &&
+        tokens[k - 3]?.t === '(' &&
+        tokens[k + 1]?.t === 'import' &&
+        tokens[end]?.t === ','
+          ? code.slice(endIndex + 1).match(MAP_DEPS)
+          : null
+      if (deps) preloads.push({ at: tokens[k - 3].i, deps: deps[1] })
+      else deferred.push([token.i, endIndex])
+      continue
+    }
+    // 函数、方法的 `(…){` 体（if/for/while/switch/catch/with 的块除外）
+    if (token.t === '{' && tokens[k - 1]?.t === ')' && token.match !== undefined) {
+      const close = tokens[k - 1]
+      if (code.slice(close.i + 1, token.i).trim() !== '' || close.match === undefined) continue
+      const word = code.slice(0, tokens[close.match].i).match(/([\w$]+)\s*$/)?.[1]
+      if (!word || !CONTROL_WORDS.has(word)) deferred.push([token.i, tokens[token.match].i])
+    }
+  }
+  const immediate = (index) => !deferred.some(([start, end]) => index > start && index < end)
+  const targets = new Set()
+  for (const token of tokens) {
+    if (token.t !== 'import' || !immediate(token.i)) continue
+    const specifier = code.slice(token.i).match(IMPORT_CALL)?.[1]
+    if (specifier) targets.add(resolveAsset(asset, specifier))
+  }
+  const table = code.match(DEPS_TABLE)?.[1]
+  const paths = table ? JSON.parse(table) : []
+  for (const { at, deps } of preloads) {
+    if (!immediate(at)) continue
+    for (const index of deps.split(',').filter(Boolean)) {
+      const path = paths[Number(index)]
+      if (typeof path === 'string' && path.endsWith('.js'))
+        targets.add(`/${path.replace(/^\//, '')}`)
+    }
+  }
+  return [...targets]
+}
+
+/** 代码里创建的 Worker 的脚本（不论在哪里创建：旧页启动脚本本就不该引用滑块器的 Worker） */
+export function workerTargets(asset, code) {
+  return [...code.matchAll(WORKER)].map((match) => resolveAsset(asset, match[2]))
+}
+
+/**
+ * 页面启动脚本：HTML 列出的脚本与水合入口的 import() 出发，递归追踪静态导入、
+ * 顶层立即执行的 import()（含 Vite 预加载依赖）与 Worker 脚本
+ */
 export function bootScripts(clientDir, page) {
   const html = readFileSync(join(clientDir, page), 'utf8')
-  const scripts = htmlScripts(html)
-  const boot = entryDynamicImports(clientDir, entryScripts(html))
-  return staticClosure(clientDir, [...scripts, ...boot])
+  const queue = [...htmlScripts(html), ...entryDynamicImports(clientDir, entryScripts(html))]
+  const seen = new Set()
+  while (queue.length > 0) {
+    const asset = queue.shift()
+    if (seen.has(asset)) continue
+    const file = join(clientDir, asset)
+    if (!existsSync(file)) continue
+    seen.add(asset)
+    const code = readFileSync(file, 'utf8')
+    for (const [, specifier] of code.matchAll(STATIC_IMPORT))
+      if (!/^[a-z]+:/i.test(specifier)) queue.push(resolveAsset(asset, specifier))
+    queue.push(...immediateImports(asset, code), ...workerTargets(asset, code))
+  }
+  return [...seen]
 }
 
 /** 首屏脚本 gzip（HTML 列出的脚本及静态闭包，与首页包检查的预算口径一致） */

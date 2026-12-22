@@ -283,6 +283,9 @@ export function Studio() {
         },
       })
       if (!task.live()) return
+      // 取消与成片完成可能同时发生：取消后不再显示结果
+      if (task.controller.signal.aborted)
+        return setJob({ status: 'idle', notice: m.obsession_export_cancelled() })
       const file = new File([result.blob], `obsession-animation.${result.extension}`, {
         type: result.blob.type,
       })
@@ -343,6 +346,8 @@ export function Studio() {
         result = await run(size)
       }
       if (!task.live()) return
+      if (task.controller.signal.aborted)
+        return setJob({ status: 'idle', notice: m.obsession_export_cancelled() })
       const file = new File([result.blob], 'obsession-animation.gif', { type: 'image/gif' })
       showResult({
         kind: 'gif',
@@ -384,15 +389,8 @@ export function Studio() {
         canvasRef={canvasRef}
         canvasLabel={m.obsession_slider_value({ level, percent })}
       >
-        {busy ? (
-          <p className="flex w-full items-center justify-between gap-3 font-semibold text-body">
-            <span>
-              {job.status === 'recording'
-                ? m.obsession_export_recording({ percent: job.percent })
-                : m.obsession_export_gif_progress({ percent: job.percent })}
-            </span>
-          </p>
-        ) : result ? null : (
+        {/* 导出中控制栏留空：进度、取消与提示都在右侧进度区 */}
+        {busy || result ? null : (
           <>
             <Button
               type="button"

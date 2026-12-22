@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkObsessionBundle } from './check-obsession-bundle.mjs'
 
-// 反向验证（审查要求）：静态导入、启动时立即 import()、启动 Worker 与梗页体积超额都要判失败
+// 反向验证（审查要求）：静态导入、启动时立即 import()（含二级与 Vite 预加载）、启动 Worker（含改名后的）
+// 与梗页体积超额都要判失败；放在函数里才执行的 import() 不算启动脚本
 let dir = ''
 afterEach(() => {
   if (dir) rmSync(dir, { recursive: true, force: true })
@@ -71,6 +72,58 @@ describe('滑块动画页包检查', () => {
       baselines,
     )
     expect(errors.some((error) => error.includes('"gif.worker"'))).toBe(true)
+  })
+
+  it('启动时二级立即 import() 滑块器时失败，函数里才执行的 import() 不算', () => {
+    const scene = {
+      'assets/scene.js': 'export const x=1',
+      'assets/scene.js.map': map('../../src/features/obsession/scene.ts'),
+    }
+    const nested = checkObsessionBundle(
+      fixture({ ...scene, 'assets/tree.js': 'export const routes=[];import("./scene.js");' }),
+      baselines,
+    )
+    expect(nested.errors.some((error) => error.includes('src/features/obsession/scene.ts'))).toBe(
+      true,
+    )
+    const lazy = checkObsessionBundle(
+      fixture({
+        ...scene,
+        'assets/tree.js':
+          'export const routes=[{load:()=>import("./scene.js")}];function save(){return import(`./scene.js`)}',
+      }),
+      baselines,
+    )
+    expect(lazy.errors).toEqual([])
+  })
+
+  it('启动时 Vite 预加载带上滑块器依赖时失败', () => {
+    const { errors } = checkObsessionBundle(
+      fixture({
+        'assets/tree.js':
+          'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/scene.js","assets/a.css"])))=>i.map(i=>d[i]);' +
+          'p(()=>import("./other.js").then(e=>e.x),__vite__mapDeps([0,1]));',
+        'assets/other.js': 'export const x=1',
+        'assets/scene.js': 'export const x=1',
+        'assets/scene.js.map': map('../../src/features/obsession/scene.ts'),
+      }),
+      baselines,
+    )
+    expect(errors.some((error) => error.includes('src/features/obsession/scene.ts'))).toBe(true)
+  })
+
+  it('启动脚本创建改名后的 GIF Worker 时按 sourcemap 失败', () => {
+    const { errors } = checkObsessionBundle(
+      fixture({
+        'assets/tree.js': 'new Worker(new URL("/assets/foo.js",import.meta.url),{type:"module"})',
+        'assets/foo.js': 'onmessage=()=>{}',
+        'assets/foo.js.map': map('../../src/features/obsession/gif.worker.ts'),
+      }),
+      baselines,
+    )
+    expect(errors.some((error) => error.includes('src/features/obsession/gif.worker.ts'))).toBe(
+      true,
+    )
   })
 
   it('本页启动脚本带上导出代码时失败', () => {

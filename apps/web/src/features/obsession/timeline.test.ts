@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cleanLetter, cleanText, graphemeCount, graphemesFallback, TEXT_MAX } from './input.ts'
+import { segmentGraphemes } from './graphemes.ts'
+import { cleanLetter, cleanText, graphemeCount, TEXT_MAX } from './input.ts'
 import {
   BPM_MAX,
   BPM_MIN,
@@ -80,10 +81,32 @@ describe('访客输入清理', () => {
     expect(graphemeCount(cleanLetter('ß'))).toBe(1)
   })
 
-  it('没有 Intl.Segmenter 时按字形簇回退，不切开组合字母和组合表情', () => {
-    expect(graphemesFallback('e\u0301a')).toEqual(['e\u0301', 'a'])
-    expect(graphemesFallback('👩‍👩‍👧x')).toEqual(['👩‍👩‍👧', 'x'])
-    expect(graphemesFallback('👍🏽🇨🇦')).toEqual(['👍🏽', '🇨🇦'])
-    expect(graphemesFallback('❤️ok')).toEqual(['❤️', 'o', 'k'])
+  it('没有 Intl.Segmenter 时按 Unicode 字形簇规则切分，结果与原生分词一致', () => {
+    const native = new Intl.Segmenter('en', { granularity: 'grapheme' })
+    const samples = [
+      // 韩文分解写法（初声 + 中声 + 终声）与预组合音节
+      '\u1112\u1161\u11AB',
+      '한국어\u1100\u1161',
+      // 天城文、孟加拉文连写辅音（GB9c）与带元音符号的音节
+      'क्ष',
+      'क्षत्रिय',
+      'ক্ষমা',
+      'नमस्ते',
+      // 泰文 SARA AM、组合重音、换行
+      'กำลัง',
+      'e\u0301a\r\nb',
+      // 组合表情、肤色、国旗、标签序列旗帜、变体选择符
+      '👩‍👩‍👧x',
+      '👍🏽🇨🇦🇯🇵🇺',
+      '🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}',
+      '❤️ok',
+      'Taco Tuesday',
+    ]
+    for (const sample of samples)
+      expect(segmentGraphemes(sample), sample).toEqual(
+        Array.from(native.segment(sample), (part) => part.segment),
+      )
+    expect(segmentGraphemes('\u1112\u1161\u11AB'.normalize('NFD'))).toHaveLength(1)
+    expect(segmentGraphemes('क्ष')).toHaveLength(1)
   })
 })
