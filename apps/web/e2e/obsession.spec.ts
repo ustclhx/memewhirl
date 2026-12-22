@@ -21,12 +21,9 @@ function isStatic(request: Request, origin: string) {
   const url = new URL(request.url())
   if (url.protocol === 'blob:' || url.protocol === 'data:') return true
   if (url.origin !== origin || request.method() !== 'GET') return false
-  if (
-    VITE_DEV &&
-    request.resourceType() === 'script' &&
-    /^\/(src|node_modules\/\.vite|@fs|@id|@vite)\//.test(url.pathname)
-  )
-    return true
+  // 源码前缀下一律按这一条判定，不再落到下面的后缀规则：带 .svg、.png 等后缀的同前缀 fetch / XHR 也照样记录
+  if (/^\/(src|node_modules\/\.vite|@fs|@id|@vite)\//.test(url.pathname))
+    return VITE_DEV && request.resourceType() === 'script'
   return (
     /^\/(assets|obsession|fonts)\//.test(url.pathname) ||
     /\.(woff2?|svg|png|webp)$/.test(url.pathname)
@@ -141,7 +138,7 @@ test('滑块动画页：输入、拖动滑块、保存 GIF 与视频，全程不
   expect(record.leaked, '访客输入不能出现在任何请求里').toEqual([])
 })
 
-// 反例：与 dev 源码模块同前缀的同源 fetch / XHR 不算静态文件，照样记为对外请求
+// 反例：与 dev 源码模块同前缀的同源 fetch / XHR（带不带静态后缀）不算静态文件，照样记为对外请求
 test('滑块动画页：同源 fetch 与 XHR 即使路径像源码模块也被记录', async ({ page, baseURL }) => {
   const record = recordRequests(page, new URL(baseURL ?? 'http://localhost').origin)
   await page.goto(PATH)
@@ -149,18 +146,22 @@ test('滑块动画页：同源 fetch 与 XHR 即使路径像源码模块也被�
   await page.waitForLoadState('networkidle')
   record.operating = true
   await page.evaluate(async () => {
-    await fetch('/src/example-interface').catch(() => undefined)
-    await new Promise((resolve) => {
-      const xhr = new XMLHttpRequest()
-      xhr.open('GET', '/@vite/example-interface')
-      xhr.onloadend = resolve
-      xhr.send()
-    })
+    for (const path of ['/src/example-interface', '/src/example-interface.svg'])
+      await fetch(path).catch(() => undefined)
+    for (const path of ['/@vite/example-interface', '/@vite/example-interface.png'])
+      await new Promise((resolve) => {
+        const xhr = new XMLHttpRequest()
+        xhr.open('GET', path)
+        xhr.onloadend = resolve
+        xhr.send()
+      })
   })
   expect(record.outside).toEqual(
     expect.arrayContaining([
       expect.stringMatching(/^GET .*\/src\/example-interface$/),
+      expect.stringMatching(/^GET .*\/src\/example-interface\.svg$/),
       expect.stringMatching(/^GET .*\/@vite\/example-interface$/),
+      expect.stringMatching(/^GET .*\/@vite\/example-interface\.png$/),
     ]),
   )
 })
