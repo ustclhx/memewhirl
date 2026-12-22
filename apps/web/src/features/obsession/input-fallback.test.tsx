@@ -51,28 +51,39 @@ describe('旧浏览器分词回退的加载过程', () => {
       expect(input.cleanText(family.repeat(4))).toBe(family.repeat(4))
       expect(input.graphemeCount(family.repeat(4))).toBe(4)
       expect(input.cleanLetter('xe\u0301')).toBe('E\u0301')
+      // 扩展韩文字母：最后一簇完整保留
+      const hangul = '12345678901\u1100\uD7B0'
+      expect(input.cleanText(hangul)).toBe(hangul)
+      // 前置符与后面的字母同属一簇
+      const prepend = '\u0600a'.repeat(12)
+      expect(input.cleanText(prepend)).toBe(prepend)
+      expect(input.graphemeCount(prepend)).toBe(12)
+      // ZWJ 前面不是表情时不连成一簇：14 簇，截到 12
+      const stray = 'a\u200D\u{1F469}'
+      expect(input.graphemeCount(stray.repeat(7))).toBe(14)
+      expect(input.cleanText(stray.repeat(7))).toBe(stray.repeat(6))
     })
 
   it('加载完成后按保留的原始输入重新截断与计数', async () => {
     const { input, useCleanInput, arrive } = await load()
-    // 简化规则与完整规则结果不同的输入：前置符 U+0600 与后面的字符同属一簇
-    const prepend = '\u0600a'
+    // 同步切分与完整规则结果不同的输入：U+16D63、U+16D67 在完整规则里同属一簇
+    const pair = '\u{16D63}\u{16D67}'
     const text = renderHook(() => useCleanInput('', input.cleanText))
     const letter = renderHook(() => useCleanInput('', input.cleanLetter))
     act(() => {
-      text.result.current[1](prepend.repeat(12))
-      letter.result.current[1]('b\u0600a')
+      text.result.current[1](`${pair}.`.repeat(6))
+      letter.result.current[1](`b${pair}`)
     })
-    expect(text.result.current[0]).toBe(prepend.repeat(6))
-    expect(letter.result.current[0]).toBe('A')
+    expect(text.result.current[0]).toBe(`${pair}.`.repeat(4))
+    expect(letter.result.current[0]).toBe('\u{16D67}')
 
     await act(async () => {
       arrive()
-      await vi.waitFor(() => expect(input.graphemeCount(prepend)).toBe(1))
+      await vi.waitFor(() => expect(input.graphemeCount(pair)).toBe(1))
     })
-    expect(text.result.current[0]).toBe(prepend.repeat(12))
+    expect(text.result.current[0]).toBe(`${pair}.`.repeat(6))
     expect(input.graphemeCount(text.result.current[0])).toBe(12)
-    // 「\u0600a」整簇不是单个字母，最后一个字母变回 b
+    // 整簇不是单个字母，最后一个字母变回 b
     expect(letter.result.current[0]).toBe('B')
   })
 })

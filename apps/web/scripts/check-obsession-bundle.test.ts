@@ -91,7 +91,9 @@ describe('滑块动画页包检查', () => {
         ...scene,
         'assets/tree.js':
           'export const routes=[{load:()=>import("./scene.js")}];function save(){return import(`./scene.js`)}' +
-          ';export const click=async function(){await import("./scene.js")};button.onclick=click',
+          ';export const click=async function(){await import("./scene.js")};button.onclick=click' +
+          ';export const lazy=function*(){yield import("./scene.js")}();' +
+          'export const later=async function*(){await import("./scene.js")}();',
       }),
       baselines,
     )

@@ -248,10 +248,10 @@ function invokedArrow(code, tokens, arrow, end) {
   return /^(?:async\b\s*)?(?:\([\s\S]*\)|[\w$]+)$/.test(head)
 }
 
-/** 函数表达式是否定义后立即调用：`(function(){…})()`、`(function(){…}())`、`!function(){…}()`、`x=function(){…}()` */
+/** 函数表达式是否定义后立即调用（生成器不算：调用只创建迭代器）：`(function(){…})()`、`(function(){…}())`、`!function(){…}()`、`x=function(){…}()` */
 function invokedFunction(code, tokens, params, bodyEnd) {
   const head = code.slice(0, tokens[params].i)
-  if (!/(?:[(!+~\-=,:?&|[]|\bvoid\b)\s*(?:async\s+)?function\b\s*\*?\s*[\w$]*\s*$/.test(head))
+  if (!/(?:[(!+~\-=,:?&|[]|\bvoid\b)\s*(?:async\s+)?function\b\s*[\w$]*\s*$/.test(head))
     return false
   if (calledAt(code, tokens, bodyEnd)) return true
   return tokens[bodyEnd + 1]?.t === ')' && calledAt(code, tokens, bodyEnd + 1)
