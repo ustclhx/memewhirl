@@ -1,5 +1,6 @@
 import { m } from '../../paraglide/messages.js'
 import { baseLocale, isLocale } from '../../paraglide/runtime.js'
+import { KLING_COST_PATH } from '../kling-cost/seo.ts'
 import { memeForPath } from '../memes/seo.ts'
 import type { MemeId } from '../memes/types.ts'
 import { OBSESSION_PATH } from '../obsession/seo.ts'
@@ -19,6 +20,7 @@ const memeDescriptions: Partial<Record<MemeId, Describe>> = {
 const staticDescriptions: Readonly<Record<string, Describe>> = {
   '/pricing': (options) => m.pricing_page_meta_description({}, options),
   [OBSESSION_PATH]: (options) => m.obsession_meta_description({}, options),
+  [KLING_COST_PATH]: (options) => m.kling_cost_meta_description({}, options),
 }
 
 const localeOf = (locale: string) => (isLocale(locale) ? locale : baseLocale)

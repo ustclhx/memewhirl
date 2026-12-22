@@ -45,6 +45,11 @@
       "file": "packages/auth/src/workspace-lifecycle.ts",
       "text": "Original owner workspace limit reached",
       "reason": "恢复已删除数据的后台接口，只有管理员会看到"
+    },
+    {
+      "file": "apps/web/messages/en/kling-cost.json",
+      "text": "Kling shows the credit cost for your settings in its generation workspace. Copy that cost and your balance to see how many clips the balance covers. For a two-step job, enter the separate cost for a draft and for converting it.",
+      "reason": "指 Kling 网站的生成界面（generation workspace），不是本站数据归属的账户"
     }
   ]
 }

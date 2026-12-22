@@ -65,6 +65,31 @@
       "file": "apps/web/src/features/seo/seo.test.tsx",
       "text": "Terms",
       "reason": "站点地图用例的内容集合夹具（法律页标题数据），与本站页脚链接「Terms」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/jobs/test/jobs.test.ts",
+      "text": "Workflow",
+      "reason": "Cloudflare Workflow 的名称，与 Kling 成本页计算器标签「Workflow」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/jobs/test/media-workflow.test.ts",
+      "text": "Workflow",
+      "reason": "Cloudflare Workflow 的名称，与 Kling 成本页计算器标签「Workflow」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "plugins/media/src/web/ai-media/parameter-form.test.tsx",
+      "text": "Resolution",
+      "reason": "测试用模型参数的标签数据，与 Kling 成本页计算器标签「Resolution」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/web/e2e/admin-model-params.spec.ts",
+      "text": "Resolution",
+      "reason": "用例自己录入的模型参数标签，与 Kling 成本页计算器标签「Resolution」碰巧相同，不是在断言界面文字"
+    },
+    {
+      "file": "apps/web/src/features/kling-cost/guard.test.tsx",
+      "text": "MemeWhirl is independent and isn't affiliated with or endorsed by Kling AI.",
+      "reason": "用词守卫的放行句，必须独立于文案写死：文案改动时要重新确认是否放行"
     }
   ]
 }
