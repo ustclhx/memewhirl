@@ -120,6 +120,9 @@ for (const lang of [defaultLocale, ...otherLocales]) {
       await open().click()
       await menu.locator(`a[href="${prefix}${memePath(last.slug)}"]`).click()
       await expect(page).toHaveURL(`${prefix}${memePath(last.slug)}`)
+      // 地址先变、梗页组件后渲染（dev 冷启动时分包编译慢）：等梗页的面包屑出现再开菜单，
+      // 否则点开的是首页那份页头，梗页渲染后它被换掉，菜单收起、Sign in 脱离 DOM
+      await expect(page.locator('nav[data-slot="breadcrumb"]')).toBeVisible()
       await hydrated(page)
       await open().click()
       await page.getByRole('link', { name: message('marketing_nav_sign_in', lang) }).click()

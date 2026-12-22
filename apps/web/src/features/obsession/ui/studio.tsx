@@ -230,15 +230,22 @@ export function Studio() {
     if (resultRef.current) URL.revokeObjectURL(resultRef.current.url)
     resultRef.current = null
   }, [])
-  useEffect(
-    () => () => {
-      // 离页：作废进行中的任务，取消后它的结果不再写回页面
-      jobId.current++
-      abortRef.current?.abort()
-      clearResult()
-    },
-    [clearResult],
-  )
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      // 离页：作废进行中的任务，取消后它的结果不再写回页面。开发模式的严格模式会在挂载后立刻模拟一次
+      // 卸载再挂载；水合时重放的点击可能早于这次模拟，若当场作废，刚开始的导出会静默停在 0%。
+      // 所以推迟到下一轮再看，确实没有重新挂载才作废
+      setTimeout(() => {
+        if (mounted.current) return
+        jobId.current++
+        abortRef.current?.abort()
+        clearResult()
+      })
+    }
+  }, [clearResult])
 
   const showResult = (result: Result) => {
     clearResult()

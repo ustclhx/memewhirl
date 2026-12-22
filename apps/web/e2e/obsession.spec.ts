@@ -9,15 +9,38 @@ const PATH = '/obsession-animation'
 // 不会出现在页面其他地方的测试输入（不超过 12 个字形簇）
 const PROBE = 'ZQ Probe 42'
 
-/** 同源静态文件：构建产物、页面素材与字体；blob/data 地址是本地成片 */
+/** 本地 e2e 打在 Vite dev 服务器上（playwright.config.ts：未设 STAGING_URL / PRODUCTION_URL 时） */
+const VITE_DEV = !process.env.STAGING_URL && !process.env.PRODUCTION_URL
+
+/**
+ * 同源静态文件：构建产物、页面素材与字体；blob/data 地址是本地成片。
+ * Vite dev 下，点保存时按需加载的导出模块、GIF Worker 与 gifenc 以源码路径提供：只放行浏览器按脚本加载的请求
+ * （import() 与 module Worker 的资源类型都是 script），同路径的 fetch / XHR 仍算对外请求
+ */
 function isStatic(request: Request, origin: string) {
   const url = new URL(request.url())
   if (url.protocol === 'blob:' || url.protocol === 'data:') return true
   if (url.origin !== origin || request.method() !== 'GET') return false
+  // 源码前缀下一律按这一条判定，不再落到下面的后缀规则：带 .svg、.png 等后缀的同前缀 fetch / XHR 也照样记录
+  if (/^\/(src|node_modules\/\.vite|@fs|@id|@vite)\//.test(url.pathname))
+    return VITE_DEV && request.resourceType() === 'script'
   return (
     /^\/(assets|obsession|fonts)\//.test(url.pathname) ||
     /\.(woff2?|svg|png|webp)$/.test(url.pathname)
   )
+}
+
+/** 记录页面发出的请求：operating 期间的非静态请求，以及任何带上测试输入的请求 */
+function recordRequests(page: Page, origin: string) {
+  const record = { operating: false, outside: [] as string[], leaked: [] as string[] }
+  page.on('request', (request) => {
+    const body = request.postData() ?? ''
+    if (decodeURIComponent(request.url()).includes(PROBE) || body.includes(PROBE))
+      record.leaked.push(request.url())
+    if (record.operating && !isStatic(request, origin))
+      record.outside.push(`${request.method()} ${request.url()}`)
+  })
+  return record
 }
 
 const fill = (template: string, values: Record<string, string>) =>
@@ -93,23 +116,13 @@ const VIDEO_MIME: Record<string, string> = { MP4: 'video/mp4', WebM: 'video/webm
 
 test('滑块动画页：输入、拖动滑块、保存 GIF 与视频，全程不外发输入', async ({ page, baseURL }) => {
   test.setTimeout(120_000)
-  const origin = new URL(baseURL ?? 'http://localhost').origin
-  let operating = false
-  const outside: string[] = []
-  const leaked: string[] = []
-  page.on('request', (request) => {
-    const body = request.postData() ?? ''
-    if (decodeURIComponent(request.url()).includes(PROBE) || body.includes(PROBE))
-      leaked.push(request.url())
-    if (operating && !isStatic(request, origin))
-      outside.push(`${request.method()} ${request.url()}`)
-  })
+  const record = recordRequests(page, new URL(baseURL ?? 'http://localhost').origin)
 
   expect((await page.goto(PATH))?.status()).toBe(200)
   await hydrated(page)
   // 站点自身的加载请求（页头账户、公告）在操作开始前完成
   await page.waitForLoadState('networkidle')
-  operating = true
+  record.operating = true
   await expect(page.getByRole('heading', { level: 1, name: message('obsession_h1') })).toBeVisible()
 
   await page.getByRole('textbox', { name: message('obsession_bubble_text') }).fill(PROBE)
@@ -121,8 +134,36 @@ test('滑块动画页：输入、拖动滑块、保存 GIF 与视频，全程不
   await exportOnce(page, 'obsession_export_gif', 'GIF')
   const video = await exportOnce(page, 'obsession_export_video', 'MP4|WebM')
   expectFullLength(await durationOf(page, video.bytes, VIDEO_MIME[video.format]))
-  expect(outside, '输入、拖动与导出只能在浏览器本地完成，不能请求接口或第三方').toEqual([])
-  expect(leaked, '访客输入不能出现在任何请求里').toEqual([])
+  expect(record.outside, '输入、拖动与导出只能在浏览器本地完成，不能请求接口或第三方').toEqual([])
+  expect(record.leaked, '访客输入不能出现在任何请求里').toEqual([])
+})
+
+// 反例：与 dev 源码模块同前缀的同源 fetch / XHR（带不带静态后缀）不算静态文件，照样记为对外请求
+test('滑块动画页：同源 fetch 与 XHR 即使路径像源码模块也被记录', async ({ page, baseURL }) => {
+  const record = recordRequests(page, new URL(baseURL ?? 'http://localhost').origin)
+  await page.goto(PATH)
+  await hydrated(page)
+  await page.waitForLoadState('networkidle')
+  record.operating = true
+  await page.evaluate(async () => {
+    for (const path of ['/src/example-interface', '/src/example-interface.svg'])
+      await fetch(path).catch(() => undefined)
+    for (const path of ['/@vite/example-interface', '/@vite/example-interface.png'])
+      await new Promise((resolve) => {
+        const xhr = new XMLHttpRequest()
+        xhr.open('GET', path)
+        xhr.onloadend = resolve
+        xhr.send()
+      })
+  })
+  expect(record.outside).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(/^GET .*\/src\/example-interface$/),
+      expect.stringMatching(/^GET .*\/src\/example-interface\.svg$/),
+      expect.stringMatching(/^GET .*\/@vite\/example-interface$/),
+      expect.stringMatching(/^GET .*\/@vite\/example-interface\.png$/),
+    ]),
+  )
 })
 
 // 浏览器只能录 WebM（如旧版 Firefox）：保存视频得到 WebM，结果区与文件名、文件头一致，成片 8 秒
