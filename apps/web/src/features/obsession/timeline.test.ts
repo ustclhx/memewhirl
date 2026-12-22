@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { segmentGraphemes } from './graphemes.ts'
 import { cleanLetter, cleanText, graphemeCount, TEXT_MAX } from './input.ts'
@@ -60,6 +61,26 @@ describe('滑块时间轴', () => {
     expect(mid.x).toBeLessThan(14)
     expect(lerpPath('M0 0L10 10', 'M10 20L30 10', 0.5)).toBe('M5 10L20 10')
   })
+
+  it('旧浏览器回退通过 Unicode 16 官方 GraphemeBreakTest', () => {
+    // 每行形如「÷ 0020 × 0308 ÷ # 说明」，÷ 处断开
+    const lines = readFileSync(new URL('./GraphemeBreakTest.txt', import.meta.url), 'utf8')
+      .split('\n')
+      .map((line) => line.split('#')[0]?.trim() ?? '')
+      .filter(Boolean)
+    expect(lines.length).toBeGreaterThan(1000)
+    const failed = lines.filter((line) => {
+      const expected = line
+        .split('÷')
+        .map((cluster) => cluster.trim())
+        .filter(Boolean)
+        .map((cluster) =>
+          String.fromCodePoint(...cluster.split('×').map((hex) => Number.parseInt(hex, 16))),
+        )
+      return JSON.stringify(segmentGraphemes(expected.join(''))) !== JSON.stringify(expected)
+    })
+    expect(failed).toEqual([])
+  })
 })
 
 describe('访客输入清理', () => {
@@ -108,5 +129,32 @@ describe('访客输入清理', () => {
       )
     expect(segmentGraphemes('\u1112\u1161\u11AB'.normalize('NFD'))).toHaveLength(1)
     expect(segmentGraphemes('क्ष')).toHaveLength(1)
+    // GB7：U+16D63、U+16D67 在 Unicode 16 里都是 V
+    expect(segmentGraphemes('\u{16D63}\u{16D67}')).toHaveLength(1)
+    // GB11：ZWJ 后接 FE0F 就断了表情序列，下一个 ZWJ 不能再连表情
+    expect(segmentGraphemes('\u{1F469}\u200D\uFE0F\u200D\u{1F469}')).toEqual([
+      '\u{1F469}\u200D\uFE0F\u200D',
+      '\u{1F469}',
+    ])
+  })
+
+  it('旧浏览器回退通过 Unicode 16 官方 GraphemeBreakTest', () => {
+    // 每行形如「÷ 0020 × 0308 ÷ # 说明」，÷ 处断开
+    const lines = readFileSync(new URL('./GraphemeBreakTest.txt', import.meta.url), 'utf8')
+      .split('\n')
+      .map((line) => line.split('#')[0]?.trim() ?? '')
+      .filter(Boolean)
+    expect(lines.length).toBeGreaterThan(1000)
+    const failed = lines.filter((line) => {
+      const expected = line
+        .split('÷')
+        .map((cluster) => cluster.trim())
+        .filter(Boolean)
+        .map((cluster) =>
+          String.fromCodePoint(...cluster.split('×').map((hex) => Number.parseInt(hex, 16))),
+        )
+      return JSON.stringify(segmentGraphemes(expected.join(''))) !== JSON.stringify(expected)
+    })
+    expect(failed).toEqual([])
   })
 })

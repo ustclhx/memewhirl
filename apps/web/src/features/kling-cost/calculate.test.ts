@@ -89,6 +89,14 @@ describe('成本公式', () => {
     // 中间乘积超界但结果可精确表示时照常给出
     expect(amortizedCents(Number.MAX_SAFE_INTEGER, 100, Number.MAX_SAFE_INTEGER)).toBe(1)
   })
+
+  it('大额摊销按整数分显示，不因浮点数差一分', () => {
+    const value = amortizedCents(parseMoney('900719925474.0991').value ?? 0, 98, 1) ?? 0
+    expect(formatMoney(value, 'USD')).toBe(usd('88,270,552,696,461.71'))
+    // 货币代码与数值之间是不换行空格
+    expect(formatMoney(value, 'EUR')).toBe('EUR\u00a088,270,552,696,461.71')
+    expect(formatMoney(5, 'USD')).toBe(usd('0.05'))
+  })
 })
 
 describe('输入校验', () => {
