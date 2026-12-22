@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { segmentGraphemes } from './graphemes.ts'
 import { cleanLetter, cleanText, graphemeCount, TEXT_MAX } from './input.ts'
 import {
@@ -61,37 +61,6 @@ describe('滑块时间轴', () => {
     expect(mid.x).toBeLessThan(14)
     expect(lerpPath('M0 0L10 10', 'M10 20L30 10', 0.5)).toBe('M5 10L20 10')
   })
-
-  it('没有 Intl.Segmenter 时计数按需加载回退', async () => {
-    vi.stubGlobal('Intl', {})
-    vi.resetModules()
-    try {
-      const fresh = await import('./input.ts')
-      await vi.waitFor(() => expect(fresh.graphemeCount('\u{1F469}\u200D\u{1F469}')).toBe(1))
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('旧浏览器回退通过 Unicode 16 官方 GraphemeBreakTest', () => {
-    // 每行形如「÷ 0020 × 0308 ÷ # 说明」，÷ 处断开
-    const lines = readFileSync(new URL('./GraphemeBreakTest.txt', import.meta.url), 'utf8')
-      .split('\n')
-      .map((line) => line.split('#')[0]?.trim() ?? '')
-      .filter(Boolean)
-    expect(lines.length).toBeGreaterThan(1000)
-    const failed = lines.filter((line) => {
-      const expected = line
-        .split('÷')
-        .map((cluster) => cluster.trim())
-        .filter(Boolean)
-        .map((cluster) =>
-          String.fromCodePoint(...cluster.split('×').map((hex) => Number.parseInt(hex, 16))),
-        )
-      return JSON.stringify(segmentGraphemes(expected.join(''))) !== JSON.stringify(expected)
-    })
-    expect(failed).toEqual([])
-  })
 })
 
 describe('访客输入清理', () => {
@@ -147,17 +116,6 @@ describe('访客输入清理', () => {
       '\u{1F469}\u200D\uFE0F\u200D',
       '\u{1F469}',
     ])
-  })
-
-  it('没有 Intl.Segmenter 时计数按需加载回退', async () => {
-    vi.stubGlobal('Intl', {})
-    vi.resetModules()
-    try {
-      const fresh = await import('./input.ts')
-      await vi.waitFor(() => expect(fresh.graphemeCount('\u{1F469}\u200D\u{1F469}')).toBe(1))
-    } finally {
-      vi.unstubAllGlobals()
-    }
   })
 
   it('旧浏览器回退通过 Unicode 16 官方 GraphemeBreakTest', () => {

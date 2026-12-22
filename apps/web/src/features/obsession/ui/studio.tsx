@@ -41,6 +41,7 @@ import {
   levelAt,
   RAMP_SECONDS,
 } from '../timeline.ts'
+import { useCleanInput } from './use-clean-input.ts'
 
 // 滑块器（openspec add-obsession-animation design D1–D4）：画面全部在浏览器里画，输入只留在内存里，
 // 不进地址、日志、统计或存储。服务端渲染海报与控件，挂载后画布盖住海报；导出模块点击时才加载。
@@ -100,8 +101,8 @@ export function Studio() {
   const [mode, setMode] = useState<SceneMode>('character')
   const [character, setCharacter] = useState<CharacterId>('pip')
   const [kind, setKind] = useState<Kind>('text')
-  const [text, setText] = useState<string>(() => m.obsession_bubble_text_default())
-  const [letter, setLetter] = useState('')
+  const [text, setText] = useCleanInput(() => m.obsession_bubble_text_default(), cleanText)
+  const [letter, setLetter] = useCleanInput('', cleanLetter)
   const [icon, setIcon] = useState<IconId>('berry')
   const [target, setTarget] = useState(100)
   const [playing, setPlaying] = useState<'idle' | 'playing' | 'ended'>('idle')
@@ -527,7 +528,7 @@ export function Studio() {
                       max={TEXT_MAX}
                       placeholder={m.obsession_bubble_text_placeholder()}
                       hint={tooLong ? m.obsession_bubble_too_long() : undefined}
-                      onChange={(value) => setText(cleanText(value))}
+                      onChange={setText}
                     />
                   )}
                   {kind === 'initial' && (
@@ -537,7 +538,7 @@ export function Studio() {
                       max={1}
                       letter
                       placeholder={m.obsession_bubble_initial_placeholder()}
-                      onChange={(value) => setLetter(cleanLetter(value))}
+                      onChange={setLetter}
                     />
                   )}
                   {kind === 'icon' && (
@@ -571,7 +572,7 @@ export function Studio() {
                   max={1}
                   letter
                   placeholder={m.obsession_bubble_initial_placeholder()}
-                  onChange={(value) => setLetter(cleanLetter(value))}
+                  onChange={setLetter}
                 />
               </div>
             )}
