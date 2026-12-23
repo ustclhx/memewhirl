@@ -73,19 +73,15 @@
 - **THEN** 不包含 `/app`、`/admin` 与 `/api`
 
 ### Requirement: IndexNow 提交
-配置 IndexNow 密钥后，站点 SHALL 在根目录的 `/<密钥>.txt` 与 `/indexnow.txt` 公开该密钥，生产发布后 SHALL 以 `/<密钥>.txt` 为 keyLocation，把站点地图中的本站地址同时提交给 IndexNow 公共端点与必应端点；任一端点提交失败 MUST NOT 使发布失败。文件名与密钥不完全相同的 `/<名称>.txt` MUST 返回站点的 404 页。未配置时两个地址 MUST 返回 404，MUST NOT 提交。密钥 MUST NOT 写入仓库。
+配置 IndexNow 密钥后，站点 SHALL 在 `/indexnow.txt` 公开该密钥，生产发布后 SHALL 提交站点地图中的本站地址；提交失败 MUST NOT 使发布失败。未配置时 `/indexnow.txt` MUST 返回 404，MUST NOT 提交。密钥 MUST NOT 写入仓库。
 
 #### Scenario: 未配置密钥
 - **WHEN** 没有配置 `INDEXNOW_KEY`
-- **THEN** `/indexnow.txt` 与任何 `/<名称>.txt` 返回 404，发布步骤跳过提交
-
-#### Scenario: 标准密钥文件
-- **WHEN** 配置了 `INDEXNOW_KEY`，请求 `/<密钥>.txt`
-- **THEN** 返回 200、`text/plain; charset=utf-8`，正文为密钥；文件名的大小写或编码与密钥不同则返回 404
+- **THEN** `/indexnow.txt` 返回 404，发布步骤跳过提交
 
 #### Scenario: 提交失败
-- **WHEN** IndexNow 公共端点或必应端点返回错误
-- **THEN** 分别记录各端点状态码并告警，发布继续
+- **WHEN** IndexNow 服务返回错误
+- **THEN** 记录警告，发布继续
 
 ### Requirement: 插件附加站点地图
 已启用插件 SHALL 能声明附加站点地图地址；robots 规则 MUST 列出主站点地图与所有附加站点地图。主站点地图与附加站点地图的地址合集 MUST 等于可索引公开页面的集合，同一地址 MUST NOT 同时出现在两者中。插件未启用时其站点地图地址 MUST NOT 出现在 robots 中。

@@ -1,15 +1,19 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { indexNowKey, indexNowKeyFile } from '../features/seo/indexnow-key.ts'
 import { getWebRuntime } from '../server/runtime.ts'
 
-// 旧的 keyLocation 地址，保留给已提交过的记录；标准地址见 {$key}[.]txt.ts（docs/analytics.md）。
+// IndexNow 协议要求密钥可公开访问，提交时用 keyLocation 指向这里（docs/analytics.md）。
 export const Route = createFileRoute('/indexnow.txt')({
   server: {
     handlers: {
       GET: () => {
-        const key = indexNowKey(getWebRuntime().config.INDEXNOW_KEY)
+        const key = getWebRuntime().config.INDEXNOW_KEY?.trim()
         if (!key) return new Response('Not Found', { status: 404 })
-        return indexNowKeyFile(key)
+        return new Response(key, {
+          headers: {
+            'content-type': 'text/plain; charset=utf-8',
+            'cache-control': 'public, max-age=300',
+          },
+        })
       },
     },
   },

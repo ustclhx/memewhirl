@@ -13,7 +13,6 @@ import { gateLocaleRequest } from './features/i18n/gate.ts'
 import { localizeRequest } from './features/i18n/request.server.ts'
 import { runPluginFetch } from './features/plugins/extensions.ts'
 import { searchIndexingAllowed } from './features/seo/indexing.ts'
-import { requestLogPath } from './features/seo/indexnow-key.ts'
 import { isAuthPagePath } from './features/seo/metadata.ts'
 import { requestWebRuntime } from './node/request-runtime.ts'
 import nodePlugins from './plugins.node-server.gen.ts'
@@ -60,8 +59,7 @@ export default {
                 : response
               log.info('http.request', {
                 method: request.method,
-                // 密钥文件地址只记路由模板，不把密钥写进日志
-                path: requestLogPath(path),
+                path,
                 status: result.status,
                 durationMs: Date.now() - started,
               })

@@ -10,14 +10,8 @@ import { LEGACY, NAMED } from './html-entities.mjs'
  * 部署后 `changed` 读新的站点地图并对比。每次发版全量提交会让必应收到远超网址总数的重复提交，
  * 必应建议避免批量提交。`full` 全量提交只用于新站上线当天手动补交（growth:provision 的 indexnow 步骤）。
  * 对比依赖两侧站点地图都完整：任何一侧无法确认完整时该站不提交（宁可不推，不能把旧地址当新增推出去）。
- *
- * 同一批地址同时提交给 IndexNow 公共端点和必应自己的端点，各记各的状态码；keyLocation 用协议默认的
- * `/<密钥>.txt`（必应站长平台按这个地址校验密钥）。有一个端点收下就算已提交，另一个失败只告警。
  */
-export const ENDPOINTS = [
-  ['api.indexnow.org', 'https://api.indexnow.org/indexnow'],
-  ['www.bing.com', 'https://www.bing.com/indexnow'],
-]
+const ENDPOINT = 'https://api.indexnow.org/indexnow'
 const MAX_URLS = 10_000
 /** 一次普通发版应为零或个位数；超过说明对比可能误判，截断防止又全量推 */
 export const CHANGED_LIMIT = 50
@@ -27,15 +21,11 @@ const TIMEOUT = 20_000
 const CONCURRENCY = 5
 
 class StepError extends Error {
-  constructor(step, message, endpoints) {
+  constructor(step, message) {
     super(message)
     this.step = step
-    this.endpoints = endpoints
   }
 }
-
-/** 共用提交边界的密钥：去掉首尾空白，与站点 /<密钥>.txt 一致；空或纯空白视为未设置 */
-export const normalizeKey = (key) => (typeof key === 'string' ? key.trim() : '')
 
 /**
  * 超时信号用普通计时器：Node 的 AbortSignal.timeout 不会让进程等它，挂起的请求可能永远等不到中止。
@@ -335,51 +325,20 @@ async function indexable(url, fetchImpl, signal) {
   return !hasNoindexMeta(await response.text())
 }
 
-/**
- * 把同一批地址并发提交给每个端点。返回是否部分失败、逐个端点的文字结果（如 `www.bing.com status 202`）
- * 和结构化结果 endpoints（`{ endpoint, status }`，没等到回复时 status 为 null）；一个都没收下时抛出带
- * endpoints 的 StepError，全部是没等到回复时消息带 `result unknown`。请求体含密钥，不写日志。
- */
 async function post({ origin, host, key, urlList, fetchImpl, signal }) {
-  const body = JSON.stringify({ host, key, keyLocation: `${origin}/${key}.txt`, urlList })
-  const shared = signal ?? AbortSignal.timeout(TIMEOUT)
-  const outcomes = await Promise.all(
-    ENDPOINTS.map(async ([name, endpoint]) => {
-      try {
-        const response = await fetchImpl(endpoint, {
-          method: 'POST',
-          signal: shared,
-          headers: { 'content-type': 'application/json; charset=utf-8' },
-          body,
-        })
-        return {
-          ok: response.ok,
-          endpoint: name,
-          status: response.status,
-          text: `${name} status ${response.status}`,
-        }
-      } catch (error) {
-        // 请求已发出但没等到回复：对方可能收到了，结果未知
-        return {
-          ok: false,
-          unknown: true,
-          endpoint: name,
-          status: null,
-          text: `${name} no response (${reason(error)})`,
-        }
-      }
-    }),
-  )
-  const delivered = outcomes.filter((outcome) => outcome.ok).length
-  const detail = outcomes.map((outcome) => outcome.text).join(', ')
-  const endpoints = outcomes.map(({ endpoint, status }) => ({ endpoint, status }))
-  if (!delivered)
-    throw new StepError(
-      'submit',
-      outcomes.every((outcome) => outcome.unknown) ? `${detail}, result unknown` : detail,
-      endpoints,
-    )
-  return { partial: delivered < outcomes.length, detail, endpoints }
+  let response
+  try {
+    response = await fetchImpl(ENDPOINT, {
+      method: 'POST',
+      signal: signal ?? AbortSignal.timeout(TIMEOUT),
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ host, key, keyLocation: `${origin}/indexnow.txt`, urlList }),
+    })
+  } catch (error) {
+    // 请求已发出但没等到回复：对方可能收到了，结果未知
+    throw new StepError('submit', `no response (${reason(error)}), result unknown`)
+  }
+  if (!response.ok) throw new StepError('submit', `indexnow status ${response.status}`)
 }
 
 /**
@@ -402,17 +361,8 @@ export async function liveIndexingOpen({ baseUrl, fetchImpl = fetch }) {
   }
 }
 
-/**
- * 全量提交站点地图中的本站地址：只用于新站上线当天手动补交，不在日常发版后运行。
- * 提交后返回值带 endpoints（逐端点状态码），一个端点失败时 partial 为 true。
- */
-export async function submitIndexNow({
-  baseUrl,
-  key: rawKey,
-  fetchImpl = fetch,
-  write = console.error,
-}) {
-  const key = normalizeKey(rawKey)
+/** 全量提交站点地图中的本站地址：只用于新站上线当天手动补交，不在日常发版后运行 */
+export async function submitIndexNow({ baseUrl, key, fetchImpl = fetch, write = console.error }) {
   if (!key) {
     write('indexnow: INDEXNOW_KEY not set, skipped')
     return { status: 'skipped' }
@@ -425,15 +375,13 @@ export async function submitIndexNow({
     const { origin, host } = new URL(baseUrl)
     const { urls } = await readSitemap({ baseUrl, fetchImpl })
     const urlList = Object.keys(urls).slice(0, MAX_URLS)
-    const { partial, detail, endpoints } = await post({ origin, host, key, urlList, fetchImpl })
-    write(`${partial ? 'warning: ' : ''}indexnow: submitted ${urlList.length} URLs (${detail})`)
-    return { status: 'submitted', count: urlList.length, partial, endpoints }
+    await post({ origin, host, key, urlList, fetchImpl })
+    write(`indexnow: submitted ${urlList.length} URLs`)
+    return { status: 'submitted', count: urlList.length }
   } catch (error) {
     // 不输出请求体，避免密钥进入日志。
     write(`warning: indexnow failed: ${error instanceof StepError ? error.message : reason(error)}`)
-    return error instanceof StepError && error.endpoints
-      ? { status: 'failed', endpoints: error.endpoints }
-      : { status: 'failed' }
+    return { status: 'failed' }
   }
 }
 
@@ -463,19 +411,18 @@ export async function snapshotSitemaps({ baseUrls, fetchImpl = fetch, write = co
  */
 export async function submitChanged({
   baseUrl,
-  key: rawKey,
+  key,
   before,
   limit = CHANGED_LIMIT,
   budgetMs = SITE_BUDGET_MS,
   fetchImpl = fetch,
   write = console.error,
 }) {
-  const key = normalizeKey(rawKey)
   const { origin, host } = new URL(baseUrl)
-  const result = (status, count, detail, warn = status !== 'submitted') => {
+  const result = (status, count, detail) => {
     const counted = status === 'unknown' ? 'submission result unknown' : `submitted ${count} URLs`
     write(
-      `${warn ? 'warning: ' : ''}indexnow: ${host} result: ${counted}${detail ? ` (${detail})` : ''}`,
+      `${status === 'submitted' ? '' : 'warning: '}indexnow: ${host} result: ${counted}${detail ? ` (${detail})` : ''}`,
     )
     return { status, count }
   }
@@ -574,20 +521,14 @@ export async function submitChanged({
         0,
         [...notes, 'submit: time budget used up before sending'].join('; '),
       )
-    let sent
     try {
-      sent = await post({ origin, host, key, urlList, fetchImpl, signal: signal() })
+      await post({ origin, host, key, urlList, fetchImpl, signal: signal() })
     } catch (error) {
       const unknown = /result unknown/.test(error.message)
       return result(unknown ? 'unknown' : 'failed', 0, [...notes, reason(error)].join('; '))
     }
     for (const url of urlList) write(`  ${url}`)
-    return result(
-      outOfTime ? 'failed' : 'submitted',
-      urlList.length,
-      [...notes, `submit: ${sent.detail}`].join('; '),
-      outOfTime || sent.partial,
-    )
+    return result(outOfTime ? 'failed' : 'submitted', urlList.length, notes.join('; '))
   }
 }
 
@@ -598,8 +539,7 @@ export async function submitChanged({
  *   submit-indexnow.mjs full <站点地址>                     新站上线手动全量补交
  */
 async function main([command, ...args]) {
-  // 首尾空白在提交函数里统一去掉（normalizeKey）
-  const key = normalizeKey(process.env.INDEXNOW_KEY)
+  const key = process.env.INDEXNOW_KEY
   if (command === 'full') return submitIndexNow({ baseUrl: args[0], key })
   const [file, ...baseUrls] = args
   if (command === 'snapshot') {

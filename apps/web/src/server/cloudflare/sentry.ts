@@ -1,15 +1,7 @@
 import { AppError } from '@memewhirl/shared'
 import { getLogContext, sentryBeforeSend } from '@memewhirl/shared/log'
-import {
-  type CloudflareOptions,
-  captureException,
-  type ErrorEvent,
-  type EventHint,
-  getClient,
-  withSentry,
-} from '@sentry/cloudflare'
+import { type CloudflareOptions, captureException, getClient, withSentry } from '@sentry/cloudflare'
 import { isNotFound, isRedirect } from '@tanstack/react-router'
-import { requestLogPath, requestLogUrl } from '../../features/seo/indexnow-key.ts'
 
 export function sentryEnabled(env: Pick<Cloudflare.Env, 'SENTRY_DSN' | 'SENTRY_ENVIRONMENT'>) {
   return Boolean(
@@ -38,26 +30,7 @@ export function sentryOptions(env: Cloudflare.Env): CloudflareOptions {
       stackFrameVariables: false,
     },
     tracesSampleRate: 0,
-    beforeSend: webBeforeSend,
-  }
-}
-
-/**
- * 在共用过滤之后，把 IndexNow 密钥文件地址（及其变体）的路径换成路由模板，与请求日志同一规则；
- * 其他路径保持原样，便于定位。
- */
-export function webBeforeSend(event: ErrorEvent, hint?: EventHint): ErrorEvent {
-  const scrubbed = sentryBeforeSend(event, hint)
-  const url = scrubbed.request?.url
-  const transaction = scrubbed.transaction
-  return {
-    ...scrubbed,
-    ...(typeof url === 'string'
-      ? { request: { ...scrubbed.request, url: requestLogUrl(url) } }
-      : {}),
-    ...(typeof transaction === 'string'
-      ? { transaction: transaction.replace(/\/\S*/, (path) => requestLogPath(path)) }
-      : {}),
+    beforeSend: sentryBeforeSend,
   }
 }
 
