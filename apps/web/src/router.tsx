@@ -16,7 +16,7 @@ export function getRouter() {
     routeTree.addChildren(
       Object.values(routeTree.children ?? {}).filter(
         (route) =>
-          !/^\/(?:pricing|blog|docs|legal|newsletter|waitlist|api\/(?:newsletter|waitlist)|sitemap\.xml|robots\.txt|llms\.txt|indexnow\.txt|\{\$key\}\.txt|guides)(?:\/|$)/.test(
+          !/^\/(?:pricing|blog|docs|legal|newsletter|waitlist|api\/(?:newsletter|waitlist)|sitemap\.xml|robots\.txt|llms\.txt|indexnow\.txt|guides)(?:\/|$)/.test(
             route.options.path ?? '',
           ),
       ),

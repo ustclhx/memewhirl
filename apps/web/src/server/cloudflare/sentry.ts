@@ -9,7 +9,7 @@ import {
   withSentry,
 } from '@sentry/cloudflare'
 import { isNotFound, isRedirect } from '@tanstack/react-router'
-import { requestLogPath, requestLogUrl } from '../../features/seo/indexnow-key.ts'
+import { requestLogPath } from '../../features/seo/indexnow-key.ts'
 
 export function sentryEnabled(env: Pick<Cloudflare.Env, 'SENTRY_DSN' | 'SENTRY_ENVIRONMENT'>) {
   return Boolean(
@@ -42,23 +42,13 @@ export function sentryOptions(env: Cloudflare.Env): CloudflareOptions {
   }
 }
 
-/**
- * 在共用过滤之后，把 IndexNow 密钥文件地址（及其变体）的路径换成路由模板，与请求日志同一规则；
- * 其他路径保持原样，便于定位。
- */
+/** 共用脱敏之后，把 IndexNow 密钥文件地址换成与请求日志相同的模板；其他路径不变，便于定位。 */
 export function webBeforeSend(event: ErrorEvent, hint?: EventHint): ErrorEvent {
   const scrubbed = sentryBeforeSend(event, hint)
-  const url = scrubbed.request?.url
-  const transaction = scrubbed.transaction
-  return {
-    ...scrubbed,
-    ...(typeof url === 'string'
-      ? { request: { ...scrubbed.request, url: requestLogUrl(url) } }
-      : {}),
-    ...(typeof transaction === 'string'
-      ? { transaction: transaction.replace(/\/\S*/, (path) => requestLogPath(path)) }
-      : {}),
-  }
+  const { request, transaction } = scrubbed
+  if (request?.url) request.url = request.url.replace(/(?<=^https?:\/\/[^/]+)\/.*$/, requestLogPath)
+  if (transaction) scrubbed.transaction = transaction.replace(/\/\S*/, requestLogPath)
+  return scrubbed
 }
 
 /** 没有 DSN 或本地环境时连 SDK 初始化也跳过；withSentry 会原地修改 handler，必须复制。 */

@@ -25,8 +25,6 @@ const urlset = (...entries) => `<?xml version="1.0"?><urlset>${entries.join('')}
 /**
  * 假站点：sitemap.xml 为索引，列出 children 里的子地图（另加一个他站子地图）；
  * maps 为子地图路径到内容（字符串）或 [状态码, 内容]；其余路径返回页面，noindex 的带 meta robots。
- * post 为提交端点的回应：状态码、'hang'，或按端点主机分别给（如 { 'www.bing.com': 500 }，未列出的回 200）；
- * posts 记下每次提交的端点主机与请求体。
  */
 function site({
   maps,
@@ -43,9 +41,8 @@ function site({
   const fetchImpl = async (input, init) => {
     const { origin, pathname } = new URL(input)
     if (init?.method === 'POST') {
-      posts.push({ endpoint: new URL(input).hostname, ...JSON.parse(init.body) })
-      const answer = typeof post === 'object' ? (post[new URL(input).hostname] ?? 200) : post
-      if (answer === 'hang')
+      posts.push(JSON.parse(init.body))
+      if (post === 'hang')
         await new Promise((_, reject) => {
           // 真实请求挂起时连接会让进程保持运行；AbortSignal.timeout 的计时器不会，这里用计时器代替连接
           const alive = setTimeout(() => {}, 60_000)
@@ -56,7 +53,7 @@ function site({
           if (init.signal?.aborted) fail()
           init.signal?.addEventListener('abort', fail)
         })
-      return new Response('', { status: answer })
+      return new Response('', { status: post })
     }
     if (origin !== SITE) throw new Error(`fetched other site ${input}`)
     // 线上收录开关：开放时 robots.txt 列出站点地图，关闭时禁止全站抓取
@@ -108,13 +105,13 @@ const run = async (options) => {
   return { result, log }
 }
 
-test('changedUrls: new and lastmod-changed URLs; unchanged and blank<->date switches left out', () => {
+test('changedUrls: new, lastmod-changed and newly dated URLs (last); unchanged and date->blank left out', () => {
   assert.deepEqual(
     changedUrls(
-      { a: '2026-11-01', b: '2026-11-01', c: '', d: '', e: '2026-11-01', gone: '' },
-      { a: '2026-11-01', b: '2026-12-04', c: '', d: '2026-12-01', e: '', new: '' },
+      { a: '2026-11-01', d: '', b: '2026-11-01', c: '', e: '2026-11-01', gone: '' },
+      { a: '2026-11-01', d: '2026-12-01', b: '2026-12-04', c: '', e: '', new: '' },
     ),
-    { added: ['new'], updated: ['b'] },
+    { added: ['new'], updated: ['b', 'd'] },
   )
 })
 
@@ -152,6 +149,30 @@ test('a fix-only release with an unchanged sitemap submits nothing', async () =>
   assert.match(log, /result: submitted 0 URLs \(0 new, 0 updated\)/)
 })
 
+test('a sitemap that starts emitting lastmod is submitted once, capped, and not again', async () => {
+  const paths = Array.from({ length: 60 }, (_, i) => `/p${i}`)
+  const undated = site({ maps: { '/en.xml': urlset(...paths.map((path) => url(path))) } })
+  const dated = site({
+    maps: { '/en.xml': urlset(...paths.map((path) => url(path, '2026-12-01'))) },
+  })
+  const { before } = await snapshot(undated.fetchImpl)
+  const first = await run({ before, fetchImpl: dated.fetchImpl })
+  assert.deepEqual(first.result, { status: 'submitted', count: 50 })
+  assert.match(first.log, /10 changed URLs exceed the limit of 50 and are left out/)
+  // 超出的地址以后不会自动补交，告警要写明这一点和手动补交的命令
+  assert.match(first.log, /they will not be submitted by later releases/)
+  assert.ok(first.log.includes(`submit-indexnow.mjs full ${SITE} `))
+  // 下一版对比的两侧都有日期：不再提交
+  const next = await snapshot(dated.fetchImpl)
+  const second = await run({ before: next.before, fetchImpl: dated.fetchImpl })
+  assert.deepEqual(second.result, { status: 'submitted', count: 0 })
+  assert.equal(dated.posts.length, 1)
+  // 日期消失（如回滚）不提交
+  const back = await run({ before: next.before, fetchImpl: undated.fetchImpl })
+  assert.deepEqual(back.result, { status: 'submitted', count: 0 })
+  assert.equal(undated.posts.length, 0)
+})
+
 test('submits new and updated pages, excluding noindex and non-200 pages', async () => {
   const { fetchImpl, posts } = site({
     maps: {
@@ -174,21 +195,15 @@ test('submits new and updated pages, excluding noindex and non-200 pages', async
   }
   const { result, log } = await run({ before, fetchImpl })
   assert.deepEqual(result, { status: 'submitted', count: 2 })
-  // 同一批地址提交给 IndexNow 公共端点与必应，keyLocation 是站点根目录的 /<密钥>.txt
-  const body = {
-    host: 'own.example',
-    key: 'secret-key',
-    keyLocation: `${SITE}/secret-key.txt`,
-    urlList: [`${SITE}/new`, `${SITE}/b`],
-  }
   assert.deepEqual(posts, [
-    { endpoint: 'api.indexnow.org', ...body },
-    { endpoint: 'www.bing.com', ...body },
+    {
+      host: 'own.example',
+      key: 'secret-key',
+      keyLocation: `${SITE}/secret-key.txt`,
+      urlList: [`${SITE}/new`, `${SITE}/b`],
+    },
   ])
-  assert.match(
-    log,
-    /^indexnow: own\.example result: submitted 2 URLs \(4 new, 1 updated; 3 noindex or non-200 excluded; submit: api\.indexnow\.org status 200, www\.bing\.com status 200\)$/m,
-  )
+  assert.match(log, /result: submitted 2 URLs \(4 new, 1 updated; 3 noindex or non-200 excluded\)/)
 })
 
 test('noindex meta is read as HTML attributes, whatever the spacing and quoting', () => {
@@ -216,7 +231,57 @@ test('caps the submission at the limit and says so in the log', async () => {
   const { result, log } = await run({ before, limit: 3, fetchImpl })
   assert.deepEqual(result, { status: 'submitted', count: 3 })
   assert.deepEqual(posts[0].urlList, [`${SITE}/p1`, `${SITE}/p2`, `${SITE}/p3`])
-  assert.match(log, /8 changed URLs exceed the limit of 3, submitting the first 3 only/)
+  assert.match(log, /5 changed URLs exceed the limit of 3 and are left out/)
+})
+
+test('warns about the limit only when URLs are really left out', async () => {
+  const release = (count, noindex = []) => {
+    const paths = Array.from({ length: count }, (_, i) => `/p${i}`)
+    const { fetchImpl, posts } = site({
+      maps: { '/en.xml': urlset(...paths.map((path) => url(path))) },
+      noindex,
+    })
+    const before = { children: [`${SITE}/en.xml`], urls: { [`${SITE}/old`]: '' } }
+    return run({ before, fetchImpl }).then((outcome) => ({ ...outcome, posts }))
+  }
+  // 恰好 50 个；51 个里 1 个 noindex、其余 50 个全部提交：都没有剩余，不提示补交
+  for (const { result, log, posts } of [await release(50), await release(51, ['/p0'])]) {
+    assert.deepEqual(result, { status: 'submitted', count: 50 })
+    assert.equal(posts[0].urlList.length, 50)
+    assert.doesNotMatch(log, /exceed the limit|submit-indexnow\.mjs full/)
+  }
+  const over = await release(51)
+  assert.deepEqual(over.result, { status: 'submitted', count: 50 })
+  assert.match(over.log, / 1 changed URLs exceed the limit of 50 and are left out/)
+})
+
+test('no limit warning when nothing was submitted: rejected, or out of time before sending', async (t) => {
+  const maps = { '/en.xml': urlset(...Array.from({ length: 51 }, (_, i) => url(`/p${i}`))) }
+  const before = { children: [`${SITE}/en.xml`], urls: { [`${SITE}/old`]: '' } }
+  const noWarning = /exceed the limit|submit-indexnow\.mjs full/
+
+  const rejected = await run({ before, fetchImpl: site({ maps, post: 500 }).fetchImpl })
+  assert.deepEqual(rejected.result, { status: 'failed', count: 0 })
+  assert.match(rejected.log, /submitted 0 URLs \(.*submit: indexnow status 500\)/)
+  assert.doesNotMatch(rejected.log, noWarning)
+
+  // 第 50 个页面开始确认时把时钟拨过截止时间：已凑满 50 个，但来不及发送
+  const realNow = Date.now
+  let offset = 0
+  t.mock.method(Date, 'now', () => realNow() + offset)
+  const { fetchImpl, posts, pages } = site({ maps })
+  const late = await run({
+    before,
+    fetchImpl: async (...args) => {
+      const response = await fetchImpl(...args)
+      if (pages.length >= 50) offset = 600_000
+      return response
+    },
+  })
+  assert.deepEqual(late.result, { status: 'failed', count: 0 })
+  assert.equal(posts.length, 0)
+  assert.match(late.log, /submit: time budget used up before sending/)
+  assert.doesNotMatch(late.log, noWarning)
 })
 
 test('sitemaps that are not complete XML are rejected', () => {
@@ -312,7 +377,10 @@ test('every failure logs the site, the step and the reason', async () => {
 
   const noKey = await run({ before, key: '', fetchImpl })
   assert.deepEqual(noKey.result, { status: 'skipped', count: 0 })
-  assert.match(noKey.log, /own\.example result: submitted 0 URLs \(INDEXNOW_KEY not set\)/)
+  assert.match(
+    noKey.log,
+    /own\.example result: submitted 0 URLs \(INDEXNOW_KEY not set or not 8-128 letters, digits or dashes\)/,
+  )
 
   const noSnapshot = await run({ before: undefined, fetchImpl })
   assert.match(noSnapshot.log, /submitted 0 URLs \(snapshot: no pre-deploy sitemap snapshot/)
@@ -324,21 +392,7 @@ test('every failure logs the site, the step and the reason', async () => {
   assert.deepEqual(rejected.result, { status: 'failed', count: 0 })
   assert.match(
     rejected.log,
-    /warning: indexnow: own\.example result: submitted 0 URLs \(1 new, 0 updated; submit: api\.indexnow\.org status 500, www\.bing\.com status 500\)/,
-  )
-
-  // 只有一个端点失败：地址已由另一个端点收下，记为已提交，但整行告警并写出失败端点的状态码
-  const partial = await run({
-    before,
-    fetchImpl: site({
-      maps: { '/en.xml': urlset(url('/a'), url('/new')) },
-      post: { 'www.bing.com': 500 },
-    }).fetchImpl,
-  })
-  assert.deepEqual(partial.result, { status: 'submitted', count: 1 })
-  assert.match(
-    partial.log,
-    /warning: indexnow: own\.example result: submitted 1 URLs \(1 new, 0 updated; submit: api\.indexnow\.org status 200, www\.bing\.com status 500\)/,
+    /warning: indexnow: own\.example result: submitted 0 URLs \(1 new, 0 updated; submit: indexnow status 500\)/,
   )
 
   const hung = await run({
@@ -350,7 +404,7 @@ test('every failure logs the site, the step and the reason', async () => {
   assert.deepEqual(hung.result, { status: 'unknown', count: 0 })
   assert.match(
     hung.log,
-    /own\.example result: submission result unknown \(1 new, 0 updated; submit: api\.indexnow\.org no response \(timed out\), www\.bing\.com no response \(timed out\), result unknown\)/,
+    /own\.example result: submission result unknown \(1 new, 0 updated; submit: no response \(timed out\), result unknown\)/,
   )
 })
 
@@ -446,12 +500,9 @@ test('the time budget covers sending: no response before the deadline is reporte
     fetchImpl,
   })
   assert.ok(Date.now() - started < 400, `took ${Date.now() - started}ms`)
-  assert.equal(posts.length, 2)
+  assert.equal(posts.length, 1)
   assert.deepEqual(result, { status: 'unknown', count: 0 })
-  assert.match(
-    log,
-    /submission result unknown .*submit: api\.indexnow\.org no response \(timed out\)/,
-  )
+  assert.match(log, /submission result unknown .*submit: no response \(timed out\)/)
 })
 
 test('round 3: XML syntax errors in either sitemap make the whole site submit 0', async () => {
@@ -570,22 +621,5 @@ test('changedUrls: same instant rewritten in another time zone is not an update'
       { 'https://a.example/x': '2026-12-09T00:30:00Z' },
     ),
     { added: [], updated: [] },
-  )
-})
-
-test('the key is trimmed at the submission boundary; blank keys count as not set', async () => {
-  const { fetchImpl, posts } = site({ maps: { '/en.xml': urlset(url('/a'), url('/new')) } })
-  const before = { children: [`${SITE}/en.xml`], urls: { [`${SITE}/a`]: '' } }
-  const { result } = await run({ before, key: ' secret-key\n', fetchImpl })
-  assert.deepEqual(result, { status: 'submitted', count: 1 })
-  for (const body of posts) {
-    assert.equal(body.key, 'secret-key')
-    assert.equal(body.keyLocation, `${SITE}/secret-key.txt`)
-  }
-  const blank = await run({ before, key: '  ', fetchImpl })
-  assert.deepEqual(blank.result, { status: 'skipped', count: 0 })
-  assert.deepEqual(
-    await submitIndexNow({ baseUrl: SITE, key: ' \t', fetchImpl, write: () => {} }),
-    { status: 'skipped' },
   )
 })

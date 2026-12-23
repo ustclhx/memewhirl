@@ -1,16 +1,12 @@
-/**
- * IndexNow 密钥文件（docs/analytics.md §6）。协议的默认校验地址是站点根目录的 `/<密钥>.txt`，
- * 必应站长平台也只查这个地址；`/indexnow.txt` 保留给旧的 keyLocation。
- */
+import { indexNowKey, type TemplateConfig } from '@memewhirl/config'
 
-/** 运行时配置的密钥；未配置或只有空白时为 undefined */
-export function indexNowKey(raw: string | undefined): string | undefined {
-  return raw?.trim() || undefined
-}
+type IndexNowEnv = Parameters<typeof indexNowKey>[0]
 
-/** 密钥文件响应：正文就是密钥，与 /indexnow.txt 相同的类型和缓存头 */
-export function indexNowKeyFile(key: string): Response {
-  return new Response(key, {
+/** 密钥文件响应：正文只有密钥；没有可用密钥时 404 */
+export function indexNowKeyResponse(request: Request, env: IndexNowEnv): Response {
+  const key = indexNowKey(env)
+  if (!key) return new Response('Not Found', { status: 404 })
+  return new Response(request.method === 'HEAD' ? null : key, {
     headers: {
       'content-type': 'text/plain; charset=utf-8',
       'cache-control': 'public, max-age=300',
@@ -19,43 +15,34 @@ export function indexNowKeyFile(key: string): Response {
 }
 
 /**
- * 请求的原始路径是否正好是 `/<密钥>.txt`。按原始路径逐字比较，不解码、不忽略大小写：
- * 编码或大小写变体、带语言前缀的地址都不算，交给站点的 404。
+ * IndexNow 标准密钥文件 `/<密钥>.txt`（docs/analytics.md §6）。原始路径与密钥逐字相同才返回，
+ * 不解码、不忽略大小写；其余返回 null，由后续处理得到与其他不存在地址相同的 404。
+ * 在两个入口的动态处理里判断而不建路由：不进入浏览器端路由表，也不与项目的根级动态路由争抢 `.txt` 地址。
  */
-export function isIndexNowKeyPath(pathname: string, key: string): boolean {
-  return pathname === `/${key}.txt`
-}
-
-/** 有固定路由的 .txt 地址，请求日志照常记录 */
-const FIXED_TXT = new Set(['robots', 'llms', 'indexnow'])
-
-/** 先解码再比较，解码失败时用原值；只用于日志脱敏判定，不影响路由的逐字匹配 */
-function decodedPath(pathname: string): string {
-  try {
-    return decodeURIComponent(pathname)
-  } catch {
-    return pathname
-  }
+export function indexNowKeyFile(
+  request: Request,
+  config: Pick<TemplateConfig, 'marketing'>,
+  env: IndexNowEnv,
+): Response | null {
+  if (!config.marketing.enabled || (request.method !== 'GET' && request.method !== 'HEAD'))
+    return null
+  const key = indexNowKey(env)
+  return key && new URL(request.url).pathname === `/${key}.txt`
+    ? indexNowKeyResponse(request, env)
+    : null
 }
 
 /**
- * 请求日志与错误上报里的路径：解码并忽略大小写后形如 `/<密钥字符>.txt`（可带语言前缀与尾斜杠）的地址
- * 一律记作路由模板，不把实际文件名（可能就是密钥或它的变体）写进日志；固定 .txt 地址与其他路径原样返回。
+ * 请求日志与错误上报里的路径：形如 `/<密钥>.txt` 的地址（含大小写、百分号编码、语言前缀与尾斜杠变体，
+ * 不论是否为当前密钥）一律记作 `/{key}.txt`；`/indexnow.txt` 与其他路径原样返回。
  */
-export function requestLogPath(pathname: string): string {
-  const match = /^(?:\/[^/]+)?\/([A-Za-z0-9-]+)\.txt\/?$/i.exec(decodedPath(pathname))
-  return match?.[1] !== undefined && !FIXED_TXT.has(match[1].toLowerCase())
-    ? '/{key}.txt'
-    : pathname
-}
-
-/** 完整地址版：只替换路径部分，协议、域名不变；不是合法地址时原样返回 */
-export function requestLogUrl(url: string): string {
+export function requestLogPath(path: string): string {
+  let decoded = path
   try {
-    const parsed = new URL(url)
-    const path = requestLogPath(parsed.pathname)
-    return path === parsed.pathname ? url : `${parsed.origin}${path}`
+    decoded = decodeURIComponent(path)
   } catch {
-    return url
+    // 非法编码按原文判断
   }
+  const name = /^(?:\/[^/]+)?\/([a-z0-9-]{8,128})\.txt\/*$/i.exec(decoded)?.[1]
+  return name && name.toLowerCase() !== 'indexnow' ? '/{key}.txt' : path
 }

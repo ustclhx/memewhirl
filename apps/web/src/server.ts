@@ -2,6 +2,7 @@
 // 每个请求先经项目闸门（server/project-gate.ts，项目自有），再查预渲染静态资源，命中直接返回；
 // 其余请求在交给 TanStack Start 处理之前校验环境变量与核心绑定，缺失或非法时返回 500。
 // 启用插件声明的绑定按插件单独校验，缺失只让该插件入口返回 503（env.ts）。
+// IndexNow 密钥文件（features/seo/indexnow-key.ts）在公开 API 闸之后、Start 之前返回。
 // /admin/** 的请求先经角色守卫，非 admin 与不存在的页面得到相同的 404（features/admin/gate.ts）。
 // 之后由 Paraglide 按 URL 前缀 / Cookie 确定本次请求的语言（features/i18n/routing.ts）。
 // 每个请求先建立日志上下文（新生成的 UUIDv7 请求 ID，附 Cloudflare 的 cf-ray 便于对照平台日志），
@@ -50,7 +51,7 @@ import {
 } from './features/notifications/operations.ts'
 import { createPluginAiWorkflow, runPluginFetch } from './features/plugins/extensions.ts'
 import { noindexRobotsResponse, searchIndexingAllowed } from './features/seo/indexing.ts'
-import { requestLogPath } from './features/seo/indexnow-key.ts'
+import { indexNowKeyFile, requestLogPath } from './features/seo/indexnow-key.ts'
 import { isAuthPagePath } from './features/seo/metadata.ts'
 import workerPlugins from './plugins.worker.gen.ts'
 import { withSecurityNonce } from './security-context.server.ts'
@@ -84,6 +85,7 @@ const worker = instrumentWeb({
       async () =>
         (await runPluginFetch(workerPlugins, request, env, ctx)) ??
         gatePublicApiRequest(request, templateConfig) ??
+        indexNowKeyFile(request, templateConfig, env) ??
         (await withRequestedPath(request, async () =>
           localized(gateLocaleRequest(await gateAdminRequest(request, getWebRuntime()))),
         )),
@@ -171,7 +173,7 @@ async function logged(request: Request, handle: () => Promise<Response>): Promis
   const started = Date.now()
   const { method } = request
   const pathname = new URL(request.url).pathname
-  // 密钥文件地址只记路由模板，不把密钥写进日志
+  // 密钥文件地址只记模板，不把密钥写进日志
   const path = requestLogPath(pathname)
   try {
     const handled = await handle()

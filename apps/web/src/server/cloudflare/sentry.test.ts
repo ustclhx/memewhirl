@@ -73,27 +73,24 @@ it('>=500 AppError 仍向 Cloudflare Sentry 上报', () => {
   expect(mocks.capture).toHaveBeenCalledWith(error, expect.any(Object))
 })
 
-it('上报前把 IndexNow 密钥文件地址换成路由模板，其他路径保持原样', () => {
-  const key = 'fake0key0for0tests0123'
+it('上报前把 IndexNow 密钥文件地址换成模板，其他路径不变', () => {
   vi.stubGlobal('__APP_VERSION__', 'test')
   expect(sentryOptions({} as Cloudflare.Env).beforeSend).toBe(webBeforeSend)
-  for (const path of [`/${key}.txt`, `/${key}.TXT`, `/%66${key.slice(1)}.txt`, `/ko/${key}.txt/`]) {
-    const event = webBeforeSend({
+  const key = 'fake0key0for0tests0123'
+  const send = (path: string) =>
+    webBeforeSend({
       type: undefined,
       transaction: `GET ${path}`,
       request: { method: 'GET', url: `https://own.example${path}?a=1` },
     })
-    expect(JSON.stringify(event), path).not.toContain(key)
+  for (const path of [`/${key}.txt`, `/${key}.TXT`, `/zh/${key}.txt/`]) {
+    const event = send(path)
+    expect(JSON.stringify(event).toLowerCase()).not.toContain(key)
     expect(event.request?.url).toBe('https://own.example/{key}.txt')
     expect(event.transaction).toBe('GET /{key}.txt')
   }
-  for (const path of ['/robots.txt', '/app/memes/123', '/api/ai/chat']) {
-    const event = webBeforeSend({
-      type: undefined,
-      transaction: `GET ${path}`,
-      request: { method: 'GET', url: `https://own.example${path}` },
-    })
-    expect(event.request?.url).toBe(`https://own.example${path}`)
-    expect(event.transaction).toBe(`GET ${path}`)
+  for (const path of ['/robots.txt', '/api/ai/chat']) {
+    expect(send(path).request?.url).toBe(`https://own.example${path}`)
+    expect(send(path).transaction).toBe(`GET ${path}`)
   }
 })

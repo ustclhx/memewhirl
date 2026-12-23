@@ -73,19 +73,23 @@
 - **THEN** 不包含 `/app`、`/admin` 与 `/api`
 
 ### Requirement: IndexNow 提交
-配置 IndexNow 密钥后，站点 SHALL 在根目录的 `/<密钥>.txt` 与 `/indexnow.txt` 公开该密钥，生产发布后 SHALL 以 `/<密钥>.txt` 为 keyLocation，把站点地图中的本站地址同时提交给 IndexNow 公共端点与必应端点；任一端点提交失败 MUST NOT 使发布失败。文件名与密钥不完全相同的 `/<名称>.txt` MUST 返回站点的 404 页。未配置时两个地址 MUST 返回 404，MUST NOT 提交。密钥 MUST NOT 写入仓库。
+配置 IndexNow 密钥后，站点 SHALL 在根目录的 `/<密钥>.txt` 与 `/indexnow.txt` 公开该密钥，生产发布后 SHALL 以 `/<密钥>.txt` 为 keyLocation 提交这一版新增、lastmod 变化或首次带上 lastmod 的本站地址，只提交给一个 IndexNow 端点；提交失败 MUST NOT 使发布失败。同一部署的全部域名 SHALL 共用这一密钥。变化的地址超过每站上限时 SHALL 告警，写明超出的地址不会在后续发布自动补交以及手动补交的命令。未配置或文件名与密钥不完全相同时 MUST 返回 404；未配置时 MUST NOT 提交。密钥 MUST NOT 写入仓库，密钥文件路径 MUST NOT 出现在应用请求日志与错误上报中。
 
 #### Scenario: 未配置密钥
 - **WHEN** 没有配置 `INDEXNOW_KEY`
-- **THEN** `/indexnow.txt` 与任何 `/<名称>.txt` 返回 404，发布步骤跳过提交
+- **THEN** `/indexnow.txt` 与任何 `/<名称>.txt` 密钥文件地址返回 404，发布步骤跳过提交
 
 #### Scenario: 标准密钥文件
-- **WHEN** 配置了 `INDEXNOW_KEY`，请求 `/<密钥>.txt`
-- **THEN** 返回 200、`text/plain; charset=utf-8`，正文为密钥；文件名的大小写或编码与密钥不同则返回 404
+- **WHEN** 配置了密钥并请求任一域名的 `/<密钥>.txt`
+- **THEN** 返回 200 与 `text/plain; charset=utf-8`，正文只有密钥；请求日志中的路径为 `/{key}.txt`
+
+#### Scenario: 首次带上 lastmod
+- **WHEN** 已有页面在部署前没有 lastmod、部署后有
+- **THEN** 这些页面在这一版提交一次（受每站上限约束），之后日期不变的发布不再提交；日期消失不触发提交
 
 #### Scenario: 提交失败
-- **WHEN** IndexNow 公共端点或必应端点返回错误
-- **THEN** 分别记录各端点状态码并告警，发布继续
+- **WHEN** IndexNow 服务返回错误
+- **THEN** 记录警告，发布继续
 
 ### Requirement: 插件附加站点地图
 已启用插件 SHALL 能声明附加站点地图地址；robots 规则 MUST 列出主站点地图与所有附加站点地图。主站点地图与附加站点地图的地址合集 MUST 等于可索引公开页面的集合，同一地址 MUST NOT 同时出现在两者中。插件未启用时其站点地图地址 MUST NOT 出现在 robots 中。
