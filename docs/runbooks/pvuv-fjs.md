@@ -60,14 +60,15 @@ pvuv.ai 的统计脚本 `https://www.pvuv.ai/f.js` 是远程脚本，随时可�
    - **传输方式**：发送仍只用全局 `fetch(api + "/in", { body: JSON 字符串 })` 与 `navigator.sendBeacon(api + "/in", JSON 字符串)`。
      出现 XHR、图片、iframe、WebSocket、`fetchLater`、新的上报路径等，要先在传输闸里处理，再更新哈希。
    - **加载其他脚本**：f.js 按自身地址拼出、再插入页面的脚本。12-20 版在页面有 `[data-pvuv-slot]`（或 `data-<data-ns>-slot`）时
-     从 f.js 所在主机加载未复核的 `fs.js`；传输闸不拦它。`scripts/check-pvuv-slot.mjs`（在 `pnpm check` 中）只拦已覆盖写法的已跟踪源码，
+     从 f.js 所在主机加载未复核的 `fs.js`（部分自动化访问、带 `__pvhp=1` 的访问和已缓存判定为机器人或爬虫的访客除外）；传输闸不拦它。`scripts/check-pvuv-slot.mjs`（在 `pnpm check` 中）只拦已覆盖写法的已跟踪源码，
      其余写法靠人工复核。它扫描可渲染的源码、文案、内容与 raw import 的 html 片段，认标签属性、属性名字符串（含 `*Attribute()` 里不带插值的模板字面量）、
      选择器里直接写出的完整属性名与 `dataset` 直接赋值；项目不动态构造 pvuv 广告位属性，运行时拼出的属性名不在覆盖范围内。
      加载器设置命名空间只认 `setAttribute('data-ns', '<字面量>')`，其他写法会被它拒绝。已知限制：经 `Object.assign` 写 `dataset`
      （如 `Object.assign(el.dataset, { ns: 'x' })` 或 `{ pvuvSlot: 'a' }`）设命名空间或广告位识别不了，复核时人工确认没有这种写法；
      JSX `title` 等属性值或正文、文案里恰好等于属性名的字符串、被注释掉的标签可能误报，误报时改写法或加说明。
      会漏报的少见写法（复核时人工确认）：JSX 属性值以反斜杠结尾时其后的标记；JSON 字符串里转义引号的 HTML 属性
-     （如 `"<div data-pvuv-slot=\"x\">"`）；嵌套 JSX 正文带撇号时外层的标记；`setAttribute (` 括号前有空格或首参前有注释的无插值模板字面量。
+     （如 `"<div data-pvuv-slot=\"x\">"`）；嵌套 JSX 正文带撇号时外层的标记；`setAttribute (` 括号前有空格或首参前有注释的无插值模板字面量；
+     无插值模板字面量作对象键再展开到 JSX（如 ``{...{[`data-pvuv-slot`]: "x"}}``）。
      巡检脚本的 `KNOWN_EXTRA_SCRIPTS` 辅助检查只提示新的 `new URL()` 字面量首参，不能代替通读：复核时还要确认每个额外脚本的触发条件、地址来源和插入方式，触发条件变了要同步改标记检查。
    - **事件字段**：事件构造函数（压缩名每版不同，12-20 版是美化件第 895 行的 `T()`）构造的顶层字段与 `pvuv-rewrite.ts` 的 `PVUV_KNOWN_FIELDS` 一致；新字段默认会被改写函数删除，需要保留时加进白名单，
      并确认它不含地址。
