@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { STATIC_BYPASS_PATHS } from '../../scripts/static-headers.ts'
+import { STATIC_FILES } from '../../src/server/static-files.ts'
+import { expectStaticFileCaching } from '../static-cache.ts'
 
 /**
  * 认证页 fieldset 在 hydration 前保持 disabled。发布刚生效时曾两次出现 30 秒内未 hydration
@@ -58,6 +59,11 @@ test('定价页渲染', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 })
 
+test('存在的脚本缓存一年，不存在的脚本 404 且不缓存', async ({ request }) => {
+  test.setTimeout(120_000)
+  await expectStaticFileCaching(request)
+})
+
 // 本项目公开预发用真实 Turnstile 站点（只允许 staging.memewhirl.com），无头浏览器过不了挑战：
 // 发布冒烟只检查注册页可用、人机验证脚本真的加载并渲染了组件；真实注册到个人空间与注销在合并后人工验证，
 // 自动注册放在隔离测试环境（auth-oauth-pending、auth-email 等集成测试）。
@@ -100,12 +106,12 @@ test('登录页有邮箱入口，谷歌凭据待建时没有谷歌入口', async
   await expect(page.getByText('Continue with Google')).toHaveCount(0)
 })
 
-// 预发永远不收录（features/seo/indexing.ts）：robots.txt 禁止全站，页面和所有绕过 Worker 的静态路径（含其 404）都带 noindex。
-test('预发不收录：robots.txt 禁止全站，页面与静态 404 都带 noindex 响应头', async ({ request }) => {
+// 预发永远不收录（features/seo/indexing.ts）：robots.txt 禁止全站，页面和登记的静态文件（目录查其 404，单个文件查文件本身）都带 noindex。
+test('预发不收录：robots.txt 禁止全站，页面与静态文件都带 noindex 响应头', async ({ request }) => {
   const robots = await request.get('/robots.txt')
   expect(robots.status()).toBe(200)
   expect(await robots.text()).toBe('User-agent: *\nDisallow: /\n')
-  const paths = ['/', ...STATIC_BYPASS_PATHS.map((path) => path.replace('*', '__smoke_missing'))]
+  const paths = ['/', ...STATIC_FILES.map((path) => path.replace('*', '__smoke_missing'))]
   for (const path of paths) {
     const response = await request.get(path, { maxRedirects: 0 })
     expect(response.headers()['x-robots-tag'], path).toContain('noindex')

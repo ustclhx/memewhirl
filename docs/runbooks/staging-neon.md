@@ -76,7 +76,7 @@ psql "$NEON_APP_URL" -X -c "select p.key, pp.provider, pp.amount, pp.currency, p
 先核对本项目已有资源名称与归属。创建 `memewhirl-staging-neon`（关闭缓存）与 `memewhirl-staging-neon-cached`（`max_age=60`），两者均连接 app、`memewhirl_staging`、非 pooled 直连与 TLS。通过已授权的 Cloudflare 控制台输入受保护连接；或使用请求体与授权头经 stdin 传入的 API 流程，连接串不进入 argv、输出或历史。回读仅记录资源 ID 与缓存配置，填入 web/jobs 的 `env.staging.hyperdrive`；缓存与非缓存绑定分别为 `HYPERDRIVE_CACHED` / `HYPERDRIVE`。
 
 
-以下为获准手动发布时的参考；日常发布走 §4 流水线。先将 `STAGING_URL` 设为本项目的实际 HTTPS URL。
+以下为获准手动发布时的参考；日常发布走 §4 流水线。先将 `STAGING_URL` 设为本项目的实际 HTTPS URL。web 的 `deploy:staging` 先跑完整的 `build`（含产物检查），有一项不通过就不发布。
 
 ```sh
 pnpm --filter @memewhirl/jobs deploy:staging

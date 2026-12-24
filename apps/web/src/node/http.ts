@@ -11,6 +11,7 @@ import {
 } from '../features/analytics/first-touch-region.ts'
 import { searchIndexingAllowed } from '../features/seo/indexing.ts'
 import { withSecurityHeaders, withStaticSecurityHeaders } from '../security-headers.ts'
+import { isStaticFile } from '../server/static-files.ts'
 import { templateConfig } from '../server/template-config.ts'
 import { captureNodeError, type NodeWebObserver } from './observer-context.ts'
 import { attachWebRuntime } from './request-runtime.ts'
@@ -21,6 +22,12 @@ const previewMetadata = createNodeRequestMetadata([])
 let resources: Awaited<ReturnType<typeof createNodeWebProcess>> | undefined
 let stopping = false
 let observer: NodeWebObserver | undefined
+
+function withoutCache(response: Response): Response {
+  const headers = new Headers(response.headers)
+  headers.set('cache-control', 'no-store')
+  return new Response(response.body, { status: response.status, headers })
+}
 
 /** Nitro preview 导入同一 fetch，但不会执行下面的生产 listen 分支。 */
 export async function fetch(request: ServerRequest): Promise<Response> {
@@ -60,7 +67,10 @@ export async function fetch(request: ServerRequest): Promise<Response> {
   if (new URL(request.url).pathname.endsWith('.map'))
     return new Response('Not Found', {
       status: 404,
-      headers: withSecurityHeaders({ 'x-request-id': meta.requestId }, security),
+      headers: withSecurityHeaders(
+        { 'x-request-id': meta.requestId, 'cache-control': 'no-store' },
+        security,
+      ),
     })
   const release = resources?.background.beginRequest()
   let handlerDone = false
@@ -92,7 +102,10 @@ export async function fetch(request: ServerRequest): Promise<Response> {
         const nativeRequest = new Request(request.url, init)
         attachWebRuntime(nativeRequest, resources?.requestRuntime(meta) ?? prerenderRuntime(meta))
         try {
-          const response = await nitroApp.fetch(nativeRequest)
+          const handled = await nitroApp.fetch(nativeRequest)
+          // Nitro 按路径给 /assets/ 加一年缓存，不分状态码；取不到的文件不能让浏览器记住（server/static-files.ts）
+          const response =
+            handled.status >= 400 && isStaticFile(nativeRequest) ? withoutCache(handled) : handled
           // SSR 已授权本请求的 nonce；Nitro 静态资源（含预渲染首页）在这里补头与内容哈希。
           if (response.headers.has('Content-Security-Policy-Report-Only')) return response
           const secured = await withStaticSecurityHeaders(response, security)

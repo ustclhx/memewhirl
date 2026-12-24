@@ -41,7 +41,10 @@ vi.mock('../../features/i18n/request.server.ts', () => ({
 import node from '../../server.node.ts'
 import cloudflare from '../../server.ts'
 
-afterEach(() => vi.resetAllMocks())
+afterEach(() => {
+  vi.resetAllMocks()
+  vi.unstubAllEnvs()
+})
 
 function assertHeaders(response: Response, https: boolean) {
   expect(response.headers.get('x-request-id')).toBe(mocks.meta.requestId)
@@ -138,6 +141,8 @@ it.each([
   ['GP', true],
   ['US', false],
 ] as const)('%s 访客收到按本次请求处理的预渲染首页', async (country, blocked) => {
+  // Vitest 里 DEV 默认为 true；测线上查找预渲染页的方式
+  vi.stubEnv('DEV', false)
   const html = '<!DOCTYPE html><html lang="en"><body>Home</body></html>'
   const assetHeaders = {
     'content-type': 'text/html',
