@@ -49,6 +49,14 @@ export default defineConfig({
   use: {
     baseURL: remoteURL || `http://localhost:${webPort}`,
     trace: 'retain-on-failure',
+    // 本地用例不向真实的 Cloudflare 统计上报（template.config.ts 填了正式站的标识）
+    ...(!remoteURL && {
+      launchOptions: {
+        args: [
+          '--host-resolver-rules=MAP cloudflareinsights.com 127.0.0.1:9,MAP *.cloudflareinsights.com 127.0.0.1:9',
+        ],
+      },
+    }),
   },
   projects: stagingURL
     ? [

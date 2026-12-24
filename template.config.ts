@@ -168,6 +168,9 @@ export default defineTemplateConfig({
     guides: false,
   },
   analytics: {
+    // Cloudflare Web Analytics 的公开站点标识（会出现在页面里），由模板控制加载：带令牌的地址不加载。
+    // Cloudflare 后台这个站点须保持手动安装，自动注入会绕过这层控制（docs/analytics.md「带令牌的地址」）
+    cloudflareToken: 'f89c60f6747f47149095dec3917ad073',
     pvuvSites: 'memewhirl.com=gggWN5cg',
     plausibleDomain: '',
     plausibleHost: '',

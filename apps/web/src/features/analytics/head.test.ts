@@ -12,8 +12,14 @@ vi.mock('../app-shell/announcement-banner.tsx', () => ({ AnnouncementBanner: () 
 vi.mock('../i18n/language-controls.tsx', () => ({ LanguageControls: () => null }))
 
 import { Route } from '../../routes/__root.tsx'
-import { templateConfig } from '../../server/template-config.ts'
+import { templateConfig as projectConfig } from '../../server/template-config.ts'
 import { analyticsHeadScripts, cloudflareGuardScript } from './head.ts'
+
+// 项目填了 Cloudflare 统计令牌；这里的用例从没填的配置出发，需要时再单独填
+const templateConfig = {
+  ...projectConfig,
+  analytics: { ...projectConfig.analytics, cloudflareToken: '' },
+}
 
 const site = { domain: 'acme-staging', scriptUrl: 'https://plausible.example/js/script.manual.js' }
 
@@ -48,14 +54,17 @@ describe('分析脚本页面 head', () => {
       expect(analyticsHeadScripts(pathname, templateConfig, multi)).toEqual([])
   })
 
-  it('默认页面 head 无 PostHog 或 beacon，只有主题内联脚本（不再输出首帧语言建议脚本）', async () => {
+  it('页面 head 无 PostHog：公开页只有主题内联脚本与项目配置的 Cloudflare 统计，应用与后台只有主题脚本', async () => {
     const head = Route.options.head
     if (!head) throw new Error('Root head is missing')
     const inline = [{ children: themeInitScript() }]
     for (const pathname of ['/', '/zh/pricing', '/app/personal/chat', '/admin/users']) {
       const result = await head({ matches: [{ pathname }] } as Parameters<typeof head>[0])
-      expect(result?.scripts).toEqual(inline)
-      expect(JSON.stringify(result?.scripts)).not.toMatch(/posthog|beacon|locale-suggestion/i)
+      expect(result?.scripts).toEqual([...inline, ...analyticsHeadScripts(pathname, projectConfig)])
+      const html = JSON.stringify(result?.scripts)
+      expect(html).not.toMatch(/posthog|locale-suggestion/i)
+      const tracked = projectConfig.analytics.cloudflareToken && !/^\/(app|admin)/.test(pathname)
+      expect(html.split('beacon.min.js').length - 1, pathname).toBe(tracked ? 1 : 0)
     }
   })
 

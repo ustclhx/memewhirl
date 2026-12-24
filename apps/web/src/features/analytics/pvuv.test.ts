@@ -3,11 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../paraglide/runtime.js', () => ({ getLocale: () => 'en' }))
 
-import { templateConfig } from '../../server/template-config.ts'
+import { templateConfig as projectConfig } from '../../server/template-config.ts'
 import { analyticsHeadScripts } from './head.ts'
 import { loadPvuv, PVUV_CONFIG_ID, PVUV_EXCLUDE, pvuvHeadScript } from './pvuv.ts'
 import { resetPvuvTransportGuardForTest } from './pvuv-transport.ts'
 import { startPvuv, trackEvent } from './track.ts'
+
+// 项目填了 Cloudflare 统计令牌；这里只看 pvuv 与 Plausible 的输出
+const templateConfig = {
+  ...projectConfig,
+  analytics: { ...projectConfig.analytics, cloudflareToken: '' },
+}
 
 type Element = {
   id?: string
@@ -403,12 +409,12 @@ describe('startPvuv', () => {
     nav.globalPrivacyControl = true
     await startPvuv('/')
     nav.globalPrivacyControl = false
-    const { features } = templateConfig
-    Object.assign(templateConfig, { features: { ...features, analytics: false } })
+    const { features } = projectConfig
+    Object.assign(projectConfig, { features: { ...features, analytics: false } })
     try {
       await startPvuv('/')
     } finally {
-      Object.assign(templateConfig, { features })
+      Object.assign(projectConfig, { features })
     }
     expect(inserted()).toEqual([])
     // 头部没有配置（未配置 pvuv 的部署）时同样不插入
