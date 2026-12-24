@@ -36,17 +36,18 @@ export const STUDIO_MARKERS = ['obsession-letter', 'irisFill', 'gif.worker']
 export const EXPORT_MARKERS = ['videoBitsPerSecond', 'NETSCAPE2.0', 'gif.worker']
 
 /**
- * 四个梗页在 #64 合并后（main cef60c262）的首屏脚本 gzip，check-kling-cost-bundle.mjs 也用这一份。
- * 口径：全新检出该提交，pnpm install --frozen-lockfile 后用 Node 22（与 CI 相同）pnpm build，取本脚本打印的数；
- * gzip 由 Node 自带的 zlib 计算，换大版本会差一百多字节（同一份产物 Node 26 为 326526）。
+ * 四个梗页同步模板 0.26.0 后的首屏脚本 gzip，check-kling-cost-bundle.mjs 也用这一份。原值 326388（#64 合并后）；
+ * 0.26.0 的带令牌地址判定（shared/route-path.ts 与统计守门代码）随统计模块进每一页，同步前后实测多 1503 B，首页首屏不变。
+ * 口径：全新检出，pnpm install --frozen-lockfile 后用 Node 22（与 CI 相同）pnpm build，取本脚本打印的数；
+ * gzip 由 Node 自带的 zlib 计算，换大版本会差一百多字节。
  * 之后的新功能只许它们各多 1 KiB（路由登记、导航文字与描述）；
  * 以后梗页自身有改动、体积合理变化时，在同一 PR 里更新这里的基准并说明原因。
  */
 export const LANDING_BASELINE = {
-  'ai-dance-generator.html': 326388,
-  'ai-hug-generator.html': 326388,
-  'ai-sway-dance.html': 326388,
-  'head-bop-animation.html': 326388,
+  'ai-dance-generator.html': 328264,
+  'ai-hug-generator.html': 328264,
+  'ai-sway-dance.html': 328264,
+  'head-bop-animation.html': 328264,
 }
 export const LANDING_GROWTH_LIMIT = 1024
 
