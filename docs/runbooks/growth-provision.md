@@ -124,7 +124,7 @@ pnpm growth:provision --apply
 
 #### 从项目自有实现迁移
 
-acme 等已有自有 pvuv 代码的项目，在同一个 PR 中先删除项目自有的加载器（内联脚本或 `f.js` 标签）、它的事件调用、自有的上报改写与 CSP 项，再启用模板变量。项目自有的、路径里带令牌的公开页面，必须把路径前缀登记到 `packages/shared/src/route-path.ts` 的 `PVUV_SHARE_PATHS`：登记后这些页面不加载 pvuv、Cloudflare Web Analytics、Clarity 与 PostHog，Plausible、首触归因与 Sentry 里的路径也会脱敏。`pvuv-loader.ts` 的 `pvuvRewrite` 的 `tokenPaths` 只是 pvuv 上报正文的额外折叠规则，不会让页面停止加载统计，也不影响其他统计，不能代替登记。含地址的事件属性加到 `pvuvRewrite` 的 `urlFields`，只含站内路径的属性加到 `pathFields`。模板的实现在插入 `f.js` 前改写上报请求（`pvuv-transport.ts` 与 `pvuv-rewrite.ts` 源自 acme 的同名文件；模板 0.24.2 起改写规则加入路由段判定 `packages/shared/src/route-path.ts`，与 acme 不再相同，同步时以模板为准），并且不在敏感页加载脚本（设计说明（模板维护资料；请为本项目建立相应记录） 决策 7「敏感地址」）。两套同时存在会重复加载 `f.js`，`check-site-isolation` 发现同一页面有多个 `f.js` 来源时会报错，自有加载器也计入。
+acme 等已有自有 pvuv 代码的项目，在同一个 PR 中先删除项目自有的加载器（内联脚本或 `f.js` 标签）、它的事件调用、自有的上报改写与 CSP 项，再启用模板变量。项目自有的、路径里带令牌的公开页面，必须把路径前缀登记到 `packages/shared/src/route-path.ts` 的 `PVUV_SHARE_PATHS`：登记后这些页面不加载 pvuv、由应用加载的 Cloudflare Web Analytics、Clarity 与 PostHog（Cloudflare 后台的自动注入不受登记控制，见[带令牌的地址](../analytics.md#带令牌的地址)），Plausible、首触归因与 Sentry 里的路径也会脱敏。`pvuv-loader.ts` 的 `pvuvRewrite` 的 `tokenPaths` 只是 pvuv 上报正文的额外折叠规则，不会让页面停止加载统计，也不影响其他统计，不能代替登记。含地址的事件属性加到 `pvuvRewrite` 的 `urlFields`，只含站内路径的属性加到 `pathFields`。模板的实现在插入 `f.js` 前改写上报请求（`pvuv-transport.ts` 与 `pvuv-rewrite.ts` 源自 acme 的同名文件；模板 0.24.2 起改写规则加入路由段判定 `packages/shared/src/route-path.ts`，与 acme 不再相同，同步时以模板为准），并且不在敏感页加载脚本（设计说明（模板维护资料；请为本项目建立相应记录） 决策 7「敏感地址」）。两套同时存在会重复加载 `f.js`，`check-site-isolation` 发现同一页面有多个 `f.js` 来源时会报错，自有加载器也计入。
 
 1. 运行 `pnpm growth:provision --env production --only pvuv`，确认每个域名查到的 site ID 与自有代码中的一致。
 2. 运行 `pnpm growth:provision --env production --only pvuv --apply --write-config`，写入 `PVUV_SITES`。
