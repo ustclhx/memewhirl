@@ -64,7 +64,7 @@
 
 全站的来源策略是 `strict-origin`（`apps/web/src/security-headers.ts`，预渲染页同样带这个响应头；不经过 Worker 的静态资源由 `apps/web/public/_headers` 的 `/*` 规则补上）：不论从哪一页离开，下一页读到的来源只有域名，站外来源的归因不变。服务端函数请求在 `apps/web/src/start.ts` 单独要求完整的同源来源，语言仍按来源页判断；新增代码要读来源页地址的，也要在请求里单独指定。
 
-以上只管模板自己接入的脚本。Cloudflare 后台添加代理的域名后，默认自动注入 Web Analytics（[说明](https://developers.cloudflare.com/web-analytics/get-started/)，2026-12-23 核对），不经过这里的控制；有带令牌地址的站要在后台改成手动安装或关闭。本项目保留这份统计：`template.config.ts` 的 `analytics.cloudflareToken` 填了正式站的公开标识，后台须保持手动安装，否则自动注入会绕过上面的控制。手动安装的脚本对所有地区的访客加载，后台自动注入时的「不含欧盟访客」选项对它不起作用。
+以上只管模板自己接入的脚本。Cloudflare 后台添加代理的域名后，默认自动注入 Web Analytics（[说明](https://developers.cloudflare.com/web-analytics/get-started/)，2026-12-23 核对），不经过这里的控制；有带令牌地址的站要在后台改成手动安装或关闭。本项目不使用这份统计：正式站已有 Plausible 与 pvuv，`analytics.cloudflareToken` 留空，后台须保持关闭。
 
 邮件验证、魔法链接、订阅确认与退订、候补名单的链接都是 `/api/…` 接口，不是页面，不加载任何统计脚本；出错上报时查询参数已去掉。
 

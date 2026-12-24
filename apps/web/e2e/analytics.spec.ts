@@ -12,13 +12,12 @@ import {
 import { localePath, otherLocales } from './locales.ts'
 import { stubTurnstile } from './turnstile.ts'
 
-test('公开页面 head 不加载 PostHog，Cloudflare 统计按配置只有一个，保留首屏主题脚本', async ({
+test('默认公开页面 head 不加载 PostHog 或 Cloudflare beacon，保留首屏主题脚本', async ({
   page,
 }) => {
-  const beacons = templateConfig.analytics.cloudflareToken ? 1 : 0
   const analyticsRequests: string[] = []
   page.on('request', (request) => {
-    if (/posthog/.test(request.url())) analyticsRequests.push(request.url())
+    if (/posthog|cloudflareinsights/.test(request.url())) analyticsRequests.push(request.url())
   })
   // 带前缀的地址只取实际启用的语言（关多语言时其他前缀返回 404）
   const prefixed = otherLocales.slice(0, 1).map((locale) => localePath(locale, '/pricing'))
@@ -28,8 +27,8 @@ test('公开页面 head 不加载 PostHog，Cloudflare 统计按配置只有一�
     await expect(page.locator('head script[src*="posthog"]')).toHaveCount(0)
     await expect(
       page.locator('head script[src*="beacon"], head script[data-cf-beacon]'),
-    ).toHaveCount(beacons)
-    expect(await page.locator('head').innerHTML()).not.toMatch(/posthog/i)
+    ).toHaveCount(0)
+    expect(await page.locator('head').innerHTML()).not.toMatch(/posthog|beacon\.min\.js/i)
     expect(await page.locator('head').innerHTML()).toContain('prefers-color-scheme')
   }
   expect(analyticsRequests).toEqual([])
