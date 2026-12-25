@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { staticHeaders } from '../../../scripts/static-headers.ts'
 import { buildWranglerVar } from '../../../scripts/wrangler-vars.ts'
 import { withSecurityHeaders } from '../../security-headers.ts'
+import { STATIC_FILES } from '../../server/static-files.ts'
 import {
   NOINDEX_ROBOTS_TXT,
   NOINDEX_VALUE,
@@ -94,10 +95,10 @@ describe('整站收录开关', () => {
     expect(robots('/admin', true)).toBe(NOINDEX_VALUE)
   })
 
-  it('构建静态资源的 _headers：不收录时 /assets、分享图和字体都带 noindex, nofollow；收录时只保留分享图和字体原有的 noindex', () => {
+  it('构建静态资源的 _headers：不收录时登记的静态文件都带 noindex, nofollow；收录时只保留分享图和字体原有的 noindex', () => {
     const closed = staticHeaders(false)
     expect(closed).toMatch(/^\/assets\/\*\n(?: {2}[^\n]+\n)*? {2}X-Robots-Tag: noindex, nofollow$/m)
-    expect(closed.match(/X-Robots-Tag: noindex, nofollow/g)).toHaveLength(4)
+    expect(closed.match(/X-Robots-Tag: noindex, nofollow/g)).toHaveLength(STATIC_FILES.length)
     const open = staticHeaders(true)
     expect(open).not.toMatch(/X-Robots-Tag: noindex, nofollow/)
     expect(open.match(/X-Robots-Tag: noindex\n/g)).toHaveLength(2)

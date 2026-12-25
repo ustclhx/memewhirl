@@ -6,6 +6,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import { defineConfig, loadEnv } from 'vite'
 import { syncLocalPaymentEnv } from '../../scripts/local-payment-env.mjs'
 import templateConfig from '../../template.config.ts'
+import { devWorkerFirst } from './scripts/check-static-routing.ts'
 import { marketingPerformanceOptions } from './scripts/client-template-config.ts'
 import { ogImages } from './scripts/og-images.ts'
 import { prerenderEnvFallback } from './scripts/prerender-env.ts'
@@ -102,6 +103,8 @@ export default defineConfig(({ command, isPreview }) => {
         // 占用时 preview 起不来，预渲染首页拿到 500（Failed to fetch /: Internal Server Error）
         inspectorPort: command === 'serve' && !isPreview ? inspectorPort : false,
         config: (config) => {
+          if (command === 'serve' && !isPreview && config.assets)
+            config.assets.run_worker_first = devWorkerFirst()
           // 本地开发时 Better Auth 的 baseURL 跟随 worktree 端口。
           if (command === 'serve' || process.env.APP_URL) {
             config.vars.APP_URL = process.env.APP_URL ?? `http://localhost:${port}`
