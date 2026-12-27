@@ -7,7 +7,10 @@ import {
   organizationClient,
   twoFactorClient,
 } from 'better-auth/client/plugins'
+import { signInReturnPaths } from '../../plugins.sign-in.gen.ts'
+import { templateConfig } from '../../server/template-config.ts'
 import { forgetSignedIn } from '../i18n/home-locale.ts'
+import { localePrefix } from '../i18n/locale-url.ts'
 import { findMeme } from '../memes/config.ts'
 import { createPath } from '../memes/layout.ts'
 import { optionalUuid } from '../routing/search.ts'
@@ -105,7 +108,22 @@ function hasControlChar(value: string): boolean {
   return false
 }
 
-/** 校验回跳路径：只允许 /account、/app 或 /app/...（可带查询串），拒绝协议、//、\、控制字符、编码分隔符与片段 */
+/**
+ * 启用插件声明可在登录后回到的公开页（清单的 signInReturnPaths），可带已启用语言的前缀。
+ * 用到时才读配置：本模块被很多页面引用，加载时读取会让与登录无关的页面也依赖这些配置。
+ */
+function isPluginReturnPath(pathname: string): boolean {
+  if (signInReturnPaths.some((prefix) => pathname.startsWith(prefix))) return true
+  const { i18n } = templateConfig
+  return (
+    i18n.enabled &&
+    i18n.locales.some((locale) =>
+      signInReturnPaths.some((prefix) => pathname.startsWith(`/${localePrefix(locale)}${prefix}`)),
+    )
+  )
+}
+
+/** 校验回跳路径：只允许 /account、/app、/app/... 与启用插件声明的公开页（可带查询串），拒绝协议、//、\、控制字符、编码分隔符与片段 */
 function safeAppDestination(redirect: string): string | null {
   if (!redirect.startsWith('/') || redirect.startsWith('//')) return null
   if (redirect.includes('\\') || redirect.includes('#') || hasControlChar(redirect)) return null
@@ -119,7 +137,13 @@ function safeAppDestination(redirect: string): string | null {
   }
   if (url.origin !== REDIRECT_ORIGIN) return null
   if (ENCODED_AMBIGUOUS_PATH.test(url.pathname)) return null
-  if (url.pathname !== '/account' && url.pathname !== '/app' && !url.pathname.startsWith('/app/'))
+  const { pathname } = url
+  if (
+    pathname !== '/account' &&
+    pathname !== '/app' &&
+    !pathname.startsWith('/app/') &&
+    !isPluginReturnPath(pathname)
+  )
     return null
   return `${url.pathname}${url.search}`
 }
@@ -143,7 +167,7 @@ export function signInDestination(search: string): string {
   return safeAppDestination(redirect) ?? AFTER_SIGN_IN_PATH
 }
 
-/** 回到应用区或帐户页时接回登录页地址末尾的片段（#…）；片段不放进 redirect 查询参数 */
+/** 回到应用区、帐户页或插件公开页时接回登录页地址末尾的片段（#…）；片段不放进 redirect 查询参数 */
 export function signInCallbackURL() {
   const destination = signInDestination(window.location.search)
   const hash = window.location.hash ?? ''
