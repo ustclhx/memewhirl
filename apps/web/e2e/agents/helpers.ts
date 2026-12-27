@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { stripVTControlCharacters } from 'node:util'
 import { grant } from '@memewhirl/credits'
 import type { Database } from '@memewhirl/db'
 import { DEFAULT_FREE_FEATURES } from '@memewhirl/entitlements'
@@ -7,6 +9,7 @@ import type { UIMessage } from 'ai'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import { fixtureDb, register, simulateClientIp } from '../fixtures.ts'
 import { chooseOption } from '../select.ts'
+import { serverLogPath } from '../server-log.ts'
 
 // agents 本地 e2e 共用的步骤：注册、套餐与模型夹具、新建对话、发送消息与读取实例消息。
 
@@ -119,4 +122,23 @@ export async function modelFixture(sql: Sql) {
     grantPlan: (workspaceId: string) => grantPlan(sql, workspaceId, planId, priceId),
     disable: () => sql`update ai_model set enabled = false where id = ${modelId}`,
   }
+}
+
+export const serverLog = serverLogPath('agents-e2e')
+
+/** 本次测试开始后的服务端结构化日志（只取指定对话的事件） */
+export async function serverEvents(offset: number, conversationId: string) {
+  const log = (await readFile(serverLog)).subarray(offset).toString()
+  return stripVTControlCharacters(log)
+    .split('\n')
+    .map((line) => line.replace(/^.*?(\{"level":)/, '$1'))
+    .filter((line) => line.startsWith('{"level":'))
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line) as Record<string, unknown>]
+      } catch {
+        return []
+      }
+    })
+    .filter((entry) => entry.conversationId === conversationId)
 }
