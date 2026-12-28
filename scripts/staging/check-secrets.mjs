@@ -19,7 +19,8 @@ const paymentSecrets = [
 ]
 // RESEND_API_KEY 只有 EMAIL_TRANSPORT=resend 需要；log 与 cloudflare 通道不缺它，所以只列为可选。
 const optionalSecrets = ['RESEND_API_KEY', 'AI_GATEWAY_TOKEN', 'SENTRY_DSN']
-const webOnlyOptionalSecrets = ['INDEXNOW_KEY']
+// PVUV_INGEST_TOKEN：pvuv 爬虫上报的只写令牌，缺少时只是不上报
+const webOnlyOptionalSecrets = ['INDEXNOW_KEY', 'PVUV_INGEST_TOKEN']
 // 谷歌登录凭据：预发以 AUTH_OAUTH_PENDING 标为待开通时运行时不要求（packages/auth/src/env.ts），这里同样放行
 const googleSecrets = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']
 

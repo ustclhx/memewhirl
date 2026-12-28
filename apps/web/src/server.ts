@@ -8,6 +8,7 @@
 // 之后由 Paraglide 按 URL 前缀 / Cookie 确定本次请求的语言（features/i18n/routing.ts）。
 // 每个请求先建立日志上下文（新生成的 UUIDv7 请求 ID，附 Cloudflare 的 cf-ray 便于对照平台日志），
 // 结束时输出一行 `http.request`（@memewhirl/shared/log）。
+// 响应确定后，AI 与搜索爬虫的抓取异步报给 pvuv（features/analytics/crawler-hits.ts）。
 // 启用插件（plugins.worker.gen.ts）的 fetch 前置处理在网关与 Start 之前依次调用，返回 Response 即结束；
 // 插件入口的具名导出（Durable Object 类等）由本入口原样导出，wrangler 绑定按类名引用。
 import { type AuthEmail, parseAuthEnv, type SendAuthEmail } from '@memewhirl/auth'
@@ -35,6 +36,7 @@ import { createStartHandler } from '@tanstack/react-start/server'
 import { APIError } from 'better-auth/api'
 import { gateAdminRequest } from './features/admin/gate.ts'
 import { handleAuthRequest } from './features/admin/impersonation-http.ts'
+import { reportCrawlerHit } from './features/analytics/crawler-hits.ts'
 import { disableFirstTouch } from './features/analytics/first-touch-region.ts'
 import { createSignUpRecorder } from './features/analytics/server.ts'
 import {
@@ -97,7 +99,8 @@ const worker = instrumentWeb({
 /** 本隔离环境的缓存失败计数（跨请求累计） */
 const cacheMonitor = createCacheFailureMonitor()
 
-export default {
+/** 安全头、请求 ID 与日志上下文包住的完整处理：静态资源、环境校验、插件与 TanStack Start */
+const entry = {
   fetch(request, env, ctx) {
     // 不信任入站的 x-request-id：可被客户端伪造，且会混入他人的检索结果
     const requestMeta = createCloudflareRequestMetadata(request)
@@ -168,6 +171,17 @@ export default {
         }
       }),
     )
+  },
+} satisfies ExportedHandler<Cloudflare.Env>
+
+export default {
+  async fetch(request, env, ctx) {
+    const response = await entry.fetch(request, env, ctx)
+    // pvuv 爬虫上报：响应确定后放进 waitUntil，带真实状态码；未配置 PVUV_INGEST_TOKEN 时跳过
+    reportCrawlerHit(request, response.status, templateConfig.features.analytics, env, (pending) =>
+      ctx.waitUntil(pending),
+    )
+    return response
   },
 } satisfies ExportedHandler<Cloudflare.Env>
 

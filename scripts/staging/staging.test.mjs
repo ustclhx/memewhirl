@@ -118,6 +118,7 @@ test('optional secrets do not block an otherwise configured staging environment'
     'web optional: AI_GATEWAY_TOKEN',
     'web optional: SENTRY_DSN',
     'web optional: INDEXNOW_KEY',
+    'web optional: PVUV_INGEST_TOKEN',
     'jobs optional: RESEND_API_KEY',
     'jobs optional: AI_GATEWAY_TOKEN',
     'jobs optional: SENTRY_DSN',

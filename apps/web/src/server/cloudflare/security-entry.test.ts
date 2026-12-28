@@ -134,6 +134,66 @@ describe('Cloudflare 入口的项目闸门', () => {
   })
 })
 
+describe('Cloudflare 入口的爬虫上报', () => {
+  const env = { PVUV_SITES: 'example.test=site_test', PVUV_INGEST_TOKEN: 'ingest-token' }
+  const call = async (vars: object, path = '/', userAgent = 'ChatGPT-User/1.0') => {
+    const pending: Promise<unknown>[] = []
+    const response = await cloudflare.fetch(
+      new Request(`https://example.test${path}`, {
+        headers: { 'user-agent': userAgent },
+      }) as Parameters<typeof cloudflare.fetch>[0],
+      vars as Cloudflare.Env,
+      {
+        waitUntil: (promise: Promise<unknown>) => {
+          pending.push(promise)
+        },
+      } as unknown as ExecutionContext,
+    )
+    return { response, pending }
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['500', () => Promise.resolve(new Response('boom', { status: 500 }))],
+    ['超时', () => Promise.reject(new DOMException('timed out', 'TimeoutError'))],
+  ])('上报 %s 时页面照常 200，上报只在 waitUntil 里', async (_label, reply) => {
+    const send = vi.spyOn(globalThis, 'fetch').mockImplementation(reply)
+    mocks.projectGate.mockReturnValue(new Response('<html></html>'))
+    const { response, pending } = await call(env)
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('<html></html>')
+    expect(pending).toHaveLength(1)
+    await expect(Promise.all(pending)).resolves.toBeDefined()
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      'https://api.pvuv.ai/v1/sites/site_test/crawler_hits',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('上报的状态码取自最终响应', async () => {
+    const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'))
+    mocks.projectGate.mockReturnValue(new Response('Not Found', { status: 404 }))
+    await call(env, '/missing')
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body)).hits).toEqual([
+      expect.objectContaining({ path: '/missing', status: 404 }),
+    ])
+  })
+
+  it.each([
+    ['未配置令牌', { PVUV_SITES: env.PVUV_SITES }, '/', undefined],
+    ['访问域名未登记', { ...env, PVUV_SITES: 'other.test=site_test' }, '/', undefined],
+    ['普通浏览器', env, '/', 'Mozilla/5.0 Chrome/131.0 Safari/537.36'],
+    ['应用区', env, '/account', undefined],
+    ['静态资源', env, '/assets/missing.js', undefined],
+  ])('%s时不上报', async (_label, vars, path, userAgent) => {
+    const send = vi.spyOn(globalThis, 'fetch')
+    mocks.projectGate.mockReturnValue(new Response('<html></html>'))
+    const { pending } = await call(vars, path, userAgent)
+    expect(pending).toHaveLength(0)
+    expect(send).not.toHaveBeenCalled()
+  })
+})
+
 it.each([
   ['DE', true],
   ['GB', true],
