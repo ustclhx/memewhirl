@@ -58,7 +58,9 @@ it('日志路径：密钥文件地址及其变体只记模板，固定地址与�
     `/zh/${KEY}.TXT`,
     `/${KEY}%2etxt`,
     `/%66${KEY.slice(1)}.txt`,
-    `/%2566${KEY.slice(1)}%252Etxt`,
+    // 编码反斜杠不是分隔符，整段算一个前缀
+    `/%5Cfoo%5Cbar/${KEY}.txt`,
+    '/%5Cfoo%5Cbar/fake-key-0001.txt',
     '/0123456789.txt',
   ])
     expect(requestLogPath(path), path).toBe('/{key}.txt')
@@ -72,11 +74,4 @@ it('日志路径：密钥文件地址及其变体只记模板，固定地址与�
     '/%zz',
   ])
     expect(requestLogPath(path)).toBe(path)
-})
-
-it('当前密钥恰好是 indexnow 时，它的文件地址同样遮住；密钥不同时固定地址原样', () => {
-  for (const path of ['/indexnow.txt', '/IndexNow.txt/', '/%2569ndexnow%252Etxt'])
-    expect(requestLogPath(path, { INDEXNOW_KEY: 'indexnow' }), path).toBe('/{key}.txt')
-  expect(requestLogPath('/indexnow.txt', ENV)).toBe('/indexnow.txt')
-  expect(requestLogPath('/robots.txt', ENV)).toBe('/robots.txt')
 })

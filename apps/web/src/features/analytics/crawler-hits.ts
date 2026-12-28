@@ -1,7 +1,7 @@
 // pvuv.ai 爬虫上报（https://api.pvuv.ai/docs/crawler-sync.md，2026-12-28 核对）。
 // 浏览器脚本看不到不执行 JS 的 AI 助手与搜索引擎爬虫；Worker 在响应之后把命中的抓取异步报给 pvuv，
 // 由 pvuv 按爬虫官方 IP 段核验。上报失败、超时或未配置令牌都不影响页面响应，也不写日志。
-import { pvuvSite, resolvePlausibleSite } from '@memewhirl/config'
+import { indexNowKey, pvuvSite, resolvePlausibleSite } from '@memewhirl/config'
 import {
   isPvuvAppAreaPath,
   pvuvPrefixEnds,
@@ -52,20 +52,35 @@ export interface CrawlerReportEnv {
   INDEXNOW_KEY?: string | undefined
 }
 
+/** 非常规写法的路径统一记成这个值 */
+export const NONSTANDARD_PATH = '/{nonstandard}'
+
+/** 含百分号编码、反斜杠或点段：各层对它指向哪里的理解可能不同，不逐个还原。 */
+const isNonstandard = (path: string) => /[%\\]|(?:^|\/)\.{1,2}(?:\/|$)/.test(path)
+
+/** 请求地址里的原始路径：`new URL()` 会先消掉点段与反斜杠，这里按原文截取。 */
+const rawPath = (url: string) => /^[a-z]+:\/\/[^/\\?#]*([^?#]*)/i.exec(url)?.[1] || '/'
+
+/** 接口、内部地址与静态文件 */
+const isInternalOrAsset = (path: string) =>
+  path.startsWith('/api/') ||
+  path.startsWith('/_') ||
+  ASSET.test(path) ||
+  STATIC_FILES.some((file) => matchesPattern(file, path))
+
 /**
- * 外发路径的唯一入口：归一化、判断是否上报、脱敏都在这里，不上报时返回 null。
+ * 外发路径的唯一入口：判断是否上报、脱敏都在这里，不上报时返回 null。
+ * 是否排除按原始路径与归一化路径各判断一次，任一命中即不报；外发的值只有三种来源：
+ * 固定占位 {@link NONSTANDARD_PATH}、密钥文件模板 `/{key}.txt`、常规写法脱敏后的路径。
  * {@link CrawlerHit.path} 只接受本函数的结果，原始路径写进去过不了类型检查。
  */
 export function outboundPath(request: Request, env: CrawlerReportEnv = {}): OutboundPath | null {
+  const raw = rawPath(request.url)
   let pathname = new URL(request.url).pathname
-  // 反复解码到稳定、去掉空段与尾斜杠，编码变体与原写法同样判断；解不到底的不报
+  // 反复解码到稳定、去掉空段与尾斜杠；解不到底的不报
   const keys = pvuvRouteKeys(pathname)
   if (!keys) return null
-  const normalized = `/${keys.join('/')}`
-  if (normalized.startsWith('/api/') || normalized.startsWith('/_') || ASSET.test(normalized))
-    return null
-  // 登记为静态文件的地址缺失或带转义时会到 Worker，同样不报
-  if (isStaticFile(request) || STATIC_FILES.some((file) => matchesPattern(file, normalized)))
+  if ([raw, pathname, `/${keys.join('/')}`].some(isInternalOrAsset) || isStaticFile(request))
     return null
   // 爬虫与浏览器共用路由解析和脱敏。应用区、分享卡片图片与畸形编码路径不报（路由段按解码后小写判断）；
   // 分享页等敏感页浏览器端不加载脚本，爬虫能抓到它们，所以只折叠令牌、仍上报
@@ -76,9 +91,20 @@ export function outboundPath(request: Request, env: CrawlerReportEnv = {}): Outb
     pvuvPrefixEnds(pvuvRoute(pathname, locales), keys, '/s', locales).length > 0
   )
     pathname = pathname.replace(/\/{2,}/g, '/')
-  if (isPvuvAppAreaPath(pathname, locales, [...APP_AREA_PREFIXES, '/share-card'])) return null
-  // IndexNow 密钥文件与请求日志一样只记模板 `/{key}.txt`，不把密钥发给第三方
-  return rewritePvuvPath(requestLogPath(pathname, env), {
+  const excluded = [...APP_AREA_PREFIXES, '/share-card']
+  if (
+    isPvuvAppAreaPath(pathname, locales, excluded) ||
+    excluded.some(
+      (prefix) => pvuvPrefixEnds(pvuvRoute(raw, locales), null, prefix, locales).length > 0,
+    )
+  )
+    return null
+  if (isNonstandard(raw) || isNonstandard(pathname)) return NONSTANDARD_PATH as OutboundPath
+  // 含当前 IndexNow 密钥的路径只记模板；其余形如密钥文件的地址沿用请求日志的规则
+  const key = indexNowKey(env)?.toLowerCase()
+  const masked =
+    key && pathname.toLowerCase().includes(key) ? '/{key}.txt' : requestLogPath(pathname)
+  return rewritePvuvPath(masked, {
     tokenPaths: PVUV_TOKEN_PATHS,
     locales,
     appAreaPrefixes: APP_AREA_PREFIXES,

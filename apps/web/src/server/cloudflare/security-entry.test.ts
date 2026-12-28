@@ -12,14 +12,19 @@ vi.mock('@tanstack/react-start/server', () => ({
   createStartHandler: () => mocks.start,
   defaultStreamHandler: vi.fn(),
 }))
-vi.mock('@memewhirl/platform/cloudflare', () => ({
+vi.mock('@memewhirl/platform/cloudflare', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   createCloudflareRequestMetadata: () => mocks.meta,
 }))
-vi.mock('../../server/cloudflare/env.ts', () => ({ checkEnv: mocks.checkEnv }))
+vi.mock('../../server/cloudflare/env.ts', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  checkEnv: mocks.checkEnv,
+}))
 vi.mock('../project-gate.ts', () => ({ staticFirst: true, gateProjectRequest: mocks.projectGate }))
 vi.mock('../../server/cloudflare/sentry.ts', () => ({
   instrumentWeb: (handler: unknown) => handler,
   captureServerError: mocks.capture,
+  sentryEnabled: () => false,
 }))
 vi.mock('../../node/request-runtime.ts', () => ({
   requestWebRuntime: () => ({
@@ -112,6 +117,50 @@ describe.each(['cloudflare', 'node'] as const)('%s 响应入口安全头', (targ
       expect(await response.text()).not.toContain('private failure')
     },
   )
+})
+
+describe.each(['cloudflare', 'node'] as const)('%s 入口的请求日志', (target) => {
+  // 只为通过运行时的环境解析，值都是占位
+  const env = {
+    APP_URL: 'https://example.test',
+    BETTER_AUTH_SECRET: 'x'.repeat(40),
+    GOOGLE_CLIENT_ID: 'id',
+    GOOGLE_CLIENT_SECRET: 'secret',
+    TURNSTILE_SECRET_KEY: 'secret',
+    CACHE: { get: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    EMAIL_QUEUE: { send: vi.fn() },
+    HYPERDRIVE: { connectionString: 'postgres://u:p@localhost:5432/db' },
+    RL_AI: { limit: vi.fn() },
+    RL_AUTH: { limit: vi.fn() },
+  } as unknown as Cloudflare.Env
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['/fake-key-0001.txt', '/{key}.txt'],
+    ['/%5Cfoo%5Cbar/fake-key-0001.txt', '/{key}.txt'],
+    ['/sitemap.xml', '/sitemap.xml'],
+  ])('%s 记作 %s', async (path, logged) => {
+    const lines: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((line) => void lines.push(String(line)))
+    // Workers 自带的缓存接口，插件前置处理会取用
+    vi.stubGlobal('caches', { default: { match: vi.fn(), put: vi.fn() } })
+    mocks.checkEnv.mockReturnValue(null)
+    mocks.start.mockResolvedValue(new Response('Not Found', { status: 404 }))
+    const request = new Request(`https://example.test${path}`)
+    await (target === 'node'
+      ? node.fetch(request)
+      : cloudflare.fetch(
+          request as Parameters<typeof cloudflare.fetch>[0],
+          env,
+          {} as ExecutionContext,
+        ))
+    const line = lines.find((text) => text.includes('"http.request"')) ?? '{}'
+    expect(JSON.parse(line)).toMatchObject({ path: logged, status: 404 })
+    expect(lines.join()).not.toContain('fake-key')
+  })
 })
 
 describe('Cloudflare 入口的项目闸门', () => {

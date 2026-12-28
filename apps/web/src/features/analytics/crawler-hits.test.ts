@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { crawlerHit, reportCrawlerHit } from './crawler-hits.ts'
+import { crawlerHit, NONSTANDARD_PATH, reportCrawlerHit } from './crawler-hits.ts'
 
 const GPTBOT =
   'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.3; +https://openai.com/gptbot'
@@ -21,6 +21,28 @@ function harness(send = vi.fn(async (_url: string, _init?: RequestInit) => new R
   const pending: Promise<unknown>[] = []
   return { send, pending, waitUntil: (p: Promise<unknown>) => pending.push(p) }
 }
+
+/** 最终请求体；没有上报时为 undefined */
+function sentBody(req: Request, extra: object = {}): string | undefined {
+  const { send, waitUntil } = harness()
+  reportCrawlerHit(req, 200, 'plausible', { ...env, ...extra }, waitUntil, send as never)
+  const body = send.mock.calls[0]?.[1]?.body
+  return body === undefined ? undefined : String(body)
+}
+
+/** 最终请求体里的路径 */
+function sentPath(path: string, extra: object = {}): string | undefined {
+  const body = sentBody(request(path, GPTBOT), extra)
+  return body && JSON.parse(body).hits[0].path
+}
+
+/** Request 会规范化地址；直接给出 url 才能测到原样到达的点段与反斜杠 */
+const rawRequest = (path: string) =>
+  ({
+    method: 'GET',
+    url: `https://memewhirl.com${path}`,
+    headers: new Headers({ 'user-agent': GPTBOT }),
+  }) as Request
 
 describe('crawlerHit', () => {
   it('AI 爬虫访问页面、robots/llms/sitemap 时生成上报，字段取自请求与真实状态', () => {
@@ -52,7 +74,7 @@ describe('crawlerHit', () => {
       '/zh/pricing/',
       '/indexnow.txt',
     ])
-      expect(crawlerHit(request(path, 'ClaudeBot/1.0'), 200)?.path, path).toBe(path)
+      expect(sentPath(path, { INDEXNOW_KEY: KEY }), path).toBe(path)
     expect(crawlerHit(request('/', GPTBOT), 200)?.id).toMatch(/^.{8,64}$/)
   })
 
@@ -84,7 +106,7 @@ describe('crawlerHit', () => {
 
 describe('crawlerHit 路径去敏（与浏览器端上报同一套）', () => {
   const token = 'FakeShare-Token_00000001'
-  const pathOf = (path: string) => crawlerHit(request(path, GPTBOT), 200)?.path
+  const pathOf = (path: string) => sentPath(path)
 
   it('分享页令牌折叠，带语言前缀同样折叠', () => {
     expect(pathOf(`/s/sample/${token}`)).toBe('/s/:token')
@@ -101,8 +123,8 @@ describe('crawlerHit 路径去敏（与浏览器端上报同一套）', () => {
   })
 
   it('编码、带语言前缀与大小写变体的路由段按解码后的路由判断', () => {
-    expect(pathOf(`/%73/sample/${token}`)).toBe('/%73/:token')
-    expect(pathOf(`/zh/%73/sample/${token}`)).toBe('/zh/%73/:token')
+    expect(pathOf(`/%73/sample/${token}`)).toBe(NONSTANDARD_PATH)
+    expect(pathOf(`/zh/%73/sample/${token}`)).toBe(NONSTANDARD_PATH)
     expect(pathOf(`/ZH/S/Sample/${token}/`)).toBe('/ZH/S/:token')
     for (const path of [
       '/%61pp/fake-space',
@@ -119,7 +141,7 @@ describe('crawlerHit 路径去敏（与浏览器端上报同一套）', () => {
     expect(pathOf(`//s/sample/${token}`)).toBe('/s/:token')
     expect(pathOf(`///s/sample/${token}`)).toBe('/s/:token')
     expect(pathOf(`//zh/s/sample/${token}`)).toBe('/zh/s/:token')
-    expect(pathOf(`///%73/sample/${token}`)).toBe('/%73/:token')
+    expect(pathOf(`///%73/sample/${token}`)).toBe(NONSTANDARD_PATH)
     for (const path of ['//app/x', '/zh//app/fake-space/', `//share-card/sample/${token}.png/`])
       expect(crawlerHit(request(path, GPTBOT), 200), path).toBeNull()
   })
@@ -133,12 +155,47 @@ describe('crawlerHit 路径去敏（与浏览器端上报同一套）', () => {
     // /s 前缀之外的公开页不受影响
     expect(pathOf('/blog/s/sample/article')).toBe('/blog/s/sample/article')
     expect(pathOf('/slides/intro')).toBe('/slides/intro')
-    expect(pathOf('/blog/tags/s%2Fsample')).toBe('/blog/tags/s%2Fsample')
   })
 
-  it('标签含编码斜杠的合法博客页照常统计', () => {
-    expect(pathOf('/blog/tags/AI%2FML')).toBe('/blog/tags/AI%2FML')
-    expect(pathOf('/blog/tags/AI%5CML')).toBe('/blog/tags/AI%5CML')
+  it('含百分号编码、点段或反斜杠的路径一律只报固定占位，不带原文', () => {
+    // 前几条是审查给出的例子：编码点段、编码反斜杠
+    for (const [path, key] of [
+      ['/indexnow.txt/%252e%252e/page', 'indexnow'],
+      ['/fake-key-0001.txt/%252e%252e/page', 'fake-key-0001'],
+      ['/%5Cfoo%5Cbar/fake-key-0001.txt', undefined],
+      ['/%5Cfoo%5Cbar/fake-key-0001.txt', 'fake-key-0001'],
+      ['/%2569ndexnow.txt', 'indexnow'],
+      ['/blog/tags/AI%2FML', undefined],
+      ['/blog/標籤', undefined],
+    ] as const)
+      expect(sentPath(path, { INDEXNOW_KEY: key }), path).toBe(NONSTANDARD_PATH)
+    for (const path of [
+      '/fake-key-0001.txt/../page',
+      '/fake-key-0001.txt/./page',
+      '/blog/..',
+      '\\foo\\fake-key-0001.txt',
+      '/foo\\fake-key-0001.txt',
+    ]) {
+      const body = sentBody(rawRequest(path)) ?? ''
+      expect(JSON.parse(body).hits[0].path, path).toBe(NONSTANDARD_PATH)
+      expect(body, path).not.toContain('fake-key')
+    }
+    // 点号只是文件名或段的一部分时不算点段
+    expect(sentPath('/blog/v1.html')).toBe('/blog/v1.html')
+  })
+
+  it('内部地址按原始路径排除，归一化后像公开页也不报', () => {
+    for (const path of [
+      '/_internal%2F..%2Frobots.txt',
+      '/_internal/%252e%252e/robots.txt',
+      '/api/%252e%252e/robots.txt',
+      '/app/%252e%252e/robots.txt',
+      '/zh/admin/%252e%252e/robots.txt',
+      '/assets/%252e%252e/robots.txt',
+    ])
+      expect(sentPath(path), path).toBeUndefined()
+    for (const path of ['/_internal/../robots.txt', '/api/../robots.txt', '/account/../robots.txt'])
+      expect(sentBody(rawRequest(path)), path).toBeUndefined()
   })
 
   it('分享卡片图片入口（含尾斜杠、编码点号）不上报', () => {
@@ -153,23 +210,17 @@ describe('crawlerHit 路径去敏（与浏览器端上报同一套）', () => {
       expect(crawlerHit(request(path, GPTBOT), 200), path).toBeNull()
   })
 
-  it('IndexNow 密钥文件只记模板路径，含大小写与多重编码变体', () => {
-    for (const path of [
-      `/${KEY}.txt`,
-      `/${KEY.toUpperCase()}.TXT`,
-      `/%66${KEY.slice(1)}.txt`,
-      `/%2566${KEY.slice(1)}.txt`,
-      `/${KEY}%252Etxt`,
-    ])
-      expect(crawlerHit(request(path, GPTBOT), 200)?.path, path).toBe('/{key}.txt')
+  it('IndexNow 密钥文件只记模板路径，编码变体记固定占位', () => {
+    for (const path of [`/${KEY}.txt`, `/${KEY.toUpperCase()}.TXT`, `/zh/${KEY}.txt/`])
+      expect(sentPath(path), path).toBe('/{key}.txt')
+    for (const path of [`/%66${KEY.slice(1)}.txt`, `/${KEY}%252Etxt`])
+      expect(sentPath(path), path).toBe(NONSTANDARD_PATH)
   })
 
-  it('密钥与旧别名 /indexnow.txt 重合时遮住，密钥不同时旧别名照常上报', () => {
-    const pathWith = (path: string, key: string) =>
-      crawlerHit(request(path, GPTBOT), 200, { INDEXNOW_KEY: key })?.path
-    expect(pathWith('/indexnow.txt', 'indexnow')).toBe('/{key}.txt')
-    expect(pathWith('/%2569ndexnow.txt', 'indexnow')).toBe('/{key}.txt')
-    expect(pathWith('/indexnow.txt', KEY)).toBe('/indexnow.txt')
+  it('含当前密钥的路径都遮住，包括与旧别名重合；密钥不同时旧别名照常上报', () => {
+    for (const path of ['/indexnow.txt', '/a/b/indexnow.txt', '/indexnow.txt/page'])
+      expect(sentPath(path, { INDEXNOW_KEY: 'indexnow' }), path).toBe('/{key}.txt')
+    expect(sentPath('/indexnow.txt', { INDEXNOW_KEY: KEY })).toBe('/indexnow.txt')
   })
 
   it('外发内容不含任何写法的令牌、邮箱与密钥', () => {
@@ -195,8 +246,7 @@ describe('crawlerHit 路径去敏（与浏览器端上报同一套）', () => {
       for (const form of [secret, secret.toUpperCase(), encode(secret), encode(encode(secret))])
         for (const path of paths) {
           const url = path(form)
-          const hit = crawlerHit(request(url, GPTBOT), 200, { INDEXNOW_KEY: KEY })
-          const sent = JSON.stringify(hit).toLowerCase()
+          const sent = (sentBody(request(url, GPTBOT), { INDEXNOW_KEY: KEY }) ?? '').toLowerCase()
           expect(sent, url).not.toContain(secret.toLowerCase())
           expect(sent, url).not.toContain(form.toLowerCase())
         }
@@ -269,6 +319,7 @@ describe('reportCrawlerHit', () => {
       await expect(Promise.all(pending)).resolves.toBeDefined()
     }
   })
+
   it('计算、发送、调度同步抛错都不外传', () => {
     const boom = () => {
       throw new Error('sync')
