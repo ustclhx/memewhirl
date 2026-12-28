@@ -8,6 +8,7 @@ import {
   pvuvRoute,
   pvuvRouteKeys,
 } from '@memewhirl/shared/route-path'
+import { isStaticFile, matchesPattern, STATIC_FILES } from '../../server/static-files.ts'
 import { templateConfig } from '../../server/template-config.ts'
 import { APP_AREA_PREFIXES } from '../i18n/app-area.ts'
 import { requestLogPath } from '../seo/indexnow-key.ts'
@@ -23,9 +24,13 @@ const ASSET = /\.(?!(?:html?|txt|xml|md)$)[a-z0-9]{1,8}$/i
 /** 上报请求的超时：只占 waitUntil 的后台时间，不影响已返回的页面 */
 const TIMEOUT_MS = 3000
 
+declare const outbound: unique symbol
+/** 已归一化判断并脱敏、可以外发的路径，只由 {@link outboundPath} 产出 */
+export type OutboundPath = string & { readonly [outbound]: true }
+
 export interface CrawlerHit {
   ua: string
-  path: string
+  path: OutboundPath
   ip?: string
   status: number
   asn?: number
@@ -39,34 +44,60 @@ interface CfProperties {
   asOrganization?: unknown
 }
 
-/** 本次请求需要上报时返回一条 hit，否则返回 null。 */
-export function crawlerHit(
-  request: Request,
-  status: number,
-  now: number = Date.now(),
-  id: string = crypto.randomUUID(),
-): CrawlerHit | null {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return null
-  const ua = request.headers.get('user-agent') ?? ''
-  if (!CRAWLERS.test(ua)) return null
+export interface CrawlerReportEnv {
+  PVUV_SITE?: string | undefined
+  PVUV_SITES?: string | undefined
+  PVUV_INGEST_TOKEN?: string | undefined
+  /** 只用来把密钥文件的路径遮成 `/{key}.txt` */
+  INDEXNOW_KEY?: string | undefined
+}
+
+/**
+ * 外发路径的唯一入口：归一化、判断是否上报、脱敏都在这里，不上报时返回 null。
+ * {@link CrawlerHit.path} 只接受本函数的结果，原始路径写进去过不了类型检查。
+ */
+export function outboundPath(request: Request, env: CrawlerReportEnv = {}): OutboundPath | null {
   let pathname = new URL(request.url).pathname
-  if (pathname.startsWith('/api/') || pathname.startsWith('/_') || ASSET.test(pathname)) return null
+  // 反复解码到稳定、去掉空段与尾斜杠，编码变体与原写法同样判断；解不到底的不报
+  const keys = pvuvRouteKeys(pathname)
+  if (!keys) return null
+  const normalized = `/${keys.join('/')}`
+  if (normalized.startsWith('/api/') || normalized.startsWith('/_') || ASSET.test(normalized))
+    return null
+  // 登记为静态文件的地址缺失或带转义时会到 Worker，同样不报
+  if (isStaticFile(request) || STATIC_FILES.some((file) => matchesPattern(file, normalized)))
+    return null
   // 爬虫与浏览器共用路由解析和脱敏。应用区、分享卡片图片与畸形编码路径不报（路由段按解码后小写判断）；
   // 分享页等敏感页浏览器端不加载脚本，爬虫能抓到它们，所以只折叠令牌、仍上报
   const locales = templateConfig.i18n.locales
   // 爬虫仍按分享页归类缺类型等地址。只有 /s 会把后续路径整段折叠，可在判断前合并连续斜杠。
   if (
     pathname.includes('//') &&
-    pvuvPrefixEnds(pvuvRoute(pathname, locales), pvuvRouteKeys(pathname), '/s', locales).length > 0
+    pvuvPrefixEnds(pvuvRoute(pathname, locales), keys, '/s', locales).length > 0
   )
     pathname = pathname.replace(/\/{2,}/g, '/')
   if (isPvuvAppAreaPath(pathname, locales, [...APP_AREA_PREFIXES, '/share-card'])) return null
   // IndexNow 密钥文件与请求日志一样只记模板 `/{key}.txt`，不把密钥发给第三方
-  const path = rewritePvuvPath(requestLogPath(pathname), {
+  return rewritePvuvPath(requestLogPath(pathname, env), {
     tokenPaths: PVUV_TOKEN_PATHS,
     locales,
     appAreaPrefixes: APP_AREA_PREFIXES,
-  })
+  }) as OutboundPath
+}
+
+/** 本次请求需要上报时返回一条 hit，否则返回 null。 */
+export function crawlerHit(
+  request: Request,
+  status: number,
+  env: CrawlerReportEnv = {},
+  now: number = Date.now(),
+  id: string = crypto.randomUUID(),
+): CrawlerHit | null {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null
+  const ua = request.headers.get('user-agent') ?? ''
+  if (!CRAWLERS.test(ua)) return null
+  const path = outboundPath(request, env)
+  if (!path) return null
   const hit: CrawlerHit = { ua, path, status, ts: now, id }
   const ip = request.headers.get('cf-connecting-ip')
   if (ip) hit.ip = ip
@@ -76,15 +107,10 @@ export function crawlerHit(
   return hit
 }
 
-export interface CrawlerReportEnv {
-  PVUV_SITE?: string | undefined
-  PVUV_SITES?: string | undefined
-  PVUV_INGEST_TOKEN?: string | undefined
-}
-
 /**
  * 命中时把上报放进 waitUntil；未配置令牌或 site、不是爬虫页面请求时什么都不做。
  * site 与页面统计一致（pvuvSite）：PVUV_SITES 按访问域名选择，未登记的域名用 PVUV_SITE；随 features.analytics 关闭。
+ * 调用时页面响应已经生成：计算、发送、调度中的同步异常与异步失败都止于这里，不打日志，避免爬虫高峰刷屏。
  */
 export function reportCrawlerHit(
   request: Request,
@@ -94,24 +120,24 @@ export function reportCrawlerHit(
   waitUntil: (pending: Promise<unknown>) => void,
   send: typeof fetch = fetch,
 ): void {
-  const token = env.PVUV_INGEST_TOKEN?.trim()
-  if (!token) return
-  const hit = crawlerHit(request, status)
-  if (!hit) return
-  const site = crawlerSite(analytics, env, new URL(request.url).hostname)
-  if (!site) return
-  waitUntil(
-    send(`${PVUV_CRAWLER_HITS_ORIGIN}/v1/sites/${encodeURIComponent(site)}/crawler_hits`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ hits: [hit] }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
-      .then((response) => response.body?.cancel())
-      .catch(() => {
-        // 吞掉网络错误与超时：上报是附加统计，不打日志避免爬虫高峰刷屏
-      }),
-  )
+  try {
+    const token = env.PVUV_INGEST_TOKEN?.trim()
+    if (!token) return
+    const hit = crawlerHit(request, status, env)
+    if (!hit) return
+    const site = crawlerSite(analytics, env, new URL(request.url).hostname)
+    if (!site) return
+    waitUntil(
+      send(`${PVUV_CRAWLER_HITS_ORIGIN}/v1/sites/${encodeURIComponent(site)}/crawler_hits`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ hits: [hit] }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      })
+        .then((response) => response.body?.cancel())
+        .catch(() => {}),
+    )
+  } catch {}
 }
 
 function crawlerSite(

@@ -5,6 +5,7 @@ const GPTBOT =
   'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.3; +https://openai.com/gptbot'
 const CHROME =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+const KEY = 'fake-indexnow-key-0001'
 const env = { PVUV_SITE: 'site_test', PVUV_INGEST_TOKEN: 'ingest-token' }
 
 function request(path: string, ua: string, init: RequestInit = {}) {
@@ -23,7 +24,13 @@ function harness(send = vi.fn(async (_url: string, _init?: RequestInit) => new R
 
 describe('crawlerHit', () => {
   it('AI 爬虫访问页面、robots/llms/sitemap 时生成上报，字段取自请求与真实状态', () => {
-    const hit = crawlerHit(request('/pricing?ref=x', GPTBOT), 404, 1_700_000_000_000, 'abcd1234')
+    const hit = crawlerHit(
+      request('/pricing?ref=x', GPTBOT),
+      404,
+      {},
+      1_700_000_000_000,
+      'abcd1234',
+    )
     expect(hit).toEqual({
       ua: GPTBOT,
       path: '/pricing',
@@ -34,8 +41,18 @@ describe('crawlerHit', () => {
       ts: 1_700_000_000_000,
       id: 'abcd1234',
     })
-    for (const path of ['/', '/robots.txt', '/llms.txt', '/sitemap.xml', '/about.html', '/x.md'])
-      expect(crawlerHit(request(path, 'ClaudeBot/1.0'), 200)?.path).toBe(path)
+    for (const path of [
+      '/',
+      '/robots.txt',
+      '/llms.txt',
+      '/sitemap.xml',
+      '/about.html',
+      '/x.md',
+      '/obsession-animation',
+      '/zh/pricing/',
+      '/indexnow.txt',
+    ])
+      expect(crawlerHit(request(path, 'ClaudeBot/1.0'), 200)?.path, path).toBe(path)
     expect(crawlerHit(request('/', GPTBOT), 200)?.id).toMatch(/^.{8,64}$/)
   })
 
@@ -43,6 +60,23 @@ describe('crawlerHit', () => {
     expect(crawlerHit(request('/', CHROME), 200)).toBeNull()
     for (const path of ['/api/health', '/_serverFn/x', '/assets/app.js', '/a.css', '/og/x.png'])
       expect(crawlerHit(request(path, GPTBOT), 200)).toBeNull()
+    // 缺失、带转义或尾斜杠的静态文件会到 Worker，与静态文件登记（server/static-files.ts）同样判断
+    for (const path of [
+      '/assets/missing',
+      '/%61ssets/missing',
+      '/%2561ssets/missing',
+      '/og/a%2Epng',
+      '/og/a%252Epng',
+      '/memes/x',
+      '/manifest.webmanifest',
+      '/a.css/',
+      '/favicon.ico',
+      '/%5FserverFn/x',
+      '/%255FserverFn/x',
+      '//_serverFn/x',
+      '/%2561pi/health',
+    ])
+      expect(crawlerHit(request(path, GPTBOT), 200), path).toBeNull()
     expect(crawlerHit(request('/', GPTBOT, { method: 'POST' }), 200)).toBeNull()
     expect(crawlerHit(request('/', GPTBOT, { method: 'HEAD' }), 200)).not.toBeNull()
   })
@@ -119,13 +153,53 @@ describe('crawlerHit 路径去敏（与浏览器端上报同一套）', () => {
       expect(crawlerHit(request(path, GPTBOT), 200), path).toBeNull()
   })
 
-  it('IndexNow 密钥文件只记模板路径，含大小写与编码变体', () => {
-    const key = 'fake-indexnow-key-0001'
-    for (const path of [`/${key}.txt`, `/${key.toUpperCase()}.TXT`, `/%66${key.slice(1)}.txt`]) {
-      const hit = crawlerHit(request(path, GPTBOT), 200)
-      expect(hit?.path, path).toBe('/{key}.txt')
-      expect(JSON.stringify(hit).toLowerCase()).not.toContain(key.slice(1))
-    }
+  it('IndexNow 密钥文件只记模板路径，含大小写与多重编码变体', () => {
+    for (const path of [
+      `/${KEY}.txt`,
+      `/${KEY.toUpperCase()}.TXT`,
+      `/%66${KEY.slice(1)}.txt`,
+      `/%2566${KEY.slice(1)}.txt`,
+      `/${KEY}%252Etxt`,
+    ])
+      expect(crawlerHit(request(path, GPTBOT), 200)?.path, path).toBe('/{key}.txt')
+  })
+
+  it('密钥与旧别名 /indexnow.txt 重合时遮住，密钥不同时旧别名照常上报', () => {
+    const pathWith = (path: string, key: string) =>
+      crawlerHit(request(path, GPTBOT), 200, { INDEXNOW_KEY: key })?.path
+    expect(pathWith('/indexnow.txt', 'indexnow')).toBe('/{key}.txt')
+    expect(pathWith('/%2569ndexnow.txt', 'indexnow')).toBe('/{key}.txt')
+    expect(pathWith('/indexnow.txt', KEY)).toBe('/indexnow.txt')
+  })
+
+  it('外发内容不含任何写法的令牌、邮箱与密钥', () => {
+    const encode = (text: string) =>
+      [...text].map((char) => `%${char.charCodeAt(0).toString(16).padStart(2, '0')}`).join('')
+    const share = [
+      (text: string) => `/s/sample/${text}`,
+      (text: string) => `/zh/s/sample/${text}/`,
+      (text: string) => `//s//${text}`,
+      (text: string) => `/share-card/sample/${text}.png`,
+      (text: string) => `/app/${text}`,
+      (text: string) => `/pricing?token=${text}`,
+    ]
+    const cases = [
+      { secret: token, paths: share },
+      { secret: 'jane@example.com', paths: [...share, (text: string) => `/u/${text}/profile`] },
+      {
+        secret: KEY,
+        paths: [(text: string) => `/${text}.txt`, (text: string) => `/zh/${text}.txt/`],
+      },
+    ]
+    for (const { secret, paths } of cases)
+      for (const form of [secret, secret.toUpperCase(), encode(secret), encode(encode(secret))])
+        for (const path of paths) {
+          const url = path(form)
+          const hit = crawlerHit(request(url, GPTBOT), 200, { INDEXNOW_KEY: KEY })
+          const sent = JSON.stringify(hit).toLowerCase()
+          expect(sent, url).not.toContain(secret.toLowerCase())
+          expect(sent, url).not.toContain(form.toLowerCase())
+        }
   })
 
   it('含 @ 的路径段被剔除，普通公开页原样', () => {
@@ -195,4 +269,32 @@ describe('reportCrawlerHit', () => {
       await expect(Promise.all(pending)).resolves.toBeDefined()
     }
   })
+  it('计算、发送、调度同步抛错都不外传', () => {
+    const boom = () => {
+      throw new Error('sync')
+    }
+    const { send, waitUntil } = harness()
+    const report = (req: Request, schedule: (pending: Promise<unknown>) => void, post: unknown) =>
+      reportCrawlerHit(req, 200, 'plausible', env, schedule, post as typeof fetch)
+    expect(() => report(request('/', GPTBOT), waitUntil, boom)).not.toThrow()
+    expect(() => report(request('/', GPTBOT), boom, send)).not.toThrow()
+    expect(() => report({ method: 'GET' } as Request, waitUntil, send)).not.toThrow()
+  })
+
+  it('端点一直不响应时，请求的信号约三秒终止发送，后台任务正常收尾', async () => {
+    let signal: AbortSignal | null | undefined
+    const { pending, waitUntil } = harness()
+    const send = (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        signal = init?.signal
+        signal?.addEventListener('abort', () => reject(signal?.reason))
+      })
+    const started = performance.now()
+    reportCrawlerHit(request('/', GPTBOT), 200, 'plausible', env, waitUntil, send as never)
+    expect(pending).toHaveLength(1)
+    expect(signal?.aborted).toBe(false)
+    await expect(Promise.all(pending)).resolves.toBeDefined()
+    expect(signal?.reason).toMatchObject({ name: 'TimeoutError' })
+    expect(performance.now() - started).toBeGreaterThan(2900)
+  }, 10_000)
 })

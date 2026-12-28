@@ -136,7 +136,12 @@ describe('Cloudflare 入口的项目闸门', () => {
 
 describe('Cloudflare 入口的爬虫上报', () => {
   const env = { PVUV_SITES: 'example.test=site_test', PVUV_INGEST_TOKEN: 'ingest-token' }
-  const call = async (vars: object, path = '/', userAgent = 'ChatGPT-User/1.0') => {
+  const call = async (
+    vars: object,
+    path = '/',
+    userAgent = 'ChatGPT-User/1.0',
+    waitUntil?: (promise: Promise<unknown>) => void,
+  ) => {
     const pending: Promise<unknown>[] = []
     const response = await cloudflare.fetch(
       new Request(`https://example.test${path}`, {
@@ -144,9 +149,11 @@ describe('Cloudflare 入口的爬虫上报', () => {
       }) as Parameters<typeof cloudflare.fetch>[0],
       vars as Cloudflare.Env,
       {
-        waitUntil: (promise: Promise<unknown>) => {
-          pending.push(promise)
-        },
+        waitUntil:
+          waitUntil ??
+          ((promise: Promise<unknown>) => {
+            pending.push(promise)
+          }),
       } as unknown as ExecutionContext,
     )
     return { response, pending }
@@ -168,6 +175,33 @@ describe('Cloudflare 入口的爬虫上报', () => {
       'https://api.pvuv.ai/v1/sites/site_test/crawler_hits',
       expect.objectContaining({ method: 'POST' }),
     )
+  })
+
+  it.each(['fetch', 'waitUntil'])('上报的 %s 同步抛错时，状态、头与正文照常返回', async (stage) => {
+    // CSP 里的 nonce 每次请求不同，固定后才能逐个比较响应头
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000000')
+    const fail = () => {
+      throw new Error('sync')
+    }
+    const send = vi.spyOn(globalThis, 'fetch')
+    if (stage === 'fetch') send.mockImplementation(fail)
+    else send.mockResolvedValue(new Response('{}'))
+    mocks.projectGate.mockImplementation(
+      () =>
+        new Response('<html>page</html>', {
+          status: 404,
+          headers: { 'content-type': 'text/html', 'x-page': 'kept' },
+        }),
+    )
+    const waitUntil = stage === 'waitUntil' ? fail : undefined
+    const plain = (await call({ PVUV_SITES: env.PVUV_SITES })).response
+    expect(send).not.toHaveBeenCalled()
+    const { response } = await call(env, '/', undefined, waitUntil)
+    expect(send).toHaveBeenCalledOnce()
+    expect(response.status).toBe(404)
+    expect(response.headers.get('x-page')).toBe('kept')
+    expect([...response.headers]).toEqual([...plain.headers])
+    expect(await response.text()).toBe(await plain.text())
   })
 
   it('上报的状态码取自最终响应', async () => {
