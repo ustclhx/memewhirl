@@ -28,6 +28,8 @@ export const webEnvSchema = envSchema.omit({ PAYMENT_MODE: true }).extend({
   BOOTSTRAP_ADMIN_EMAILS: z.string().optional(),
   // 后台重新验证的救援开关（wrangler secret），只在应急时设置
   ADMIN_STEP_UP_RESCUE: z.string().optional(),
+  // pvuv.ai 爬虫上报的只写令牌（wrangler secret）；未配置时静默跳过上报（features/analytics/crawler-hits.ts）
+  PVUV_INGEST_TOKEN: z.string().optional(),
   AI_TEXT_EGRESS: z.enum(['direct', 'gateway']).optional(),
   OPENAI_BASE_URL: z.string().optional(),
   EMAIL_QUEUE: bindingWith<Cloudflare.Env['EMAIL_QUEUE']>('send'),

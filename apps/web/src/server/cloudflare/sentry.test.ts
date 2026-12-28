@@ -83,7 +83,12 @@ it('上报前把 IndexNow 密钥文件地址换成模板，其他路径不变', 
       transaction: `GET ${path}`,
       request: { method: 'GET', url: `https://own.example${path}?a=1` },
     })
-  for (const path of [`/${key}.txt`, `/${key}.TXT`, `/zh/${key}.txt/`]) {
+  for (const path of [
+    `/${key}.txt`,
+    `/${key}.TXT`,
+    `/zh/${key}.txt/`,
+    `/%5Cfoo%5Cbar/${key}.txt`,
+  ]) {
     const event = send(path)
     expect(JSON.stringify(event).toLowerCase()).not.toContain(key)
     expect(event.request?.url).toBe('https://own.example/{key}.txt')

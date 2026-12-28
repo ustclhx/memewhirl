@@ -212,6 +212,21 @@ pvuv 默认关闭。在 web 的对应环境配置下列公开值，Cloudflare �
 
 配置 pvuv 后，CSP 才在 `script-src` 放行 `https://www.pvuv.ai`，在 `connect-src` 放行 `https://in.pvuv.ai`。配置为空时页面和 CSP 沿用原输出。只建议配置 `PVUV_SITES` 映射：`PVUV_SITE` 兜底会让所有未登记的访问域名（预览地址、别名）都计入该 site。建站或查询 site ID 可用 `pnpm growth:provision --only pvuv`。 [接入步骤](runbooks/growth-provision.md#pvuv) · [pvuv 浏览器接入](https://api.pvuv.ai/docs/tracking.md)（2026-12-02 核对）
 
+### 服务端爬虫上报
+
+浏览器脚本看不到不执行脚本的 AI 助手和搜索引擎爬虫。web Worker 在响应之后把这类抓取报给 pvuv，由 pvuv 按爬虫官方 IP 段核验真伪。代码在 `apps/web/src/features/analytics/crawler-hits.ts`，入口是 `apps/web/src/server.ts` 的 `fetch`。
+
+- 上报条件：GET 或 HEAD；User-Agent 命中官方列出的爬虫（ChatGPT-User、GPTBot、ClaudeBot、Googlebot、Bingbot 等）；无扩展名或扩展名为 `.html`、`.htm`、`.txt`、`.xml`、`.md`。
+- 会报：预渲染与动态页面（含跳转和 404）、`/robots.txt`、`/sitemap.xml`、`/llms.txt`、IndexNow 密钥文件。
+- 不报：`/api/`、`/_` 开头的地址，应用区（`/app`、`/account`、`/admin`，含语言前缀、编码与大小写变体），分享卡片图片 `/share-card/…`，无法解码的地址，图片、脚本等静态文件（按 `apps/web/src/server/static-files.ts` 的登记和扩展名判断）。只有 Worker 处理的请求会上报；静态文件多数由静态层直接返回，缺失或带转义时才到 Worker，同样不报。
+- 路径与浏览器端同一套脱敏（`pvuv-rewrite.ts`）：分享页 `/s/…` 之后整体折叠为 `:token`，含个人标识的段折叠，不带查询串；IndexNow 密钥文件记作 `/{key}.txt`。地址含百分号编码、点段（`.`、`..`）或反斜杠时一律记作 `/{nonstandard}`，不带原文。登录等认证页只发无查询串的路径。
+- 每条带 User-Agent、路径、`cf-connecting-ip`、响应状态、`request.cf` 的网络号与网络名、时间和随机 ID。
+- 外发路径只由 `outboundPath` 产出，是否排除按原始路径与解码后的路径各判断一次；要改上报范围或脱敏规则时改这里。
+- 在 `ctx.waitUntil` 里异步发送，3 秒超时，失败（含同步异常）不影响响应，也不写日志。
+- site 与页面统计相同，按访问域名取 `PVUV_SITES`，未登记的域名用 `PVUV_SITE`。令牌是只写的 `PVUV_INGEST_TOKEN`（web 的 Workers secret，不进仓库）。令牌未设置或没有对应 site 时跳过。自托管部署不上报。
+
+验收：用爬虫 User-Agent 请求一次首页，再用 pvuv 的 `get_crawler_hits`（`trust: "all"`）查看；自己机器发出的显示为未核验。[官方说明](https://api.pvuv.ai/docs/crawler-sync.md)（2026-12-28 核对）
+
 ## 9. 后台统计口径
 
 后台概况、管理员 MCP 的 `metrics.summary` 与 `metrics.dashboard`、总控台都读每日汇总（`apps/jobs/src/cron/metrics-daily.ts`）。谁计入、数据归谁只写在 `packages/db/src/metrics.ts`。

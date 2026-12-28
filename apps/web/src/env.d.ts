@@ -49,6 +49,8 @@ declare namespace Cloudflare {
     PVUV_SITE?: string
     /** 可选：一个部署服务多个域名时的 `host=siteId,host=siteId` 映射（vars，公开），规则与 PLAUSIBLE_SITES 相同 */
     PVUV_SITES?: string
+    /** 可选：pvuv.ai 爬虫上报的只写令牌（Workers secret，不进仓库）；未设置即不上报（features/analytics/crawler-hits.ts） */
+    PVUV_INGEST_TOKEN?: string
     /** 图片审核指令，仅在上传审核时读取 Worker 密钥。 */
     MODERATION_PROMPT?: string
     MODERATION_CONFIG?: string

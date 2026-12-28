@@ -58,6 +58,9 @@ it('日志路径：密钥文件地址及其变体只记模板，固定地址与�
     `/zh/${KEY}.TXT`,
     `/${KEY}%2etxt`,
     `/%66${KEY.slice(1)}.txt`,
+    // 编码反斜杠不是分隔符，整段算一个前缀
+    `/%5Cfoo%5Cbar/${KEY}.txt`,
+    '/%5Cfoo%5Cbar/fake-key-0001.txt',
     '/0123456789.txt',
   ])
     expect(requestLogPath(path), path).toBe('/{key}.txt')
