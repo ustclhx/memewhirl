@@ -367,7 +367,7 @@ it('serves production SSR, Server Function RPC, static assets and no-DB prerende
   })
   expect(nativeGet.status).toBeGreaterThanOrEqual(300)
   expect(nativeGet.status).toBeLessThan(400)
-  // 函数中间件里的真实错误（文件空间中间件的参数校验失败）：带不带框架头，都原样返回框架序列化的报错，不被改成 400。
+  // 函数中间件里的真实错误（文件空间中间件的参数校验失败）：带不带框架头，都返回框架序列化的报错，不被改成 400。
   // 守卫只在框架没有给出任何 Response 时介入，不看状态码；函数代码设置的 5xx 同样原样返回（单测覆盖）。
   for (const headers of [sameOrigin, { ...sameOrigin, 'x-tsr-serverFn': 'true' }]) {
     const middlewareError = await fetch(`${base}/_serverFn/${ids.get('getFileStorageUsage')}`, {
@@ -375,7 +375,10 @@ it('serves production SSR, Server Function RPC, static assets and no-DB prerende
     })
     expect(middlewareError.status).not.toBe(400)
     expect(middlewareError.headers.get('x-tss-serialized')).toBe('true')
-    expect(await middlewareError.text()).toContain('invalid_type')
+    // 未公开的错误只返回统一的固定错误（server/public-error.ts），不带校验细节
+    const body = await middlewareError.text()
+    expect(body).toContain('internal-error')
+    expect(body).not.toContain('invalid_type')
   }
   expect(await readFile(`${root}/.output/public/index.html`, 'utf8')).toContain('</html>')
   // 只预渲染实际启用的语言：关多语言时只有默认语言首页
