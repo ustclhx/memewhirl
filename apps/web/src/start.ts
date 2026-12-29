@@ -1,4 +1,5 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from '@tanstack/react-start'
+import { internalErrors } from './server/public-error.ts'
 
 const sentryErrors = createMiddleware({ type: 'function' }).server(async ({ next }) => {
   try {
@@ -28,6 +29,8 @@ const serverFnGuard = createMiddleware().server(async ({ next, handlerType }) =>
 })
 
 export const startInstance = createStart(() => ({
+  // 未知错误统一返回固定错误（server/public-error.ts）
+  serializationAdapters: [internalErrors],
   // 提供自定义 Start 配置后框架不再补默认 CSRF，保留原有 server function 同源保护。
   requestMiddleware: [
     createCsrfMiddleware({ filter: (context) => context.handlerType === 'serverFn' }),

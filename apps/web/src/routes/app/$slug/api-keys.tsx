@@ -5,6 +5,7 @@ import { createKey, editKey, listKeys } from '../../../features/api-keys/functio
 import { TopbarPageTitle } from '../../../features/app-shell/bar.tsx'
 import { dataTableLabels } from '../../../features/i18n/table-labels.ts'
 import { documentTitle } from '../../../features/seo/document-title.ts'
+import { isInternalError } from '../../../server/public-error.ts'
 import { templateConfig } from '../../../server/template-config.ts'
 
 export const Route = createFileRoute('/app/$slug/api-keys')({
@@ -36,7 +37,7 @@ function ApiKeysPage() {
       await run()
       await router.invalidate()
     } catch (error) {
-      setError(error instanceof Error ? error.message : '操作失败')
+      setError(error instanceof Error && !isInternalError(error) ? error.message : '操作失败')
     } finally {
       setPending(false)
     }
