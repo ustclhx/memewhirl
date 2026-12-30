@@ -40,5 +40,5 @@ export function requiresMockMemeMedia(env: MediaMockEnv, deployEnv = buildDeploy
 // 当前版本必须由 Web 和任务执行端共同核验，更新条款时保留历史确认记录。
 export const MEME_TERMS_VERSION = 'v2'
 
-/** 只收本人照的梗（梗配置 photo: 'self'）：同一张图片在 MEME_TERMS_VERSION 之外另记一条「照片是本人」的同意 */
+/** 真人照只收本人的梗（梗配置 photo: 'self'）：同一张图片在 MEME_TERMS_VERSION 之外另记一条「本人照，或原创卡通、手绘」的同意 */
 export const MEME_SELF_PHOTO_VERSION = 'v2-self'

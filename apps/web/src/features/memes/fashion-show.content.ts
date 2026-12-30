@@ -3,7 +3,7 @@ import type { MemeContent } from './content.ts'
 
 // 时装秀落地页首屏以下的说明与问答，由 content.ts 动态加载，只在本页下载。
 // 各梗共用的标题和「图片为什么被拦截」问答由 guides.ts、faq.ts 补上：在这里引用会让它们单独拆包，拖大其他梗页。
-// 照片规则（梗配置 photo: 'self'）：只收使用者本人、单人、年满 18 岁的照片，与生成页确认文案、服务端同意记录一致。
+// 照片规则（梗配置 photo: 'self'）：真人照片只收使用者本人、单人、年满 18 岁的，原创卡通和手绘也可以，与生成页确认文案、服务端同意记录一致。
 export const fashionShowContent = (): MemeContent => ({
   howTo: {
     title: m.memes_guide_fashion_show_howto_title(),

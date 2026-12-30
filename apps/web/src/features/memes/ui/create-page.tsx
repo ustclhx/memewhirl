@@ -285,7 +285,7 @@ export function CreatePage({
         try {
           await accept(fileId)
         } catch (failure) {
-          // 图片已传好，只是本人确认没记上：留着图片，重新勾选即可
+          // 图片已传好，只是专用确认没记上：留着图片，重新勾选即可
           setConfirmed(null)
           setUpload(ready)
           setError(

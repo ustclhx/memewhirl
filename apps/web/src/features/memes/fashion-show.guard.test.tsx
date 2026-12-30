@@ -174,7 +174,7 @@ describe('时装秀梗守卫', () => {
     expect(findBrands({ d: 'fashion show, excellent, Oscar' }, ['vogue', 'elle'])).toEqual([])
   })
 
-  it('只收本人照：落地页不出现通用的人物问答，生成页显示本人确认；其他梗不变', () => {
+  it('真人照只收本人：落地页不出现通用的人物问答，生成页显示专用确认；其他梗不变', () => {
     // 四个梗都有的那条「可以用别人照片」问答，本梗的页面与 FAQPage 里都不许有
     const [first, ...rest] = landingMemes.filter((item) => item.id !== meme.id)
     const shared = first?.landing.faq.find((item) =>

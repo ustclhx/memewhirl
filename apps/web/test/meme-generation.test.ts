@@ -221,7 +221,7 @@ describe.skipIf(!templateConfig.plugins.media)('梗生成与个人空间查询',
       await sql`select 1 from free_generation_usage where scope_key=${'net:' + networkHash}`,
     ).toHaveLength(0)
   })
-  it('时装秀只收本人照：缺本人确认、或复用只为别的梗确认过的图片都拒收；确认后放行', async () => {
+  it('时装秀要专用确认：缺确认、或复用只为别的梗确认过的图片都拒收；确认后放行', async () => {
     await sql`update file set status='ready', review_status='approved' where id=${image}`
     await readMemeConsent(db, me, confirmation)
     const submit = vi.fn(async () => ({ taskId: newId(), lane: 'paid' as const }))
@@ -230,7 +230,7 @@ describe.skipIf(!templateConfig.plugins.media)('梗生成与个人空间查询',
       await expect(
         submitMemeGeneration(db, me, { ...fashion, selfConfirmed }, submit),
       ).rejects.toMatchObject({ code: 'RIGHTS_NOT_CONFIRMED', status: 400 })
-    // 图片已为跳舞上传并确认，只在提交里声称本人不算数
+    // 图片已为跳舞上传并确认，只在提交里带上确认不算数
     await expect(
       submitMemeGeneration(db, me, { ...fashion, selfConfirmed: true }, submit),
     ).rejects.toMatchObject({ code: 'TERMS_NOT_ACCEPTED', status: 409 })
@@ -246,7 +246,7 @@ describe.skipIf(!templateConfig.plugins.media)('梗生成与个人空间查询',
       await sql`select user_id from user_consent where file_id=${image} and version=${MEME_SELF_PHOTO_VERSION}`,
     ).toEqual([{ user_id: me }])
     await submitMemeGeneration(db, me, { ...fashion, selfConfirmed: true }, submit)
-    // 其他梗不需要本人确认
+    // 其他梗不需要专用确认
     await submitMemeGeneration(db, me, input, submit)
     expect(submit).toHaveBeenCalledTimes(2)
   })

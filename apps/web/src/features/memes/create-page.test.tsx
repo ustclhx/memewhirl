@@ -59,7 +59,7 @@ async function uploadFor(memeId: string) {
 const generate = (container: HTMLElement) =>
   fireEvent.submit(container.querySelector('form') as HTMLFormElement)
 
-it('从其他梗换到时装秀，已上传的图片要重新确认是本人；提交带本人确认', async () => {
+it('从其他梗换到时装秀，已上传的图片要重新勾选专用确认；提交带上它', async () => {
   const { container, rerender } = await uploadFor('dance')
   expect(calls.acceptTerms).not.toHaveBeenCalled()
 
@@ -85,7 +85,7 @@ it('从其他梗换到时装秀，已上传的图片要重新确认是本人；�
   )
 })
 
-it('在时装秀直接上传时同时记下本人确认；没记上就不算勾选，图片保留', async () => {
+it('在时装秀直接上传时同时记下专用确认；没记上就不算勾选，图片保留', async () => {
   await uploadFor('fashion-show')
   expect(calls.acceptTerms).toHaveBeenCalledWith({ data: { ...general, selfConfirmed: true } })
   cleanup()
@@ -103,7 +103,7 @@ it('在时装秀直接上传时同时记下本人确认；没记上就不算勾�
   expect(screen.getByText('me.png')).toBeDefined()
 })
 
-it('其他梗提交时不带本人确认', async () => {
+it('其他梗提交时不带专用确认', async () => {
   const { container } = await uploadFor('dance')
   generate(container)
   await waitFor(() =>

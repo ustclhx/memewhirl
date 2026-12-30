@@ -44,7 +44,7 @@ export const memeConsentInput = z.strictObject({
   fileId: z.uuid(),
   version: z.string().min(1).max(64),
   rightsConfirmed: z.literal(true),
-  /** 只收本人照的梗：确认照片是本人，另记一条同意 */
+  /** 真人照只收本人的梗：确认是本人照，或原创卡通、手绘，另记一条同意 */
   selfConfirmed: z.literal(true).optional(),
 })
 
@@ -143,10 +143,10 @@ export async function submitMemeGeneration(
   if (selfPhoto && !input.selfConfirmed)
     throw new AppError(
       'RIGHTS_NOT_CONFIRMED',
-      'Confirm that this is a photo of you alone and that you are 18 or older.',
+      'Confirm that this is a photo of you alone and you are 18 or older, or that it is an original cartoon or drawing.',
     )
   const prompt = readMemePrompt(input.memeId, getWebRuntime().config.MEME_PROMPTS)
-  // 为别的梗确认过的图片没有「照片是本人」的记录，复用时同样拒收
+  // 为别的梗确认过的图片没有本梗的专用确认，复用时同样拒收
   const versions = selfPhoto ? [MEME_TERMS_VERSION, MEME_SELF_PHOTO_VERSION] : [MEME_TERMS_VERSION]
   const consents = await Promise.all(
     versions.map((version) =>
