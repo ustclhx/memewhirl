@@ -581,6 +581,96 @@ describe('silent video model registration', () => {
       ).toBe(model.providerModelId)
     },
   )
+  describe('yir.ai', () => {
+    const silent = { generate_audio: { type: 'boolean', enum: [false] } }
+    const limit = { max_cost: { type: 'string', enum: ['0.35'], default: '0.35' } }
+    const save = (providerModelId: string, properties: Record<string, unknown>) =>
+      modelValues({
+        ...video,
+        provider: 'yir',
+        providerModelId,
+        paramsSchema: { type: 'object', properties },
+      })
+
+    it.each([
+      'pixverse/pixverse-v6',
+      'pixverse/pixverse-v7',
+      'alibaba/wan-3.0',
+      'minimax/hailuo-2.3-fast',
+    ])('accepts %s only with a locked generate_audio switch', (id) => {
+      expect(save(id, { ...silent, ...limit }).providerModelId).toBe(id)
+      for (const properties of [limit, { ...limit, sound: { type: 'boolean', enum: [false] } }])
+        expect(() => save(id, properties)).toThrow(
+          expect.objectContaining({ code: 'VIDEO_AUDIO_NOT_SUPPORTED' }),
+        )
+    })
+
+    it('accepts a full reference-to-video registration charged per call', () => {
+      const fixed = (type: string, value: unknown) => ({ type, enum: [value], default: value })
+      const values = modelValues({
+        ...video,
+        provider: 'yir',
+        providerModelId: 'pixverse/pixverse-v7',
+        pricing: { mode: 'per_call', credits: 20 },
+        paramsSchema: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['prompt', 'reference_image'],
+          properties: {
+            prompt: { type: 'string', maxLength: 5000 },
+            reference_image: {
+              type: 'string',
+              format: 'file',
+              'x-standard': { param: 'image' },
+            },
+            resolution: fixed('string', '480p'),
+            duration: fixed('integer', 8),
+            aspect_ratio: fixed('string', '9:16'),
+            ...silent,
+            ...limit,
+          },
+        },
+      })
+      expect(values.pricing).toEqual({ mode: 'per_call', credits: 20 })
+    })
+
+    it.each([
+      'minimax/minimax-h3',
+      'minimax/minimax-h3-lite',
+      'minimax/h3-max-turbo',
+      'klingai/kling-4.0',
+      'klingai/kling-4.0-flash',
+      'klingai/kling-4.5-preview',
+      'alibaba/wan-2.6',
+      'alibaba/wan-2.7',
+      'alibaba/happyhorse-1.1',
+      'bfl/flux-3.1-video-fast',
+      'meta/muse-video',
+      'meta/muse-video-2.0',
+      'spacexai/grok-imagine-video-1.5-lite',
+      'heygen/heygen-video-1',
+      'lightricks/ltx-2.5-pro',
+      'google/gemini-omni-video',
+      // 别名没有厂商前缀，无法核对是否有声
+      'wan-2.6',
+    ])('rejects %s even with audio switched off', (id) => {
+      expect(() => save(id, { ...silent, ...limit })).toThrow(
+        expect.objectContaining({ code: 'VIDEO_AUDIO_NOT_SUPPORTED' }),
+      )
+    })
+
+    it.each([
+      {},
+      { max_cost: { type: 'string', default: '0.35' } },
+      { max_cost: { type: 'string', enum: ['0.35', '9'], default: '0.35' } },
+      { max_cost: { type: 'string', enum: ['0.35'] } },
+      { max_cost: { type: 'string', enum: ['0'], default: '0' } },
+    ])('requires one fixed max_cost (%#)', (properties) => {
+      expect(() => save('pixverse/pixverse-v6', { ...silent, ...properties })).toThrow(
+        expect.objectContaining({ code: 'MEDIA_SPEND_LIMIT_REQUIRED' }),
+      )
+    })
+  })
   it('excludes a previously enabled unsafe Flash model from primary and fallback execution', async () => {
     const invalid = row({
       ...video,

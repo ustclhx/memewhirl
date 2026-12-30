@@ -90,6 +90,7 @@ describe('梗配置', () => {
       hug: 'fixture hug',
       sway: 'fixture sway',
       headbop: 'fixture headbop',
+      'fashion-show': 'fixture fashion show',
     }
     const secret = JSON.stringify(fixtures)
     for (const meme of memes) {

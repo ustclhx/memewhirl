@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { m } from '../../paraglide/messages.js'
+import { findBrands } from '../../testing/brand-hits.ts'
 import { faqData } from '../seo/structured-data.ts'
 import { STAGE } from './art-data.ts'
 import { obsessionFaq } from './faq.ts'
@@ -39,21 +40,6 @@ const BRANDS = [
   'monster energy',
 ]
 
-/** 归一化：全角等兼容字符折成基本字符、去掉附加符号、小写 */
-function normalize(text: string): string {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').normalize('NFKC').toLowerCase()
-}
-
-/** 各字段里出现的品牌词，返回「字段: 词」 */
-function brandHits(fields: Readonly<Record<string, string>>): string[] {
-  return Object.entries(fields).flatMap(([field, value]) => {
-    const text = normalize(value)
-    return BRANDS.filter((word) => new RegExp(`(^|[^a-z0-9])${word}($|[^a-z0-9])`).test(text)).map(
-      (word) => `${field}: ${word}`,
-    )
-  })
-}
-
 /** 访客实际看到或搜索引擎实际读到的文字：解析后的消息、渲染出的 head、结构化数据、画面文字与素材标题 */
 function renderedFields(): Record<string, string> {
   const fields: Record<string, string> = {}
@@ -79,6 +65,8 @@ function renderedFields(): Record<string, string> {
       readFileSync(path, 'utf8').match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
   return fields
 }
+
+const brandHits = (fields: Readonly<Record<string, string>>) => findBrands(fields, BRANDS)
 
 describe('滑块动画页守卫', () => {
   it('文案、标题、描述、替代文本、结构化数据与画面文字不含他人品牌或角色名', () => {

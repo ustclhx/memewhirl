@@ -142,6 +142,8 @@ const nodeEnvBaseSchema = /* @__PURE__ */ (() =>
     MEDIA_WEBHOOK_SECRET: z.string().min(32).optional(),
     KIE_API_KEY: secret.optional(),
     KIE_WEBHOOK_SECRET: secret.optional(),
+    YIR_API_KEY: secret.optional(),
+    YIR_WEBHOOK_SECRET: secret.optional(),
     REPLICATE_API_TOKEN: secret.optional(),
     // Standard Webhooks 密钥格式：whsec_ 前缀加 base64
     REPLICATE_WEBHOOK_SECRET: z
@@ -239,6 +241,8 @@ export const nodeSecretNames = [
   'MEDIA_WEBHOOK_SECRET',
   'KIE_API_KEY',
   'KIE_WEBHOOK_SECRET',
+  'YIR_API_KEY',
+  'YIR_WEBHOOK_SECRET',
   'REPLICATE_API_TOKEN',
   'REPLICATE_WEBHOOK_SECRET',
   'AI_GATEWAY_TOKEN',

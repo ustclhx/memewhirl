@@ -173,6 +173,38 @@ export const memes: readonly MemePublic[] = [
       image: '/memes/headbop/card.jpg',
     },
   },
+  {
+    id: 'fashion-show',
+    slug: 'fashion-show-ai',
+    name: 'Fashion Show',
+    credits: 20,
+    card: {
+      line: 'Make a front-row fashion show video from one photo.',
+      image: '/memes/fashion-show/card.jpg',
+    },
+    createTitle: 'AI Fashion Show Generator',
+    landing: {
+      title: 'Fashion Show AI – Front Row Video Generator',
+      h1: ['FASHION', 'SHOW AI'],
+      intro:
+        'For 20 credits, turn one front-facing photo of just you into a silent, vertical 9:16 fashion show video about 8 seconds long. The camera moves in on you in the front row, then you turn, smile and blink.',
+      updatedAt: '2026-12-30',
+      // 其余问答在 faq.ts：本配置随页头进每一页的首屏脚本，长文只进落地页分包
+      faq: [peopleFaq],
+    },
+    example: {
+      video: '/memes/fashion-show/example.mp4',
+      poster: '/memes/fashion-show/poster.jpg',
+      width: 480,
+      height: 854,
+    },
+    og: {
+      tag: 'FRONT ROW',
+      title: ['FASHION', 'SHOW AI'],
+      line: 'Make a front-row fashion show video from one photo.',
+      image: '/memes/fashion-show/card.jpg',
+    },
+  },
 ]
 
 export function findMeme(id: string): MemePublic | undefined {

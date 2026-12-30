@@ -51,11 +51,11 @@ describe('Pick a meme 版式按卡片数决定', () => {
     expect(memeGridLayout(1).gridClass).toBe('grid-cols-1 md:grid-cols-2')
   })
 
-  it('生成页梗选项：三个以内一行，四个两行两列，五个起每行三个', () => {
+  it('生成页梗选项：三个以内一行，四个两行两列，五个起手机每行两个、更宽每行三个', () => {
     expect(memePickerClass(2)).toBe('grid-cols-2')
     expect(memePickerClass(3)).toBe('grid-cols-3')
     expect(memePickerClass(4)).toBe('grid-cols-2')
-    expect(memePickerClass(5)).toBe('grid-cols-3')
+    expect(memePickerClass(5)).toBe('grid-cols-2 sm:grid-cols-3')
   })
 })
 
@@ -379,7 +379,7 @@ describe('梗落地页由配置生成', () => {
     }
   })
 
-  it('Dance、Hug、Sway 与定价页的元描述走消息键，head 与 /llms.txt 运行时清单同一份；首页与 Head Bop 不变', async () => {
+  it('Dance、Hug、Sway、Fashion Show 与定价页的元描述走消息键，head 与 /llms.txt 运行时清单同一份；首页与 Head Bop 不变', async () => {
     // 文章类内容与本条无关，构建生成的内容集合在单测里换成空的
     vi.doMock('content-collections', () => ({
       allDocs: [],
@@ -394,6 +394,7 @@ describe('梗落地页由配置生成', () => {
       '/ai-dance-generator': m.memes_meta_description_dance(),
       '/ai-hug-generator': m.memes_meta_description_hug(),
       '/ai-sway-dance': m.memes_meta_description_sway(),
+      '/fashion-show-ai': m.memes_meta_description_fashion_show(),
       '/pricing': m.pricing_page_meta_description(),
     }
     for (const [path, description] of Object.entries(expected)) {
@@ -412,7 +413,7 @@ describe('梗落地页由配置生成', () => {
     expect(withMessageDescription(home)).toBe(home)
   })
 
-  it('生成步骤四页同一套按钮名，说明各写各的；Head Bop 改写的做法问答插回原位', () => {
+  it('生成步骤各页同一套按钮名，说明各写各的；Head Bop 改写的做法问答插回原位', () => {
     const texts = landingMemes.flatMap(
       (meme) => memeGuide(meme.id)?.howTo.steps.map((step) => step.text) ?? [],
     )

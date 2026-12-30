@@ -3,7 +3,7 @@
 //    与水合入口的 import() 出发，递归追踪静态导入、模块顶层立即执行的 import()（含 Vite 预加载及其依赖、
 //    定义后立即调用的函数里的）和启动脚本里创建的 Worker；放在函数里（点击、路由懒加载）才执行的 import() 不算。
 //    按 sourcemap 识别实际模块来源，另查代码特征（Worker 资源名、导出参数）；只许入口链接与 head 需要的纯数据模块。
-// 2. 四个梗页的首屏脚本 gzip 比基准多出不超过 1 KiB。
+// 2. 各梗页（LANDING_BASELINE）的首屏脚本 gzip 比基准多出不超过 1 KiB。
 // 3. 本页启动脚本不含导出与 GIF 编码代码：它们只在点击保存时 import()。
 // 用法：node scripts/check-obsession-bundle.mjs [dist/client]；`pnpm build` 在首页包检查后自动执行。
 import { existsSync, readFileSync } from 'node:fs'
@@ -36,18 +36,19 @@ export const STUDIO_MARKERS = ['obsession-letter', 'irisFill', 'gif.worker']
 export const EXPORT_MARKERS = ['videoBitsPerSecond', 'NETSCAPE2.0', 'gif.worker']
 
 /**
- * 四个梗页同步模板 0.26.0 后的首屏脚本 gzip，check-kling-cost-bundle.mjs 也用这一份。原值 326388（#64 合并后）；
- * 0.26.0 的带令牌地址判定（shared/route-path.ts 与统计守门代码）随统计模块进每一页，同步前后实测多 1503 B，首页首屏不变。
+ * 各梗页的首屏脚本 gzip，check-kling-cost-bundle.mjs 也用这一份。原值 328264（同步模板 0.26.0 后）；
+ * 加入 Fashion Show 前 main 实测 328914，新增一页的说明与问答（落地页共用一个分包）、梗配置和页头导航，多 3281 B。
  * 口径：全新检出，pnpm install --frozen-lockfile 后用 Node 22（与 CI 相同）pnpm build，取本脚本打印的数；
  * gzip 由 Node 自带的 zlib 计算，换大版本会差一百多字节。
  * 之后的新功能只许它们各多 1 KiB（路由登记、导航文字与描述）；
  * 以后梗页自身有改动、体积合理变化时，在同一 PR 里更新这里的基准并说明原因。
  */
 export const LANDING_BASELINE = {
-  'ai-dance-generator.html': 328264,
-  'ai-hug-generator.html': 328264,
-  'ai-sway-dance.html': 328264,
-  'head-bop-animation.html': 328264,
+  'ai-dance-generator.html': 332195,
+  'ai-hug-generator.html': 332195,
+  'ai-sway-dance.html': 332195,
+  'head-bop-animation.html': 332195,
+  'fashion-show-ai.html': 332195,
 }
 export const LANDING_GROWTH_LIMIT = 1024
 

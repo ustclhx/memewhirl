@@ -12,6 +12,7 @@ export const pictureTips: Readonly<Record<string, () => string>> = {
   hug: m.memes_picture_tip_hug,
   sway: m.memes_picture_tip_sway,
   headbop: m.memes_picture_tip_headbop,
+  'fashion-show': m.memes_picture_tip_fashion_show,
 }
 
 // 首页首屏与「How it works」之后的说明区块。首页各节之间统一 96：

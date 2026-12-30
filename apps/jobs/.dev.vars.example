@@ -27,6 +27,10 @@ R2_SECRET_ACCESS_KEY=
 # KIE_API_KEY 来自 https://kie.ai/api-key；KIE_WEBHOOK_SECRET 是 https://kie.ai/settings 生成的 webhookHmacKey。
 # KIE_API_KEY=
 # KIE_WEBHOOK_SECRET=
+# 本项目已在 media.providers 启用 yir.ai；两项都配置才算已配置，web 与 jobs 填相同值。见 docs/06-ai.md。
+# YIR_API_KEY 来自 https://yir.ai/console/api-keys；YIR_WEBHOOK_SECRET 是 https://yir.ai/console/webhooks 的签名密钥。
+# YIR_API_KEY=
+# YIR_WEBHOOK_SECRET=
 # 本项目已在 media.providers 启用 Replicate；
 # 两项都配置才算已配置，jobs 需配置相同值。见 docs/06-ai.md「媒体服务商」。
 # API token：Replicate 账号 Settings > API tokens

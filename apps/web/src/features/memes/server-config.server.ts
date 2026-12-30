@@ -20,4 +20,9 @@ export const memeServerConfig: Readonly<Record<MemeId, MemeServer>> = {
     modelKey: 'meme-dance',
     fixedParams: {},
   },
+  // 参考图生视频，时长与定价都和跳舞不同，单独登记模型
+  'fashion-show': {
+    modelKey: 'meme-fashion-show',
+    fixedParams: {},
+  },
 }

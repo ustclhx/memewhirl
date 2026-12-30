@@ -249,6 +249,84 @@ const guides: Readonly<Record<MemeId, () => MemeGuide>> = {
       ],
     },
   }),
+  'fashion-show': () => ({
+    howTo: {
+      title: m.memes_guide_fashion_show_howto_title(),
+      steps: steps(
+        m.memes_guide_fashion_show_open_text(),
+        m.memes_guide_fashion_show_upload_text(),
+        m.memes_guide_fashion_show_confirm_text(),
+        m.memes_guide_fashion_show_generate_text(),
+      ),
+    },
+    about: {
+      title: m.memes_guide_about_title(),
+      paragraphs: [
+        m.memes_guide_fashion_show_about_1(),
+        m.memes_guide_fashion_show_about_2(),
+        m.memes_guide_fashion_show_about_3(),
+      ],
+    },
+    tips: {
+      title: m.memes_tips_title(),
+      good: [
+        m.memes_guide_fashion_show_good_1(),
+        m.memes_guide_fashion_show_good_2(),
+        m.memes_guide_fashion_show_good_3(),
+        m.memes_guide_fashion_show_good_4(),
+        m.memes_guide_fashion_show_good_5(),
+      ],
+      avoid: [
+        m.memes_guide_fashion_show_avoid_1(),
+        m.memes_guide_fashion_show_avoid_2(),
+        m.memes_guide_fashion_show_avoid_3(),
+        m.memes_guide_fashion_show_avoid_4(),
+        m.memes_guide_fashion_show_avoid_5(),
+      ],
+    },
+    fixes: {
+      title: m.memes_guide_fixes_title(),
+      items: [
+        {
+          title: m.memes_guide_fashion_show_fix_1_title(),
+          text: m.memes_guide_fashion_show_fix_1_text(),
+        },
+        {
+          title: m.memes_guide_fashion_show_fix_2_title(),
+          text: m.memes_guide_fashion_show_fix_2_text(),
+        },
+        {
+          title: m.memes_guide_fashion_show_fix_3_title(),
+          text: m.memes_guide_fashion_show_fix_3_text(),
+        },
+        {
+          title: m.memes_guide_fashion_show_fix_4_title(),
+          text: m.memes_guide_fashion_show_fix_4_text(),
+        },
+      ],
+    },
+    ideas: {
+      title: m.memes_guide_fashion_show_ideas_title(),
+      items: [
+        {
+          title: m.memes_guide_fashion_show_idea_1_title(),
+          text: m.memes_guide_fashion_show_idea_1_text(),
+        },
+        {
+          title: m.memes_guide_fashion_show_idea_2_title(),
+          text: m.memes_guide_fashion_show_idea_2_text(),
+        },
+        {
+          title: m.memes_guide_fashion_show_idea_3_title(),
+          text: m.memes_guide_fashion_show_idea_3_text(),
+        },
+        {
+          title: m.memes_guide_fashion_show_idea_4_title(),
+          text: m.memes_guide_fashion_show_idea_4_text(),
+        },
+      ],
+    },
+  }),
 }
 
 /** 渲染时取文案（消息函数按当前语言求值）；没有说明的梗返回 undefined */

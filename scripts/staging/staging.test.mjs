@@ -117,11 +117,15 @@ test('optional secrets do not block an otherwise configured staging environment'
     'web optional: RESEND_API_KEY',
     'web optional: AI_GATEWAY_TOKEN',
     'web optional: SENTRY_DSN',
+    'web optional: YIR_API_KEY',
+    'web optional: YIR_WEBHOOK_SECRET',
     'web optional: INDEXNOW_KEY',
     'web optional: PVUV_INGEST_TOKEN',
     'jobs optional: RESEND_API_KEY',
     'jobs optional: AI_GATEWAY_TOKEN',
     'jobs optional: SENTRY_DSN',
+    'jobs optional: YIR_API_KEY',
+    'jobs optional: YIR_WEBHOOK_SECRET',
   ])
 })
 

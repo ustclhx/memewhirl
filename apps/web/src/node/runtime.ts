@@ -278,6 +278,10 @@ export async function createNodeWebProcess(
             ...(env.KIE_WEBHOOK_SECRET === undefined
               ? {}
               : { KIE_WEBHOOK_SECRET: env.KIE_WEBHOOK_SECRET }),
+            ...(env.YIR_API_KEY === undefined ? {} : { YIR_API_KEY: env.YIR_API_KEY }),
+            ...(env.YIR_WEBHOOK_SECRET === undefined
+              ? {}
+              : { YIR_WEBHOOK_SECRET: env.YIR_WEBHOOK_SECRET }),
             ...(env.REPLICATE_API_TOKEN === undefined
               ? {}
               : { REPLICATE_API_TOKEN: env.REPLICATE_API_TOKEN }),

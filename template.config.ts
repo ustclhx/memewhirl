@@ -129,6 +129,19 @@ export default defineTemplateConfig({
         secondaryHref: '/pricing',
         secondaryLabel: { en: 'Pricing', zh: '定价' },
       },
+      {
+        title: { en: 'Fashion Show', zh: '时装秀' },
+        description: {
+          en: 'Make a front-row fashion show video from one photo.',
+          zh: '用一张照片做时装秀前排视频。',
+        },
+        primary: {
+          label: { en: 'Make a fashion show video', zh: '做时装秀视频' },
+          href: '/create?meme=fashion-show',
+        },
+        secondaryHref: '/pricing',
+        secondaryLabel: { en: 'Pricing', zh: '定价' },
+      },
     ],
     // 右下角悬浮 AI 入口：点击跳转 href（未登录先到登录页），不内嵌对话
     aiEntry: { enabled: true, href: '/app' },
@@ -155,7 +168,7 @@ export default defineTemplateConfig({
   },
   plugins: {
     'admin-mcp': {},
-    media: { providers: ['fal', 'replicate', 'kie', 'mock'] },
+    media: { providers: ['fal', 'replicate', 'kie', 'yir', 'mock'] },
     studio: { galleryEnabled: false },
   },
   features: {
