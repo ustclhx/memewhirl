@@ -202,7 +202,7 @@ export function CreateForm(props: CreateFormProps) {
           checked={props.rights}
           onCheckedChange={(checked) => props.onRights(checked)}
         />
-        {m.memes_rights()}
+        {meme.photo === 'self' ? m.memes_rights_self() : m.memes_rights()}
       </Label>
 
       <p className="text-caption text-muted-foreground">

@@ -44,10 +44,18 @@ export interface MediaProvider {
   readonly capabilities: { readonly idempotentSubmit: boolean }
   submit(input: MediaSubmitInput): Promise<{ jobId: string; sync?: MediaResult }>
   getStatus(jobId: string): Promise<MediaStatus>
-  /** 必须先校验服务商签名，再解析原始请求体；网络故障仍作为可重试错误抛出。 */
-  parseWebhook(req: Request, rawBody: string): Promise<MediaWebhook>
+  /**
+   * 必须先校验服务商签名，再解析原始请求体；网络故障仍作为可重试错误抛出。
+   * rawBody 是收到的原始字节：先解码成文字再编码会丢掉字节顺序标记，签名就对不上。解析用 webhookJson。
+   */
+  parseWebhook(req: Request, rawBody: Uint8Array<ArrayBuffer>): Promise<MediaWebhook>
   /** 仅表示取消请求已被接受；已运行的作业可能仍完成。 */
   cancel?(jobId: string): Promise<void>
+}
+
+/** 回调正文解析成 JSON（TextDecoder 会去掉开头的字节顺序标记）；不是 JSON 时抛出，由各服务商报签名无效。 */
+export function webhookJson(rawBody: Uint8Array): unknown {
+  return JSON.parse(new TextDecoder().decode(rawBody))
 }
 
 export interface MediaBinaryOutput {

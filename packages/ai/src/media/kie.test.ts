@@ -10,6 +10,8 @@ import {
 } from './kie.ts'
 import { getMediaOutputHosts, requireMediaProviderDefinition } from './registry.ts'
 
+const bytes = (text: string) => new TextEncoder().encode(text)
+
 const modelId = 'seedream/4.5-text-to-image'
 const secret = 'test-placeholder-hmac-key'
 const timestamp = fixtures.callbackHeaders['X-Webhook-Timestamp']
@@ -250,7 +252,7 @@ describe('kie.ai 回调验签', () => {
         'X-Webhook-Timestamp': timestamp,
         'X-Webhook-Signature': signature,
       })
-      expect(await provider.parseWebhook(req, raw)).toEqual({ jobId: body.data.taskId })
+      expect(await provider.parseWebhook(req, bytes(raw))).toEqual({ jobId: body.data.taskId })
     }
   })
 
@@ -285,7 +287,7 @@ describe('kie.ai 回调验签', () => {
     ]
     for (const [payload, headers] of cases) {
       const [req, raw] = webhook(payload, headers)
-      await expect(provider.parseWebhook(req, raw)).rejects.toMatchObject({
+      await expect(provider.parseWebhook(req, bytes(raw))).rejects.toMatchObject({
         code: 'MEDIA_WEBHOOK_INVALID',
         status: 400,
       })
@@ -301,7 +303,7 @@ describe('kie.ai 回调验签', () => {
       now: () => now,
     })
     const [req, raw] = webhook(fixtures.callbackSuccess, {})
-    await expect(provider.parseWebhook(req, raw)).rejects.toMatchObject({
+    await expect(provider.parseWebhook(req, bytes(raw))).rejects.toMatchObject({
       code: 'AI_PROVIDER_NOT_CONFIGURED',
     })
   })

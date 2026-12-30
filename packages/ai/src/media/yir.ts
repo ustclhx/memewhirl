@@ -1,7 +1,13 @@
 import { AppError } from '@memewhirl/shared'
 import { z } from 'zod'
 import { type FailureKind, failureKindFromStatus, ProviderFailure } from '../failover/failure.ts'
-import type { MediaError, MediaProvider, MediaResult, MediaStatus } from './provider.ts'
+import {
+  type MediaError,
+  type MediaProvider,
+  type MediaResult,
+  type MediaStatus,
+  webhookJson,
+} from './provider.ts'
 import { videoEndpointAudioProblem } from './silent.ts'
 import { isSpendLimit } from './spend-limit.ts'
 
@@ -379,18 +385,18 @@ export function createYirMediaProvider(options: YirMediaProviderOptions): MediaP
         !signature ||
         !/^\d{1,12}$/.test(timestamp) ||
         Math.abs(Math.floor(now() / 1000) - Number(timestamp)) > WEBHOOK_TOLERANCE_SECONDS ||
-        // HMAC-SHA256(时间戳.事件编号.原始正文)；subtle.verify 内部为常量时间比较。
+        // HMAC-SHA256(时间戳.事件编号.原始正文)，正文用收到的字节原样拼接；subtle.verify 内部为常量时间比较。
         !(await crypto.subtle.verify(
           'HMAC',
           await verificationKey(),
           base64Bytes(signature),
-          new TextEncoder().encode(`${timestamp}.${eventId}.${rawBody}`),
+          await new Blob([`${timestamp}.${eventId}.`, rawBody]).arrayBuffer(),
         ))
       )
         invalidWebhook()
       let decoded: unknown
       try {
-        decoded = JSON.parse(rawBody)
+        decoded = webhookJson(rawBody)
       } catch {
         invalidWebhook()
       }

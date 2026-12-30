@@ -1,7 +1,13 @@
 import { AppError } from '@memewhirl/shared'
 import { z } from 'zod'
 import { type FailureKind, failureKindFromStatus, ProviderFailure } from '../failover/failure.ts'
-import type { MediaError, MediaProvider, MediaResult, MediaStatus } from './provider.ts'
+import {
+  type MediaError,
+  type MediaProvider,
+  type MediaResult,
+  type MediaStatus,
+  webhookJson,
+} from './provider.ts'
 
 /*
  * Replicate HTTP API 适配器（add-media-provider-fallback 决策 D1）。出处，核对于 2026-11-27：
@@ -213,7 +219,7 @@ export async function importReplicateWebhookSecret(secret: string): Promise<Cryp
 export async function verifyReplicateWebhook(
   key: CryptoKey,
   headers: Headers,
-  rawBody: string,
+  rawBody: Uint8Array<ArrayBuffer>,
   nowMs: number,
 ): Promise<boolean> {
   const id = headers.get('webhook-id')
@@ -228,7 +234,7 @@ export async function verifyReplicateWebhook(
     Math.abs(Math.floor(nowMs / 1000) - Number(timestamp)) > TIMESTAMP_TOLERANCE_SEC
   )
     return false
-  const signed = new TextEncoder().encode(`${id}.${timestamp}.${rawBody}`)
+  const signed = await new Blob([`${id}.${timestamp}.`, rawBody]).arrayBuffer()
   for (const entry of signatures.split(' ')) {
     const [scheme, value] = entry.split(',', 2)
     if (scheme !== 'v1' || !value) continue
@@ -372,7 +378,7 @@ export function createReplicateMediaProvider(
         invalidWebhook()
       let decoded: unknown
       try {
-        decoded = JSON.parse(rawBody)
+        decoded = webhookJson(rawBody)
       } catch {
         invalidWebhook()
       }

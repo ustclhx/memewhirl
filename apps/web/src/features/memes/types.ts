@@ -9,6 +9,11 @@ interface MemeBase {
   readonly name: string
   /** 展示用积分；与该模型后台定价一致，由上线核对保证 */
   readonly credits: number
+  /**
+   * 照片规则。'self'：只收使用者本人、单人、年满 18 岁的照片，生成页的确认文案和服务端的同意记录都由它决定，
+   * 换到或换离这类梗时要重新确认；缺省沿用通用的使用权确认
+   */
+  readonly photo?: 'self'
   readonly card: { readonly line: string; readonly image: string }
   /** public/ 下的路径；示例视频必须无音轨 */
   readonly example: {

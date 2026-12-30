@@ -178,6 +178,7 @@ export const memes: readonly MemePublic[] = [
     slug: 'fashion-show-ai',
     name: 'Fashion Show',
     credits: 20,
+    photo: 'self',
     card: {
       line: 'Make a front-row fashion show video from one photo.',
       image: '/memes/fashion-show/card.jpg',
@@ -189,8 +190,8 @@ export const memes: readonly MemePublic[] = [
       intro:
         'For 20 credits, turn one front-facing photo of just you into a silent, vertical 9:16 fashion show video about 8 seconds long. The camera moves in on you in the front row, then you turn, smile and blink.',
       updatedAt: '2026-12-30',
-      // 其余问答在 faq.ts：本配置随页头进每一页的首屏脚本，长文只进落地页分包
-      faq: [peopleFaq],
+      // 问答与说明在 fashion-show.content.ts，只在本页加载；照片规则与其他梗不同，不用 peopleFaq
+      faq: [],
     },
     example: {
       video: '/memes/fashion-show/example.mp4',

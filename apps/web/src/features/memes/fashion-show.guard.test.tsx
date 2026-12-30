@@ -18,9 +18,12 @@ import { withMessageDescription } from '../seo/descriptions.ts'
 import { pageHead } from '../seo/metadata.ts'
 import { mainLabel } from '../seo/page-links.ts'
 import { breadcrumbListData, faqData } from '../seo/structured-data.ts'
-import { landingMemes } from './config.ts'
+import { landingMemes, memes } from './config.ts'
+import { loadMemeContent } from './content.ts'
 import { memeFaq } from './faq.ts'
 import { memeSeoPage } from './seo.ts'
+import type { MemePublic } from './types.ts'
+import { CreateForm } from './ui/create-view.tsx'
 import { MemeLanding } from './ui/landing.tsx'
 
 // 时装秀梗的守卫：看得到、搜得到的文字与地址里不出现时装周、杂志、颁奖礼、奢牌或时装屋的名称；
@@ -76,6 +79,7 @@ const DISCLAIMED = ['tiktok', 'capcut']
 
 const meme = landingMemes.find((item) => item.id === 'fashion-show')
 if (!meme) throw new Error('缺少 Fashion Show')
+const content = await loadMemeContent(meme.id)
 
 const disclaimer = [
   m.memes_faq_fashion_show_affiliation_q(),
@@ -92,7 +96,7 @@ function renderedFields(): Record<string, string> {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
   fields.page = renderToString(
     <RouterContextProvider router={router}>
-      <MemeLanding meme={meme} />
+      <MemeLanding meme={meme} content={content} />
     </RouterContextProvider>,
   )
   const page = withMessageDescription(memeSeoPage(meme, 'en'))
@@ -100,7 +104,7 @@ function renderedFields(): Record<string, string> {
   fields.head = JSON.stringify(
     pageHead(page, origin, [
       breadcrumbListData(staticTrail(page.path, 'en'), mainLabel(page), origin, 'en'),
-      faqData(memeFaq(meme)),
+      faqData(memeFaq(meme, content)),
     ]),
   )
   fields.files = readdirSync(join(app, 'public/memes/fashion-show')).join(' ')
@@ -114,6 +118,29 @@ function renderedFields(): Record<string, string> {
     ),
   )
   return fields
+}
+
+function renderForm(selected: MemePublic): string {
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+  const noop = () => {}
+  return renderToString(
+    <RouterContextProvider router={router}>
+      <CreateForm
+        memes={memes}
+        meme={selected}
+        onSelectMeme={noop}
+        upload={{ kind: 'empty' }}
+        onFile={noop}
+        signInHref={null}
+        rights={false}
+        onRights={noop}
+        action={null}
+        submitting={false}
+        onGenerate={noop}
+        error={null}
+      />
+    </RouterContextProvider>,
+  )
 }
 
 describe('时装秀梗守卫', () => {
@@ -145,6 +172,25 @@ describe('时装秀梗守卫', () => {
       'c: met gala',
     ])
     expect(findBrands({ d: 'fashion show, excellent, Oscar' }, ['vogue', 'elle'])).toEqual([])
+  })
+
+  it('只收本人照：落地页不出现通用的人物问答，生成页显示本人确认；其他梗不变', () => {
+    // 四个梗都有的那条「可以用别人照片」问答，本梗的页面与 FAQPage 里都不许有
+    const [first, ...rest] = landingMemes.filter((item) => item.id !== meme.id)
+    const shared = first?.landing.faq.find((item) =>
+      rest.every((other) => other.landing.faq.some((entry) => entry.a === item.a)),
+    )?.a
+    if (!shared) throw new Error('缺少通用人物问答')
+    const fields = renderedFields()
+    for (const text of [fields.page, fields.head]) expect(text).not.toContain(shared)
+    expect(fields.page).toContain(m.memes_faq_fashion_show_people_a())
+
+    for (const item of memes) {
+      const html = renderForm(item)
+      const self = item.id === meme.id
+      expect(html.includes(m.memes_rights_self()), item.id).toBe(self)
+      expect(html.includes(m.memes_rights()), item.id).toBe(!self)
+    }
   })
 
   it('问答里的条数按积分包算得出来，导语写的积分与配置一致', () => {

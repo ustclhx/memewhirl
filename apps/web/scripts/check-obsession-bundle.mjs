@@ -37,18 +37,18 @@ export const EXPORT_MARKERS = ['videoBitsPerSecond', 'NETSCAPE2.0', 'gif.worker'
 
 /**
  * 各梗页的首屏脚本 gzip，check-kling-cost-bundle.mjs 也用这一份。原值 328264（同步模板 0.26.0 后）；
- * 加入 Fashion Show 前 main 实测 328914，新增一页的说明与问答（落地页共用一个分包）、梗配置和页头导航，多 3281 B。
+ * 加入 Fashion Show 前 main 实测 328914，梗配置、页头导航和说明的加载入口多 899 B；它的说明与问答单独拆包（features/memes/content.ts），不进其他梗页。
  * 口径：全新检出，pnpm install --frozen-lockfile 后用 Node 22（与 CI 相同）pnpm build，取本脚本打印的数；
  * gzip 由 Node 自带的 zlib 计算，换大版本会差一百多字节。
  * 之后的新功能只许它们各多 1 KiB（路由登记、导航文字与描述）；
  * 以后梗页自身有改动、体积合理变化时，在同一 PR 里更新这里的基准并说明原因。
  */
 export const LANDING_BASELINE = {
-  'ai-dance-generator.html': 332195,
-  'ai-hug-generator.html': 332195,
-  'ai-sway-dance.html': 332195,
-  'head-bop-animation.html': 332195,
-  'fashion-show-ai.html': 332195,
+  'ai-dance-generator.html': 329813,
+  'ai-hug-generator.html': 329813,
+  'ai-sway-dance.html': 329813,
+  'head-bop-animation.html': 329813,
+  'fashion-show-ai.html': 329813,
 }
 export const LANDING_GROWTH_LIMIT = 1024
 

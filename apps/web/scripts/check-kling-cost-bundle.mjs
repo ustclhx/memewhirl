@@ -30,12 +30,12 @@ export const KLING_COST_MARKERS = ['docs.venice.ai/models', 'data-kling-calculat
 /**
  * 旧页的首屏脚本 gzip；梗页与滑块页检查共用 LANDING_BASELINE，
  * 测量口径写在那里。首页与滑块页原值 210733、230738（加入成本页前）；加入 Fashion Show 前 main 实测 210933、231619，
- * 梗配置多一条，分别多 269 B、43 B。
+ * 梗配置多一条，分别多 338 B、94 B。
  * 旧页自身有改动、体积合理变化时，在同一 PR 里更新并说明原因。
  */
 export const OLD_PAGE_BASELINE = {
-  'index.html': 211202,
-  'obsession-animation.html': 231662,
+  'index.html': 211271,
+  'obsession-animation.html': 231713,
   ...LANDING_BASELINE,
 }
 

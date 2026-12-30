@@ -307,11 +307,20 @@ describe('yir.ai 回调验签', () => {
   const parse = (headers: Record<string, string>, body = raw) =>
     setup([]).provider.parseWebhook(
       new Request('https://memewhirl.com/cb', { method: 'POST', headers, body }),
-      body,
+      new TextEncoder().encode(body),
     )
 
   it('签名正确时只返回任务编号，结果以查询为准', async () => {
     expect(await parse(await signed())).toEqual({ jobId })
+  })
+
+  it('正文带字节顺序标记时按收到的原始字节验签，解析时才去掉', async () => {
+    const body = `\uFEFF${raw}`
+    expect(await parse(await signed({ body }), body)).toEqual({ jobId })
+    // 标记也在签名范围内：只对去掉标记的正文签名时拒绝
+    await expect(parse(await signed(), body)).rejects.toMatchObject({
+      code: 'MEDIA_WEBHOOK_INVALID',
+    })
   })
 
   it('密钥不对、改动正文或事件编号、超出 300 秒、缺头与无效正文都拒绝', async () => {

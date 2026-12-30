@@ -19,6 +19,7 @@ import {
   stageBusy,
   stageFromTask,
 } from '../stage.ts'
+import type { MemePublic } from '../types.ts'
 import {
   isMemeUploadType,
   MemeUploadError,
@@ -135,7 +136,11 @@ export function CreatePage({
     submitted?: boolean
   } | null>(null)
   const [unreadableUrl, setUnreadableUrl] = useState<string | null>(null)
-  const [confirmedFileId, setConfirmedFileId] = useState<string | null>(null)
+  // 确认只对当时的图片和当时那句确认文案有效：换到照片规则不同的梗要重新勾选。上传中还没有 fileId
+  const [confirmed, setConfirmed] = useState<{
+    fileId: string | null
+    photo: MemePublic['photo']
+  } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<ReactNode>(null)
   const [insufficient, setInsufficient] = useState(false)
@@ -215,7 +220,9 @@ export function CreatePage({
   const useDraft = draft && draft.taskId === taskId && (!draft.submitted || !busy)
   const upload = useDraft ? draft.upload : restored
   const rights =
-    upload.kind === 'uploading' || (upload.kind === 'ready' && upload.fileId === confirmedFileId)
+    confirmed !== null &&
+    confirmed.photo === meme.photo &&
+    (upload.kind === 'uploading' || (upload.kind === 'ready' && upload.fileId === confirmed.fileId))
   const setUpload = (value: UploadState) => setDraft({ taskId, upload: value })
   const pictureFailed = picture ? () => setUnreadableUrl(picture.url) : undefined
 
@@ -234,7 +241,7 @@ export function CreatePage({
   function handleFile(file: File) {
     if (!account || submitting || closed) return
     setError(null)
-    setConfirmedFileId(null)
+    setConfirmed(null)
     if (!isMemeUploadType(file.type)) {
       setUpload({ kind: 'error', code: 'UNSUPPORTED_TYPE' })
       return
@@ -246,26 +253,49 @@ export function CreatePage({
 
   async function handleRights(checked: boolean) {
     if (!checked) {
-      setConfirmedFileId(null)
+      setConfirmed(null)
       return
     }
     if (!account || submitting || closed || (upload.kind !== 'selected' && upload.kind !== 'ready'))
       return
     setError(null)
     setSubmitting(true)
+    const { photo } = meme
+    const accept = (fileId: string) =>
+      acceptTerms({
+        data: {
+          fileId,
+          version: MEME_TERMS_VERSION,
+          rightsConfirmed: checked,
+          ...(photo === 'self' ? { selfConfirmed: checked } : {}),
+        },
+      })
     try {
       if (upload.kind === 'ready') {
-        await acceptTerms({
-          data: { fileId: upload.fileId, version: MEME_TERMS_VERSION, rightsConfirmed: checked },
-        })
-        setConfirmedFileId(upload.fileId)
+        await accept(upload.fileId)
+        setConfirmed({ fileId: upload.fileId, photo })
         return
       }
       const { file, previewUrl } = upload
+      setConfirmed({ fileId: null, photo })
       setUpload({ kind: 'uploading', name: file.name })
       const fileId = await uploadMemePicture(account.workspaceId, file, checked)
-      setConfirmedFileId(fileId)
-      setUpload({ kind: 'ready', name: file.name, fileId, previewUrl })
+      const ready: UploadState = { kind: 'ready', name: file.name, fileId, previewUrl }
+      if (photo === 'self') {
+        try {
+          await accept(fileId)
+        } catch (failure) {
+          // 图片已传好，只是本人确认没记上：留着图片，重新勾选即可
+          setConfirmed(null)
+          setUpload(ready)
+          setError(
+            sessionEndMessage(failure, pageLocale) ?? submitErrorMessage(memeErrorCode(failure)),
+          )
+          return
+        }
+      }
+      setConfirmed({ fileId, photo })
+      setUpload(ready)
     } catch (failure) {
       // 登录失效转登录页、封禁或换号时留在本页提示，已选的图片保持原样
       const ended = sessionEndMessage(failure, pageLocale)
@@ -302,7 +332,12 @@ export function CreatePage({
     setError(null)
     try {
       const result = await submitMeme({
-        data: { memeId: meme.id, fileId: upload.fileId, rightsConfirmed: rights },
+        data: {
+          memeId: meme.id,
+          fileId: upload.fileId,
+          rightsConfirmed: rights,
+          ...(meme.photo === 'self' ? { selfConfirmed: rights } : {}),
+        },
       })
       setDraft({ taskId: result.taskId, upload, submitted: true })
       setLoaded(null)
@@ -318,7 +353,7 @@ export function CreatePage({
       if (code === 'INSUFFICIENT_CREDITS') {
         setInsufficient(true)
         refreshAccount()
-      } else if (code === 'TERMS_NOT_ACCEPTED') setConfirmedFileId(null)
+      } else if (code === 'TERMS_NOT_ACCEPTED') setConfirmed(null)
       else if (code === 'UPLOAD_BLOCKED')
         setUpload({ kind: 'blocked', reason: uploadBlockReason(failure) })
       else if (code === 'UPLOAD_NOT_REVIEWED' || code === 'NOT_FOUND') setUpload({ kind: 'empty' })

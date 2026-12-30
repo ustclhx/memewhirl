@@ -7,6 +7,8 @@ import {
   verifyReplicateWebhook,
 } from './replicate.ts'
 
+const bytes = (text: string) => new TextEncoder().encode(text)
+
 const modelId = 'black-forest-labs/flux-schnell'
 const version = 'a'.repeat(64)
 const jobId = fixtures.prediction.id
@@ -324,40 +326,60 @@ describe('Replicate 回调验签', () => {
         'webhook-signature': signature,
       })
     const at = vector.timestamp * 1000
-    expect(await verifyReplicateWebhook(key, headers(vector.signature), vector.payload, at)).toBe(
-      true,
-    )
+    expect(
+      await verifyReplicateWebhook(key, headers(vector.signature), bytes(vector.payload), at),
+    ).toBe(true)
     // 多个签名以空格分隔，任一 v1 匹配即可；其他版本前缀忽略。
     expect(
       await verifyReplicateWebhook(
         key,
         headers(`v2,${vector.signature.slice(3)} ${vector.tamperedSignature} ${vector.signature}`),
-        vector.payload,
+        bytes(vector.payload),
         at,
       ),
     ).toBe(true)
     expect(
-      await verifyReplicateWebhook(key, headers(vector.tamperedSignature), vector.payload, at),
+      await verifyReplicateWebhook(
+        key,
+        headers(vector.tamperedSignature),
+        bytes(vector.payload),
+        at,
+      ),
     ).toBe(false)
     expect(
-      await verifyReplicateWebhook(key, headers(vector.signature), `${vector.payload} `, at),
+      await verifyReplicateWebhook(key, headers(vector.signature), bytes(`${vector.payload} `), at),
     ).toBe(false)
     // 超过 5 分钟（含未来时间）拒绝；恰好 5 分钟仍接受。
     expect(
-      await verifyReplicateWebhook(key, headers(vector.signature), vector.payload, at + 301_000),
+      await verifyReplicateWebhook(
+        key,
+        headers(vector.signature),
+        bytes(vector.payload),
+        at + 301_000,
+      ),
     ).toBe(false)
     expect(
-      await verifyReplicateWebhook(key, headers(vector.signature), vector.payload, at - 301_000),
+      await verifyReplicateWebhook(
+        key,
+        headers(vector.signature),
+        bytes(vector.payload),
+        at - 301_000,
+      ),
     ).toBe(false)
     expect(
-      await verifyReplicateWebhook(key, headers(vector.signature), vector.payload, at + 300_000),
+      await verifyReplicateWebhook(
+        key,
+        headers(vector.signature),
+        bytes(vector.payload),
+        at + 300_000,
+      ),
     ).toBe(true)
   })
 
   it('验签通过后解析成功回调为结果', async () => {
     const { provider, fetch } = setup([])
     const { req, raw } = await webhook(prediction())
-    expect(await provider.parseWebhook(req, raw)).toEqual({
+    expect(await provider.parseWebhook(req, bytes(raw))).toEqual({
       jobId,
       result: {
         outputs: [{ url: fixtures.prediction.output[0], mime: 'image/webp' }],
@@ -372,7 +394,7 @@ describe('Replicate 回调验签', () => {
     const failed = await webhook(
       prediction({ status: 'failed', output: null, error: 'NSFW content detected.' }),
     )
-    expect(await provider.parseWebhook(failed.req, failed.raw)).toEqual({
+    expect(await provider.parseWebhook(failed.req, bytes(failed.raw))).toEqual({
       jobId,
       error: {
         code: 'REPLICATE_CONTENT_POLICY',
@@ -381,7 +403,7 @@ describe('Replicate 回调验签', () => {
       },
     })
     const running = await webhook(prediction({ status: 'processing', output: null }))
-    expect(await provider.parseWebhook(running.req, running.raw)).toEqual({ jobId })
+    expect(await provider.parseWebhook(running.req, bytes(running.raw))).toEqual({ jobId })
   })
 
   it('签名错误、换密钥签名、时间戳过期与缺少头部均返回 400，且不解析正文', async () => {
@@ -401,14 +423,14 @@ describe('Replicate 回调验签', () => {
       { raw, req: new Request(webhookUrl, { method: 'POST', body: raw }) },
     ]
     for (const { req, raw: payload } of cases)
-      await expect(provider.parseWebhook(req, payload)).rejects.toMatchObject({
+      await expect(provider.parseWebhook(req, bytes(payload))).rejects.toMatchObject({
         code: 'MEDIA_WEBHOOK_INVALID',
         status: 400,
       })
     // 签名有效但正文被替换：验的是原始正文，篡改后同样拒绝。
     const valid = await webhook(body)
     await expect(
-      provider.parseWebhook(valid.req, raw.replace('succeeded', 'failed')),
+      provider.parseWebhook(valid.req, bytes(raw.replace('succeeded', 'failed'))),
     ).rejects.toMatchObject({
       code: 'MEDIA_WEBHOOK_INVALID',
     })
@@ -417,7 +439,7 @@ describe('Replicate 回调验签', () => {
   it('签名正确但正文不是预测对象时返回 400', async () => {
     const { provider } = setup([])
     const { req, raw } = await webhook({ test: 1 })
-    await expect(provider.parseWebhook(req, raw)).rejects.toMatchObject({
+    await expect(provider.parseWebhook(req, bytes(raw))).rejects.toMatchObject({
       code: 'MEDIA_WEBHOOK_INVALID',
     })
   })
@@ -431,7 +453,7 @@ describe('Replicate 回调验签', () => {
       now: () => now,
     })
     const { req, raw } = await webhook(prediction())
-    await expect(provider.parseWebhook(req, raw)).rejects.toMatchObject({
+    await expect(provider.parseWebhook(req, bytes(raw))).rejects.toMatchObject({
       code: 'AI_PROVIDER_NOT_CONFIGURED',
       status: 503,
     })

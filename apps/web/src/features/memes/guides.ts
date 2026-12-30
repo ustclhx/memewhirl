@@ -1,4 +1,5 @@
 import { m } from '../../paraglide/messages.js'
+import type { MemeContent } from './content.ts'
 import type { MemeId } from './types.ts'
 
 /**
@@ -8,10 +9,10 @@ import type { MemeId } from './types.ts'
  * 写法以真实流程为准：上传按钮未登录时先去登录（create-view.tsx），勾选确认才开始上传（create-page.tsx），
  * 余额不足时生成按钮换成 Get credits；积分数、免费额度不写死；AI 标注只在结果页，不写成下载文件自带。
  */
-type Item = { readonly title: string; readonly text: string }
+export type GuideItem = { readonly title: string; readonly text: string }
 
 export interface MemeGuide {
-  readonly howTo: { readonly title: string; readonly steps: readonly Item[] }
+  readonly howTo: { readonly title: string; readonly steps: readonly GuideItem[] }
   /** 拿到的是什么样的视频、费用怎么算 */
   readonly about: { readonly title: string; readonly paragraphs: readonly string[] }
   readonly tips: {
@@ -20,12 +21,12 @@ export interface MemeGuide {
     readonly avoid: readonly string[]
   }
   /** 常见的选图问题和对策，只写换图、裁图这类用户能做的事，不承诺成片效果 */
-  readonly fixes: { readonly title: string; readonly items: readonly Item[] }
-  readonly ideas: { readonly title: string; readonly items: readonly Item[] }
+  readonly fixes: { readonly title: string; readonly items: readonly GuideItem[] }
+  readonly ideas: { readonly title: string; readonly items: readonly GuideItem[] }
 }
 
 /** 四步同一套生成流程、同样的按钮名，说明按各梗的选图要点和成片用途分开写 */
-const steps = (open: string, upload: string, confirm: string, generate: string): Item[] => [
+const steps = (open: string, upload: string, confirm: string, generate: string): GuideItem[] => [
   { title: m.memes_guide_step_open_title(), text: open },
   { title: m.memes_guide_step_upload_title(), text: upload },
   { title: m.memes_guide_step_confirm_title(), text: confirm },
@@ -249,87 +250,16 @@ const guides: Readonly<Record<MemeId, () => MemeGuide>> = {
       ],
     },
   }),
-  'fashion-show': () => ({
-    howTo: {
-      title: m.memes_guide_fashion_show_howto_title(),
-      steps: steps(
-        m.memes_guide_fashion_show_open_text(),
-        m.memes_guide_fashion_show_upload_text(),
-        m.memes_guide_fashion_show_confirm_text(),
-        m.memes_guide_fashion_show_generate_text(),
-      ),
-    },
-    about: {
-      title: m.memes_guide_about_title(),
-      paragraphs: [
-        m.memes_guide_fashion_show_about_1(),
-        m.memes_guide_fashion_show_about_2(),
-        m.memes_guide_fashion_show_about_3(),
-      ],
-    },
-    tips: {
-      title: m.memes_tips_title(),
-      good: [
-        m.memes_guide_fashion_show_good_1(),
-        m.memes_guide_fashion_show_good_2(),
-        m.memes_guide_fashion_show_good_3(),
-        m.memes_guide_fashion_show_good_4(),
-        m.memes_guide_fashion_show_good_5(),
-      ],
-      avoid: [
-        m.memes_guide_fashion_show_avoid_1(),
-        m.memes_guide_fashion_show_avoid_2(),
-        m.memes_guide_fashion_show_avoid_3(),
-        m.memes_guide_fashion_show_avoid_4(),
-        m.memes_guide_fashion_show_avoid_5(),
-      ],
-    },
-    fixes: {
-      title: m.memes_guide_fixes_title(),
-      items: [
-        {
-          title: m.memes_guide_fashion_show_fix_1_title(),
-          text: m.memes_guide_fashion_show_fix_1_text(),
-        },
-        {
-          title: m.memes_guide_fashion_show_fix_2_title(),
-          text: m.memes_guide_fashion_show_fix_2_text(),
-        },
-        {
-          title: m.memes_guide_fashion_show_fix_3_title(),
-          text: m.memes_guide_fashion_show_fix_3_text(),
-        },
-        {
-          title: m.memes_guide_fashion_show_fix_4_title(),
-          text: m.memes_guide_fashion_show_fix_4_text(),
-        },
-      ],
-    },
-    ideas: {
-      title: m.memes_guide_fashion_show_ideas_title(),
-      items: [
-        {
-          title: m.memes_guide_fashion_show_idea_1_title(),
-          text: m.memes_guide_fashion_show_idea_1_text(),
-        },
-        {
-          title: m.memes_guide_fashion_show_idea_2_title(),
-          text: m.memes_guide_fashion_show_idea_2_text(),
-        },
-        {
-          title: m.memes_guide_fashion_show_idea_3_title(),
-          text: m.memes_guide_fashion_show_idea_3_text(),
-        },
-        {
-          title: m.memes_guide_fashion_show_idea_4_title(),
-          text: m.memes_guide_fashion_show_idea_4_text(),
-        },
-      ],
-    },
-  }),
 }
 
-/** 渲染时取文案（消息函数按当前语言求值）；没有说明的梗返回 undefined */
-export function memeGuide(id: MemeId): MemeGuide | undefined {
-  return guides[id]?.()
+/** 渲染时取文案（消息函数按当前语言求值）；说明单独加载的梗传入 content，没有说明的梗返回 undefined */
+export function memeGuide(id: MemeId, content?: MemeContent): MemeGuide | undefined {
+  if (!content) return guides[id]?.()
+  return {
+    howTo: { title: content.howTo.title, steps: steps(...content.howTo.steps) },
+    about: { title: m.memes_guide_about_title(), paragraphs: content.about },
+    tips: { title: m.memes_tips_title(), ...content.tips },
+    fixes: { title: m.memes_guide_fixes_title(), items: content.fixes },
+    ideas: content.ideas,
+  }
 }

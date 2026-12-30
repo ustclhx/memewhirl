@@ -42,9 +42,7 @@ function validateInput<T extends z.ZodType>(schema: T, input: z.input<T>): z.out
 // 真实生成关闭时最先拒收：先于会话、媒体插件绑定与输入校验
 export const submitMeme = createServerFn({ method: 'POST' })
   .middleware([rejectWhenGenerationClosed, withRealSession])
-  .inputValidator((input: { memeId: string; fileId: string; rightsConfirmed?: boolean }) =>
-    validateInput(submitMemeInput, input),
-  )
+  .inputValidator((input: z.input<typeof submitMemeInput>) => validateInput(submitMemeInput, input))
   .handler(({ context, data }) =>
     runMemeAction(() => {
       const submit = plugins.find(({ id }) => id === 'media')?.entry.submitMemeMedia

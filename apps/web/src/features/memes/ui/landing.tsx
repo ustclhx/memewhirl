@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { m } from '../../../paraglide/messages.js'
 import { PageBreadcrumb, staticTrail } from '../../marketing/page-links.tsx'
 import { hostedMemes, landingMemes } from '../config.ts'
+import type { MemeContent } from '../content.ts'
 import { memeFaq } from '../faq.ts'
 import { memeGuide } from '../guides.ts'
 import { memePath } from '../layout.ts'
@@ -17,15 +18,18 @@ import { ExampleTile } from './media.tsx'
  */
 export function MemeLanding({
   meme,
+  content,
   hosted = hostedMemes(meme),
 }: {
   meme: LandingMeme
+  /** 单独加载的说明与问答（content.ts），由路由 loader 取好 */
+  content?: MemeContent | undefined
   /** 本页的预置动作；默认取梗配置，测试可传夹具 */
   hosted?: readonly HostedMeme[]
 }) {
   const others = landingMemes.filter((item) => item.id !== meme.id)
-  const guide = memeGuide(meme.id)
-  const faq = memeFaq(meme)
+  const guide = memeGuide(meme.id, content)
+  const faq = memeFaq(meme, content)
   return (
     <>
       <section className="pt-6">
