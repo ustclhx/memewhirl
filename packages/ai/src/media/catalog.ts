@@ -13,6 +13,9 @@ export interface MediaProviderEnv extends MediaMockEnv {
   readonly KIE_API_KEY?: string
   /** kie 设置页的 webhookHmacKey，用于回调验签。 */
   readonly KIE_WEBHOOK_SECRET?: string
+  readonly YIR_API_KEY?: string
+  /** yir 控制台 Webhooks 页的签名密钥，用于回调验签。 */
+  readonly YIR_WEBHOOK_SECRET?: string
   readonly REPLICATE_API_TOKEN?: string
   readonly REPLICATE_WEBHOOK_SECRET?: string
 }
@@ -52,6 +55,13 @@ export const mediaProviderCatalog: readonly MediaProviderCatalogEntry[] = [
     supportedKinds: ['image', 'video'],
     // 回调验签密钥缺失时无法区分伪造回调，与 API key 一起视为必需。
     isConfigured: (env) => Boolean(env.KIE_API_KEY && env.KIE_WEBHOOK_SECRET),
+  },
+  {
+    id: 'yir',
+    synchronous: false,
+    supportedKinds: ['video'],
+    // 与 kie 相同：缺少回调验签密钥时不能安全接收结果，两者都有才算已配置。
+    isConfigured: (env) => Boolean(env.YIR_API_KEY && env.YIR_WEBHOOK_SECRET),
   },
 ]
 

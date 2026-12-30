@@ -8,6 +8,8 @@ import { validateMediaParams } from './input.ts'
 import { parseMediaSchema } from './params.ts'
 import { mapFallbackMediaParams } from './standard.ts'
 
+const bytes = (text: string) => new TextEncoder().encode(text)
+
 const modelId = 'fal-ai/flux/schnell'
 const jobId = fixtures.submit.request_id
 const recordedJobId = recorded.imageSubmit.body.request_id
@@ -336,7 +338,7 @@ describe('fal webhook Ed25519 协议（本地临时签名）', () => {
   it('脱敏后的真实成功回调重新签名后归一化，接受上游 error=null', async () => {
     const { provider } = setup([jwks])
     const { req, body } = await signed(recorded.imageWebhook.body, recordedJobId)
-    expect(await provider.parseWebhook(req, body)).toEqual({
+    expect(await provider.parseWebhook(req, bytes(body))).toEqual({
       jobId: recordedJobId,
       result: imageResult,
     })
@@ -349,12 +351,12 @@ describe('fal webhook Ed25519 协议（本地临时签名）', () => {
       status: 'OK',
       payload: { ...recorded.imageResult.body, prompt: '红色方块' },
     })
-    expect(await provider.parseWebhook(success.req, success.body)).toEqual({
+    expect(await provider.parseWebhook(success.req, bytes(success.body))).toEqual({
       jobId,
       result: imageResult,
     })
     const failure = await signed(fixtures.webhookError, 'attempt-fixture')
-    expect(await provider.parseWebhook(failure.req, failure.body)).toEqual({
+    expect(await provider.parseWebhook(failure.req, bytes(failure.body))).toEqual({
       jobId,
       error: {
         code: 'FAL_GENERATION_FAILED',
@@ -385,7 +387,7 @@ describe('fal webhook Ed25519 协议（本地临时签名）', () => {
         ],
       },
     })
-    expect(await provider.parseWebhook(moderated.req, moderated.body)).toMatchObject({
+    expect(await provider.parseWebhook(moderated.req, bytes(moderated.body))).toMatchObject({
       error: { kind: 'content_policy' },
     })
     const typed = await signed({
@@ -394,7 +396,7 @@ describe('fal webhook Ed25519 协议（本地临时签名）', () => {
       error_type: 'runner_server_error',
       payload: null,
     })
-    expect(await provider.parseWebhook(typed.req, typed.body)).toMatchObject({
+    expect(await provider.parseWebhook(typed.req, bytes(typed.body))).toMatchObject({
       error: { code: 'runner_server_error', kind: 'provider_error' },
     })
     const untyped = await signed({
@@ -402,7 +404,7 @@ describe('fal webhook Ed25519 协议（本地临时签名）', () => {
       error: 'Invalid status code: 503',
       payload: null,
     })
-    expect(await provider.parseWebhook(untyped.req, untyped.body)).toMatchObject({
+    expect(await provider.parseWebhook(untyped.req, bytes(untyped.body))).toMatchObject({
       error: { code: 'FAL_GENERATION_FAILED', kind: 'provider_error' },
     })
   })
@@ -410,7 +412,7 @@ describe('fal webhook Ed25519 协议（本地临时签名）', () => {
   it('payload_error 返回需轮询的已验签通知', async () => {
     const { provider } = setup([jwks])
     const { req, body } = await signed(fixtures.webhookPayloadError)
-    expect(await provider.parseWebhook(req, body)).toEqual({ jobId })
+    expect(await provider.parseWebhook(req, bytes(body))).toEqual({ jobId })
   })
 
   it.each([
@@ -435,7 +437,7 @@ describe('fal webhook Ed25519 协议（本地临时签名）', () => {
     if (kind === 'future') req.headers.set('x-fal-webhook-timestamp', String(now / 1000 + 301))
     if (kind === 'invalid-timestamp') req.headers.set('x-fal-webhook-timestamp', 'NaN')
     await expect(
-      provider.parseWebhook(req, kind === 'tampered-body' ? `${body} ` : body),
+      provider.parseWebhook(req, bytes(kind === 'tampered-body' ? `${body} ` : body)),
     ).rejects.toMatchObject({ code: 'MEDIA_WEBHOOK_INVALID', status: 400 })
   })
 
@@ -453,18 +455,18 @@ describe('fal webhook Ed25519 协议（本地临时签名）', () => {
       now: () => time,
     })
     const first = await signed({ request_id: jobId, status: 'OK', payload: fixtures.image })
-    await expect(provider.parseWebhook(first.req, first.body)).rejects.toMatchObject({
+    await expect(provider.parseWebhook(first.req, bytes(first.body))).rejects.toMatchObject({
       code: 'FAL_JWKS_UNAVAILABLE',
       status: 502,
     })
-    await provider.parseWebhook(first.req, first.body)
+    await provider.parseWebhook(first.req, bytes(first.body))
     time += 24 * 60 * 60 * 1000
     const later = await signed(
       { request_id: jobId, status: 'OK', payload: fixtures.image },
       jobId,
       String(time / 1000),
     )
-    await provider.parseWebhook(later.req, later.body)
+    await provider.parseWebhook(later.req, bytes(later.body))
     expect(fetch).toHaveBeenCalledTimes(3)
   })
 })

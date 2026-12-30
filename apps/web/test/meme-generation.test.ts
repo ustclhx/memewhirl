@@ -13,7 +13,7 @@ import {
   submitMemeGeneration,
   submitMemeInput,
 } from '../src/features/memes/generate.server.ts'
-import { MEME_TERMS_VERSION } from '../src/features/memes/terms.ts'
+import { MEME_SELF_PHOTO_VERSION, MEME_TERMS_VERSION } from '../src/features/memes/terms.ts'
 import { templateConfig } from '../src/server/template-config.ts'
 
 import { createAdminTestDb } from './admin-test-resources.ts'
@@ -27,7 +27,7 @@ const fixturePrompt = 'fixture dance prompt'
 const networkSecret = 'fixture-only-' + me
 const runtimeConfig: { BETTER_AUTH_SECRET: string; MEME_PROMPTS?: string | undefined } = {
   BETTER_AUTH_SECRET: networkSecret,
-  MEME_PROMPTS: JSON.stringify({ dance: fixturePrompt }),
+  MEME_PROMPTS: JSON.stringify({ dance: fixturePrompt, 'fashion-show': fixturePrompt }),
 }
 const start = vi.fn(async () => ({}))
 
@@ -220,6 +220,35 @@ describe.skipIf(!templateConfig.plugins.media)('梗生成与个人空间查询',
     expect(
       await sql`select 1 from free_generation_usage where scope_key=${'net:' + networkHash}`,
     ).toHaveLength(0)
+  })
+  it('时装秀要专用确认：缺确认、或复用只为别的梗确认过的图片都拒收；确认后放行', async () => {
+    await sql`update file set status='ready', review_status='approved' where id=${image}`
+    await readMemeConsent(db, me, confirmation)
+    const submit = vi.fn(async () => ({ taskId: newId(), lane: 'paid' as const }))
+    const fashion = { ...input, memeId: 'fashion-show' }
+    for (const selfConfirmed of [undefined, false])
+      await expect(
+        submitMemeGeneration(db, me, { ...fashion, selfConfirmed }, submit),
+      ).rejects.toMatchObject({ code: 'RIGHTS_NOT_CONFIRMED', status: 400 })
+    // 图片已为跳舞上传并确认，只在提交里带上确认不算数
+    await expect(
+      submitMemeGeneration(db, me, { ...fashion, selfConfirmed: true }, submit),
+    ).rejects.toMatchObject({ code: 'TERMS_NOT_ACCEPTED', status: 409 })
+    expect(submit).not.toHaveBeenCalled()
+
+    // 别人不能替这张图片确认，也不留下记录
+    await expect(
+      readMemeConsent(db, other, { ...confirmation, selfConfirmed: true }),
+    ).rejects.toMatchObject({ status: 404 })
+    for (let round = 0; round < 2; round++)
+      await readMemeConsent(db, me, { ...confirmation, selfConfirmed: true })
+    expect(
+      await sql`select user_id from user_consent where file_id=${image} and version=${MEME_SELF_PHOTO_VERSION}`,
+    ).toEqual([{ user_id: me }])
+    await submitMemeGeneration(db, me, { ...fashion, selfConfirmed: true }, submit)
+    // 其他梗不需要专用确认
+    await submitMemeGeneration(db, me, input, submit)
+    expect(submit).toHaveBeenCalledTimes(2)
   })
   it('已审图片映射为模型的原生字段；用户只能看到自己任务的公开结果', async () => {
     await sql`update file set status='ready', review_status='approved' where id=${image}`

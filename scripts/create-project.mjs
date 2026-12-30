@@ -31,13 +31,15 @@ const wranglerResourceId = /("id"\s*:\s*")([a-f0-9]{32})"/g
 const rateLimitBlockSize = 100
 const featureNames = ['publicApi', 'blog', 'docs', 'waitlist', 'newsletter', 'guides']
 const aiNames = ['text', 'image', 'video']
-const mediaProviderNames = ['fal', 'workers-ai', 'replicate']
+const mediaProviderNames = ['fal', 'workers-ai', 'replicate', 'yir']
 // 媒体插件密钥按所选服务商裁剪；回调 HMAC 密钥供所有异步服务商共用。
 const mediaProviderSecrets = {
   FAL_KEY: ['fal'],
   REPLICATE_API_TOKEN: ['replicate'],
   REPLICATE_WEBHOOK_SECRET: ['replicate'],
-  MEDIA_WEBHOOK_SECRET: ['fal', 'replicate'],
+  YIR_API_KEY: ['yir'],
+  YIR_WEBHOOK_SECRET: ['yir'],
+  MEDIA_WEBHOOK_SECRET: ['fal', 'replicate', 'yir'],
 }
 const excluded = new Set([
   '.git',
@@ -1871,7 +1873,7 @@ export function verifyProject(
   }
 }
 
-const help = `用法：pnpm create-project [参数]\n无参数时交互输入；非交互必须提供 --name 与 --domain。\n  --name acme --domain acme.example --target cloudflare|selfhost --output /tmp/acme\n  --image-namespace ghcr.io/owner/acme（selfhost，默认 ghcr.io/configure-owner/acme）\n  --locale en|zh --support-email support@acme.example\n  --theme ${themeNames.join('|')}（默认 neutral）\n  --analytics plausible|off（默认 plausible；长期词站可 off）--plausible-domain acme --plausible-host https://plausible.example\n  --ai text,image,video --features blog,docs,waitlist,newsletter,publicApi\n  --plugins studio,agents（省略时按目标和依赖筛选模板默认插件；图片或视频自动启用 media）\n  --media-providers fal,workers-ai,replicate（默认 fal,workers-ai）\n  --billing stripe,paypal --billing-enabled true|false --credits-enabled true|false\n  --marketing true|false --i18n true|false --oauth google,github\n  --turnstile true|false --multi-tenant true|false\n  新项目不带预发（staging），上线前在本地演示里检查；--staging on 只供同步已有带预发的项目使用\n旧 --target <path> 已迁移至 --output <path>；部署目标默认 cloudflare。\n列表参数传空字符串可关闭全部。启用计费时默认全开 AI，关闭计费时默认关闭 AI。\n默认 billing / oauth 列表全开，features=blog。\n生成后使用 Biome 格式化并整理 import。默认安装依赖并运行 typecheck 与单元测试；--skip-check 只跳过安装与自检。\n  --plan 只预览：不建目录、不写文件，列出目标目录、启用与跳过的插件及原因、各应用的绑定与密钥名和后续步骤；目标已存在或冲突时以非零状态退出\n  --json 与 --plan 一起使用，输出 JSON；须同时提供 --name 与 --domain，不进入交互\n  --help 显示帮助\n`
+const help = `用法：pnpm create-project [参数]\n无参数时交互输入；非交互必须提供 --name 与 --domain。\n  --name acme --domain acme.example --target cloudflare|selfhost --output /tmp/acme\n  --image-namespace ghcr.io/owner/acme（selfhost，默认 ghcr.io/configure-owner/acme）\n  --locale en|zh --support-email support@acme.example\n  --theme ${themeNames.join('|')}（默认 neutral）\n  --analytics plausible|off（默认 plausible；长期词站可 off）--plausible-domain acme --plausible-host https://plausible.example\n  --ai text,image,video --features blog,docs,waitlist,newsletter,publicApi\n  --plugins studio,agents（省略时按目标和依赖筛选模板默认插件；图片或视频自动启用 media）\n  --media-providers fal,workers-ai,replicate,yir（默认 fal,workers-ai）\n  --billing stripe,paypal --billing-enabled true|false --credits-enabled true|false\n  --marketing true|false --i18n true|false --oauth google,github\n  --turnstile true|false --multi-tenant true|false\n  新项目不带预发（staging），上线前在本地演示里检查；--staging on 只供同步已有带预发的项目使用\n旧 --target <path> 已迁移至 --output <path>；部署目标默认 cloudflare。\n列表参数传空字符串可关闭全部。启用计费时默认全开 AI，关闭计费时默认关闭 AI。\n默认 billing / oauth 列表全开，features=blog。\n生成后使用 Biome 格式化并整理 import。默认安装依赖并运行 typecheck 与单元测试；--skip-check 只跳过安装与自检。\n  --plan 只预览：不建目录、不写文件，列出目标目录、启用与跳过的插件及原因、各应用的绑定与密钥名和后续步骤；目标已存在或冲突时以非零状态退出\n  --json 与 --plan 一起使用，输出 JSON；须同时提供 --name 与 --domain，不进入交互\n  --help 显示帮助\n`
 
 export async function main() {
   const { values } = parseArgs({

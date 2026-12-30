@@ -11,6 +11,7 @@ import { createMockMediaProvider, type ReadMockVideo } from './mock.ts'
 import type { TaskMediaProvider } from './provider.ts'
 import { createReplicateMediaProvider, REPLICATE_OUTPUT_HOSTS } from './replicate.ts'
 import { createWorkersAiMediaProvider } from './workers-ai.ts'
+import { createYirMediaProvider, YIR_OUTPUT_HOSTS } from './yir.ts'
 
 // 在目录（catalog.ts）的 ID、类型与配置判断之上补充输出主机与适配器；核心 web 不引用本模块。
 export interface MediaProviderDefinition extends MediaProviderCatalogEntry {
@@ -67,6 +68,18 @@ const implementations: Record<MediaProviderId, MediaProviderImplementation> = {
       return createKieMediaProvider({
         apiKey: env.KIE_API_KEY,
         webhookSecret: env.KIE_WEBHOOK_SECRET,
+        modelId,
+        fetch: globalThis.fetch,
+      })
+    },
+  },
+  yir: {
+    outputHosts: YIR_OUTPUT_HOSTS,
+    create(env, { modelId }) {
+      if (!env.YIR_API_KEY || !env.YIR_WEBHOOK_SECRET) throw unavailable()
+      return createYirMediaProvider({
+        apiKey: env.YIR_API_KEY,
+        webhookSecret: env.YIR_WEBHOOK_SECRET,
         modelId,
         fetch: globalThis.fetch,
       })

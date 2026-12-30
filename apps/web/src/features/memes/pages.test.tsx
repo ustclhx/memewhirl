@@ -15,6 +15,7 @@ import { withMessageDescription } from '../seo/descriptions.ts'
 import { ogImagePath, SITE_OG_IMAGE, staticPage } from '../seo/metadata.ts'
 import { projectPages } from '../seo/pages.project.ts'
 import { hasLanding, hostedMemes, landingMemes, memePage, memes } from './config.ts'
+import { loadMemeContent } from './content.ts'
 import { memeFaq } from './faq.ts'
 import { memeGuide } from './guides.ts'
 import { memeGridLayout, memePath, memePickerClass } from './layout.ts'
@@ -51,11 +52,11 @@ describe('Pick a meme 版式按卡片数决定', () => {
     expect(memeGridLayout(1).gridClass).toBe('grid-cols-1 md:grid-cols-2')
   })
 
-  it('生成页梗选项：三个以内一行，四个两行两列，五个起每行三个', () => {
+  it('生成页梗选项：三个以内一行，四个两行两列，五个起手机每行两个、更宽每行三个', () => {
     expect(memePickerClass(2)).toBe('grid-cols-2')
     expect(memePickerClass(3)).toBe('grid-cols-3')
     expect(memePickerClass(4)).toBe('grid-cols-2')
-    expect(memePickerClass(5)).toBe('grid-cols-3')
+    expect(memePickerClass(5)).toBe('grid-cols-2 sm:grid-cols-3')
   })
 })
 
@@ -356,21 +357,22 @@ describe('梗落地页由配置生成', () => {
     expect(ogImagePath({ path: '/pricing', locale: 'en' })).toBe(SITE_OG_IMAGE)
   })
 
-  it('首屏以下有做法、选图建议、用途和常见问题，只有一个 h1；问答与 FAQPage 同源；有正文日期', () => {
+  it('首屏以下有做法、选图建议、用途和常见问题，只有一个 h1；问答与 FAQPage 同源；有正文日期', async () => {
     const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
     const pages = projectPages(context)
     for (const meme of landingMemes) {
-      const guide = memeGuide(meme.id)
-      expect(guide, `${meme.id} 缺少 guides.ts 里的说明`).toBeDefined()
+      const content = await loadMemeContent(meme.id)
+      const guide = memeGuide(meme.id, content)
+      expect(guide, `${meme.id} 缺少 guides.ts 或 content.ts 里的说明`).toBeDefined()
       const html = renderToString(
         <RouterContextProvider router={router}>
-          <MemeLanding meme={meme} hosted={[]} />
+          <MemeLanding meme={meme} content={content} hosted={[]} />
         </RouterContextProvider>,
       )
       expect(html.match(/<h1[\s>]/g), meme.id).toHaveLength(1)
       for (const id of ['how-to', 'about', 'photo-tips', 'fixes', 'ideas', 'faq-title'])
         expect(html, `${meme.id} #${id}`).toContain(`id="${id}`)
-      const faq = memeFaq(meme)
+      const faq = memeFaq(meme, content)
       expect(html.match(/<details/g), meme.id).toHaveLength(faq.length)
       // 按 React 的转义比较（问句里有撇号）
       for (const item of faq) expect(html).toContain(renderToString(<p>{item.q}</p>).slice(3, -4))
@@ -379,7 +381,7 @@ describe('梗落地页由配置生成', () => {
     }
   })
 
-  it('Dance、Hug、Sway 与定价页的元描述走消息键，head 与 /llms.txt 运行时清单同一份；首页与 Head Bop 不变', async () => {
+  it('Dance、Hug、Sway、Fashion Show 与定价页的元描述走消息键，head 与 /llms.txt 运行时清单同一份；首页与 Head Bop 不变', async () => {
     // 文章类内容与本条无关，构建生成的内容集合在单测里换成空的
     vi.doMock('content-collections', () => ({
       allDocs: [],
@@ -394,6 +396,7 @@ describe('梗落地页由配置生成', () => {
       '/ai-dance-generator': m.memes_meta_description_dance(),
       '/ai-hug-generator': m.memes_meta_description_hug(),
       '/ai-sway-dance': m.memes_meta_description_sway(),
+      '/fashion-show-ai': m.memes_meta_description_fashion_show(),
       '/pricing': m.pricing_page_meta_description(),
     }
     for (const [path, description] of Object.entries(expected)) {
@@ -412,10 +415,11 @@ describe('梗落地页由配置生成', () => {
     expect(withMessageDescription(home)).toBe(home)
   })
 
-  it('生成步骤四页同一套按钮名，说明各写各的；Head Bop 改写的做法问答插回原位', () => {
-    const texts = landingMemes.flatMap(
-      (meme) => memeGuide(meme.id)?.howTo.steps.map((step) => step.text) ?? [],
+  it('生成步骤各页同一套按钮名，说明各写各的；Head Bop 改写的做法问答插回原位', async () => {
+    const guides = await Promise.all(
+      landingMemes.map(async ({ id }) => memeGuide(id, await loadMemeContent(id))),
     )
+    const texts = guides.flatMap((guide) => guide?.howTo.steps.map((step) => step.text) ?? [])
     expect(new Set(texts).size).toBe(texts.length)
     const headbop = landingMemes.find((meme) => meme.id === 'headbop')
     if (!headbop) throw new Error('缺少 Head Bop')

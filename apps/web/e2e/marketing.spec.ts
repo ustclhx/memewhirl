@@ -104,8 +104,8 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     await expect(picker.getByRole('radio', { name: last.name })).toBeChecked()
   })
 
-  // 菜单与桌面导航在 1024 切换：768、1023 走菜单，1024 起显示桌面导航
-  for (const width of [768, 1023]) {
+  // 菜单与桌面导航在 1280 切换（五个梗的导航在更窄时会折行）：768、1279 走菜单，1280 起显示桌面导航
+  for (const width of [768, 1279]) {
     test(`${width} 宽用菜单：能点最后一个梗和账户入口（${lang}）`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       const last = landingMemes[landingMemes.length - 1]
@@ -130,8 +130,8 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     })
   }
 
-  test(`1024 宽显示桌面导航，不显示菜单按钮（${lang}）`, async ({ page }) => {
-    await page.setViewportSize({ width: 1024, height: 900 })
+  test(`1280 宽显示桌面导航且不折行，不显示菜单按钮（${lang}）`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto(prefix || '/')
     await hydrated(page)
     const nav = page.getByRole('navigation', {
@@ -141,6 +141,11 @@ for (const lang of [defaultLocale, ...otherLocales]) {
     await expect(nav).toBeVisible()
     for (const meme of landingMemes)
       await expect(nav.locator(`a[href="${prefix}${memePath(meme.slug)}"]`)).toBeVisible()
+    // 每一项都只有一行：高度一致且不超过一行半
+    const heights = await nav
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height))
+    expect(Math.max(...heights)).toBeLessThan(30)
     await expect(page.getByLabel(message('memes_menu_open', lang), { exact: true })).toBeHidden()
   })
 

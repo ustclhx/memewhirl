@@ -64,3 +64,8 @@ quick tunnel 无需账号配置、不创建持久 Tunnel 资源，进程退出�
 - `webhookVector`：Standard Webhooks 官方库测试向量（[webhook.test.ts](https://github.com/standard-webhooks/standard-webhooks/blob/main/libraries/javascript/src/webhook.test.ts)）；[Replicate 验签文档](https://replicate.com/docs/topics/webhooks/verify-webhook)示例头部的第一个签名与其相同。
 
 真实回包（产出子域名、内容审核失败文本）在 staging 验收 8.2 录制后补充。
+
+# yir.ai 夹具来源
+
+`yir.documented.json` 只来自 yir.ai 官方文档（2026-12-30 核对，出处写在文件的 `_source` 字段），没有真实账号录制；文档示例多为占位值，
+状态、尺寸与文件地址按字段说明填写。回调签名用临时测试密钥按[验签文档](https://yir.ai/docs/production/webhooks)的算法生成，不是 yir 原签名。

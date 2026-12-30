@@ -1,5 +1,5 @@
 // Kling 成本页包检查（openspec add-kling-cost-page tasks 5.2）：
-// 1. 首页、四个梗页与滑块动画页的启动脚本里不得有本页的费率、计算器与问答代码；启动脚本的追踪方法
+// 1. 首页、各梗页与滑块动画页的启动脚本里不得有本页的费率、计算器与问答代码；启动脚本的追踪方法
 //    与滑块页检查相同（check-obsession-bundle.mjs 的 bootScripts）。
 // 2. 这些旧页的首屏脚本 gzip 比基准多出不超过 1 KiB。
 // 用法：node scripts/check-kling-cost-bundle.mjs [dist/client]；`pnpm build` 在滑块页包检查后自动执行。
@@ -28,13 +28,14 @@ const FEATURE_SOURCE = /(?:^|\/)src\/features\/kling-cost\//
 export const KLING_COST_MARKERS = ['docs.venice.ai/models', 'data-kling-calculator']
 
 /**
- * 本功能加入前（main cef60c262，已含滑块动画页）的首屏脚本 gzip；梗页与滑块页检查共用 LANDING_BASELINE，
- * 测量口径写在那里。
+ * 旧页的首屏脚本 gzip；梗页与滑块页检查共用 LANDING_BASELINE，
+ * 测量口径写在那里。首页与滑块页原值 210733、230738（加入成本页前）；加入 Fashion Show 前 main 实测 210933、231619，
+ * 梗配置多一条，分别多 338 B、94 B。
  * 旧页自身有改动、体积合理变化时，在同一 PR 里更新并说明原因。
  */
 export const OLD_PAGE_BASELINE = {
-  'index.html': 210733,
-  'obsession-animation.html': 230738,
+  'index.html': 211271,
+  'obsession-animation.html': 231713,
   ...LANDING_BASELINE,
 }
 

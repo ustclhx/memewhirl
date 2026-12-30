@@ -7,9 +7,9 @@ export const MEDIA_OUTPUT_MIME_TYPES = {
 import { buildDeployEnv, isProductionBuild } from './deploy-env.ts'
 import type { TemplateConfig } from './template.ts'
 
-export const MEDIA_PROVIDER_IDS = ['fal', 'workers-ai', 'kie', 'replicate', 'mock'] as const
+export const MEDIA_PROVIDER_IDS = ['fal', 'workers-ai', 'kie', 'replicate', 'yir', 'mock'] as const
 export type MediaProviderId = (typeof MEDIA_PROVIDER_IDS)[number]
-/** 省略 providers 时的默认列表：kie 有条款风险、Replicate 作为备用渠道，都须在 template.config.ts 显式启用。 */
+/** 省略 providers 时的默认列表：kie 有条款风险、Replicate 作为备用渠道、yir 是聚合转售渠道，都须在 template.config.ts 显式启用。 */
 export const DEFAULT_MEDIA_PROVIDER_IDS: readonly MediaProviderId[] = ['fal', 'workers-ai']
 export type MediaPluginConfig = { readonly providers?: readonly MediaProviderId[] }
 
@@ -39,3 +39,6 @@ export function requiresMockMemeMedia(env: MediaMockEnv, deployEnv = buildDeploy
 
 // 当前版本必须由 Web 和任务执行端共同核验，更新条款时保留历史确认记录。
 export const MEME_TERMS_VERSION = 'v2'
+
+/** 真人照只收本人的梗（梗配置 photo: 'self'）：同一张图片在 MEME_TERMS_VERSION 之外另记一条「本人照，或原创卡通、手绘」的同意 */
+export const MEME_SELF_PHOTO_VERSION = 'v2-self'

@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { MarketingShell } from '../features/marketing/marketing-shell.tsx'
 import { staticTrail } from '../features/marketing/page-links.tsx'
 import { landingMemes } from '../features/memes/config.ts'
+import { loadMemeContent } from '../features/memes/content.ts'
 import { memeFaq } from '../features/memes/faq.ts'
 import { posterPreloads } from '../features/memes/hero.ts'
 import { memeSeoPage } from '../features/memes/seo.ts'
@@ -20,25 +21,26 @@ export const Route = createFileRoute('/$memeSlug')({
     if (!meme) throw notFound()
     return { meme }
   },
-  loader: ({ context }) => context.meme,
+  loader: async ({ context: { meme } }) => ({ meme, content: await loadMemeContent(meme.id) }),
   head: ({ matches, loaderData }) => {
     if (!loaderData) return {}
-    const page = withMessageDescription(memeSeoPage(loaderData, getLocale()))
+    const { meme, content } = loaderData
+    const page = withMessageDescription(memeSeoPage(meme, getLocale()))
     const appUrl = originFromMatches(matches)
     const head = pageHead(page, appUrl, [
       breadcrumbListData(staticTrail(page.path, page.locale), mainLabel(page), appUrl, page.locale),
-      faqData(memeFaq(loaderData)),
+      faqData(memeFaq(meme, content)),
     ])
-    return { ...head, links: [...head.links, ...posterPreloads([loaderData])] }
+    return { ...head, links: [...head.links, ...posterPreloads([meme])] }
   },
   component: MemeLandingPage,
 })
 
 function MemeLandingPage() {
-  const meme = Route.useLoaderData()
+  const { meme, content } = Route.useLoaderData()
   return (
     <MarketingShell>
-      <MemeLanding meme={meme} />
+      <MemeLanding meme={meme} content={content} />
     </MarketingShell>
   )
 }

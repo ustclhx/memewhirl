@@ -1,7 +1,7 @@
 import { AppError } from '@memewhirl/shared'
 import { z } from 'zod'
 import { type FailureKind, failureKindFromStatus, ProviderFailure } from '../failover/failure.ts'
-import type { MediaProvider, MediaResult, MediaStatus } from './provider.ts'
+import { type MediaProvider, type MediaResult, type MediaStatus, webhookJson } from './provider.ts'
 
 /*
  * kie.ai 统一任务接口（Market createTask / recordInfo）。核对日期 2026-11-27：
@@ -334,7 +334,7 @@ export function createKieMediaProvider(options: KieMediaProviderOptions): MediaP
         invalidWebhook()
       let decoded: unknown
       try {
-        decoded = JSON.parse(rawBody)
+        decoded = webhookJson(rawBody)
       } catch {
         invalidWebhook()
       }

@@ -27,11 +27,12 @@ export function memeGridLayout(count: number): MemeGridLayout {
 
 /**
  * 生成页的梗选项：两个或三个放一行；四个排成两行两列（表单在手机上约 320 宽，一行四个放不下梗名）；
- * 五个及以上每行三个。
+ * 五个及以上手机每行两个（一行三个时「Fashion Show」会折行）、更宽每行三个。
  */
 export function memePickerClass(count: number): string {
   if (count === 4) return 'grid-cols-2'
-  return count >= 3 ? 'grid-cols-3' : count === 2 ? 'grid-cols-2' : 'grid-cols-1'
+  if (count >= 5) return 'grid-cols-2 sm:grid-cols-3'
+  return count === 3 ? 'grid-cols-3' : count === 2 ? 'grid-cols-2' : 'grid-cols-1'
 }
 
 /** 梗落地页地址 */

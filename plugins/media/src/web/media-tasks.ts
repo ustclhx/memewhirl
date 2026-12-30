@@ -1032,7 +1032,10 @@ export function handleMediaWebhook(
       return Response.json({ ok: true })
     }
     if (isSyncMediaProvider(provider)) throw notFound()
-    const payload: MediaWebhook = await provider.parseWebhook(request, await request.text())
+    const payload: MediaWebhook = await provider.parseWebhook(
+      request,
+      new Uint8Array(await request.arrayBuffer()),
+    )
     if (!current) {
       log.info('ai.media.callback_stale_attempt', { taskId, attempt, verified: true })
       return Response.json({ ok: true })

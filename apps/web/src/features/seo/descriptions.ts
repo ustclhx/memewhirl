@@ -15,6 +15,7 @@ const memeDescriptions: Partial<Record<MemeId, Describe>> = {
   dance: (options) => m.memes_meta_description_dance({}, options),
   hug: (options) => m.memes_meta_description_hug({}, options),
   sway: (options) => m.memes_meta_description_sway({}, options),
+  'fashion-show': (options) => m.memes_meta_description_fashion_show({}, options),
 }
 
 const staticDescriptions: Readonly<Record<string, Describe>> = {

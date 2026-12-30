@@ -23,6 +23,8 @@ function registerWorkflows({
     | 'MEDIA_WEBHOOK_SECRET'
     | 'KIE_API_KEY'
     | 'KIE_WEBHOOK_SECRET'
+    | 'YIR_API_KEY'
+    | 'YIR_WEBHOOK_SECRET'
     | 'REPLICATE_API_TOKEN'
     | 'REPLICATE_WEBHOOK_SECRET'
   >
@@ -46,6 +48,10 @@ function registerWorkflows({
               ...(config.KIE_WEBHOOK_SECRET === undefined
                 ? {}
                 : { KIE_WEBHOOK_SECRET: config.KIE_WEBHOOK_SECRET }),
+              ...(config.YIR_API_KEY === undefined ? {} : { YIR_API_KEY: config.YIR_API_KEY }),
+              ...(config.YIR_WEBHOOK_SECRET === undefined
+                ? {}
+                : { YIR_WEBHOOK_SECRET: config.YIR_WEBHOOK_SECRET }),
               ...(config.REPLICATE_API_TOKEN === undefined
                 ? {}
                 : { REPLICATE_API_TOKEN: config.REPLICATE_API_TOKEN }),

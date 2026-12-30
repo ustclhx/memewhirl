@@ -1,10 +1,11 @@
 import { m } from '../../paraglide/messages.js'
+import type { MemeContent } from './content.ts'
 import type { LandingMeme, MemeId } from './types.ts'
 
 // 梗落地页常见问题：梗配置里的原有问答在前，新增问答走消息键接在后面（改写过的原有问答走消息键插回原位）。页面与路由 head 的 FAQPage 都用 memeFaq，
 // 两边同一份问答。不放进梗配置：梗配置也被构建插件（分享图、站点地图）在 Node 里读取，那时消息模块还没编译。
 
-/** 被拦截的图片：Dance、Hug、Head Bop 三页同一条问答 */
+/** 被拦截的图片：Dance、Hug、Head Bop、Fashion Show 四页同一条问答 */
 const blocked = () => ({ q: m.memes_faq_blocked_q(), a: m.memes_faq_blocked_a() })
 
 const extra: Readonly<Record<MemeId, () => { q: string; a: string }[]>> = {
@@ -56,7 +57,9 @@ const inserted: Partial<Record<MemeId, { at: number; item: () => { q: string; a:
   },
 }
 
-export function memeFaq(meme: LandingMeme): { q: string; a: string }[] {
+/** 问答单独加载的梗（content.ts）传入 content，页面与 head 用同一份 */
+export function memeFaq(meme: LandingMeme, content?: MemeContent): { q: string; a: string }[] {
+  if (content) return [...content.faq.slice(0, -1), blocked(), ...content.faq.slice(-1)]
   const own = [...meme.landing.faq]
   const insert = inserted[meme.id]
   if (insert) own.splice(insert.at, 0, insert.item())

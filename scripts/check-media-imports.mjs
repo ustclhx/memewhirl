@@ -19,6 +19,7 @@ export const PLUGIN_ONLY_MODULES = [
   'media/replicate.ts',
   'media/mock.ts',
   'media/workers-ai.ts',
+  'media/yir.ts',
 ]
 
 /** 核心运行时代码：插件经 *.gen.ts 接入，测试与生成文件不进产物 */

@@ -25,6 +25,8 @@ describe('mediaProviderCatalog', () => {
     expect(configured('fal', { FAL_KEY: 'x' })).toBe(true)
     expect(configured('replicate', { REPLICATE_API_TOKEN: 'x' })).toBe(false)
     expect(configured('kie', { KIE_API_KEY: 'x', KIE_WEBHOOK_SECRET: 'y' })).toBe(true)
+    expect(configured('yir', { YIR_API_KEY: 'x' })).toBe(false)
+    expect(configured('yir', { YIR_API_KEY: 'x', YIR_WEBHOOK_SECRET: 'y' })).toBe(true)
     expect(configured('workers-ai', {})).toBe(false)
   })
 })

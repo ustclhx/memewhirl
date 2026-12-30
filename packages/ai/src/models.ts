@@ -10,6 +10,7 @@ import { ACCEPTANCE_FAULT_INVALID, type FaultAccessContext, parseAcceptanceFault
 import { type MediaFallbackReport, mediaFallbackReport } from './media/fallback-report.ts'
 import { type MediaSchema, parseMediaSchema } from './media/params.ts'
 import { assertSilentVideoModel, VIDEO_AUDIO_NOT_SUPPORTED } from './media/silent.ts'
+import { assertSpendLimit } from './media/spend-limit.ts'
 import { type AiModality, type Pricing, PricingError, parsePricing } from './pricing.ts'
 
 /**
@@ -286,6 +287,7 @@ export interface ModelInput {
  */
 export function modelValues(input: ModelInput) {
   assertSilentVideoModel(input)
+  assertSpendLimit(input)
   const pricing = parsePricing(input.pricing, input.kind)
   parseAcceptanceFault({
     ...input,

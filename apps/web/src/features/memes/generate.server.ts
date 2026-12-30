@@ -10,6 +10,7 @@ import {
   memePhotoConsentFor,
   notFound,
   scoped,
+  userConsent,
 } from '@memewhirl/db'
 import { AppError } from '@memewhirl/shared'
 import { isUploadMimeType, UPLOAD_MIME_TYPES } from '@memewhirl/storage/upload-types'
@@ -17,16 +18,18 @@ import { and, eq, inArray, like, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { getWebRuntime } from '../../server/runtime.ts'
 import { type ResolvedWorkspace, resolveDefaultWorkspace } from '../../server/workspace-context.ts'
+import { findMeme } from './config.ts'
 import { assertMemeGenerationOpen } from './generation.server.ts'
 import { readMemePrompt } from './prompt.server.ts'
 import { memeServerConfig } from './server-config.server.ts'
-import { MEME_TERMS_VERSION } from './terms.ts'
+import { MEME_SELF_PHOTO_VERSION, MEME_TERMS_VERSION } from './terms.ts'
 import type { MemeServer } from './types.ts'
 
 export const submitMemeInput = z.strictObject({
   memeId: z.string().min(1),
   fileId: z.uuid(),
   rightsConfirmed: z.boolean().optional(),
+  selfConfirmed: z.boolean().optional(),
 })
 
 type ResolvedMeme = MemeServer & { readonly id: string; readonly prompt: string }
@@ -41,12 +44,14 @@ export const memeConsentInput = z.strictObject({
   fileId: z.uuid(),
   version: z.string().min(1).max(64),
   rightsConfirmed: z.literal(true),
+  /** 真人照只收本人的梗：确认是本人照，或原创卡通、手绘，另记一条同意 */
+  selfConfirmed: z.literal(true).optional(),
 })
 
 export async function readMemeConsent(
   db: Database,
   userId: string,
-  { version, fileId }: z.infer<typeof memeConsentInput>,
+  { version, fileId, selfConfirmed }: z.infer<typeof memeConsentInput>,
 ) {
   if (version !== MEME_TERMS_VERSION)
     throw new AppError('TERMS_NOT_ACCEPTED', 'Please accept the current terms.', { status: 409 })
@@ -73,6 +78,11 @@ export async function readMemeConsent(
       'Upload your picture again so we can check it before making your video.',
       { status: 409 },
     )
+  if (selfConfirmed)
+    await db
+      .insert(userConsent)
+      .values({ userId, fileId, version: MEME_SELF_PHOTO_VERSION })
+      .onConflictDoNothing()
   return { acceptedAt: row.acceptedAt.toISOString() }
 }
 
@@ -129,11 +139,23 @@ export async function submitMemeGeneration(
     )
   const meme = Object.hasOwn(memeServerConfig, input.memeId) && memeServerConfig[input.memeId]
   if (!meme) throw new AppError('MEME_UNKNOWN', 'Meme not found.', { status: 404 })
+  const selfPhoto = findMeme(input.memeId)?.photo === 'self'
+  if (selfPhoto && !input.selfConfirmed)
+    throw new AppError(
+      'RIGHTS_NOT_CONFIRMED',
+      'Confirm that this is a photo of you alone and you are 18 or older, or that it is an original cartoon or drawing.',
+    )
   const prompt = readMemePrompt(input.memeId, getWebRuntime().config.MEME_PROMPTS)
-  const consent = await db.query.userConsent.findFirst({
-    where: memePhotoConsentFor(userId, input.fileId, MEME_TERMS_VERSION),
-  })
-  if (!consent)
+  // 为别的梗确认过的图片没有本梗的专用确认，复用时同样拒收
+  const versions = selfPhoto ? [MEME_TERMS_VERSION, MEME_SELF_PHOTO_VERSION] : [MEME_TERMS_VERSION]
+  const consents = await Promise.all(
+    versions.map((version) =>
+      db.query.userConsent.findFirst({
+        where: memePhotoConsentFor(userId, input.fileId, version),
+      }),
+    ),
+  )
+  if (!consents.every(Boolean))
     throw new AppError('TERMS_NOT_ACCEPTED', 'Please accept the current terms.', { status: 409 })
   const personal = await resolveDefaultWorkspace(db, { id: userId }, null)
   if (!personal) throw notFound()

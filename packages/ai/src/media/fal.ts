@@ -1,7 +1,13 @@
 import { AppError } from '@memewhirl/shared'
 import { z } from 'zod'
 import { type FailureKind, failureKindFromStatus, ProviderFailure } from '../failover/failure.ts'
-import type { MediaError, MediaProvider, MediaResult, MediaStatus } from './provider.ts'
+import {
+  type MediaError,
+  type MediaProvider,
+  type MediaResult,
+  type MediaStatus,
+  webhookJson,
+} from './provider.ts'
 import { videoEndpointAudioProblem } from './silent.ts'
 
 const QUEUE_ORIGIN = 'https://queue.fal.run'
@@ -426,7 +432,7 @@ export function createFalMediaProvider(options: FalMediaProviderOptions): MediaP
       )
         invalidWebhook()
       const encoder = new TextEncoder()
-      const hash = hex(await crypto.subtle.digest('SHA-256', encoder.encode(rawBody)))
+      const hash = hex(await crypto.subtle.digest('SHA-256', rawBody))
       const message = encoder.encode([requestId, userId, timestamp, hash].join('\n'))
       const bytes = Uint8Array.from(signature.match(/../g) ?? [], (pair) =>
         Number.parseInt(pair, 16),
@@ -441,7 +447,7 @@ export function createFalMediaProvider(options: FalMediaProviderOptions): MediaP
       if (!valid) invalidWebhook()
       let decoded: unknown
       try {
-        decoded = JSON.parse(rawBody)
+        decoded = webhookJson(rawBody)
       } catch {
         invalidWebhook()
       }

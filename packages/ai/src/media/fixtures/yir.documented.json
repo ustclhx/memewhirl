@@ -1,0 +1,57 @@
+{
+  "_source": "yir.ai 官方文档，2026-12-30 核对：任务对象字段取自 https://yir.ai/docs/reference/jobs/get-job 与 https://yir.ai/docs/reference/videos/submit-video-generation ，任务编号取自快速开始示例 https://yir.ai/docs/getting-started/quickstart ，错误体取自 https://yir.ai/docs/production/error-codes ，parameter_notices 的 disposition 与 audio_included 取自 https://yir.ai/docs/concepts/routing 。文档示例用占位值，状态、尺寸与文件地址按字段说明填写，不是真实录制。",
+  "submit": {
+    "id": "1234567890",
+    "object": "job",
+    "status": "queued",
+    "model": "pixverse/pixverse-v6",
+    "urls": { "get": "/v1/jobs/1234567890", "cancel": "/v1/jobs/1234567890/cancel" },
+    "created_at": 1798637239
+  },
+  "succeeded": {
+    "id": "1234567890",
+    "object": "job",
+    "status": "succeeded",
+    "model": "pixverse/pixverse-v6",
+    "parameters": {
+      "duration": 8,
+      "resolution": "720p",
+      "aspect_ratio": "9:16",
+      "generate_audio": false,
+      "n": 1
+    },
+    "result": {
+      "availability": "available",
+      "files": [
+        {
+          "url": "https://example.com/result.mp4?signature=fixture",
+          "media_type": "video/mp4",
+          "width": 720,
+          "height": 1280,
+          "duration_ms": 8000,
+          "expires_at": 1798640839
+        }
+      ],
+      "content_safety": { "status": "passed", "checked_by": "provider" }
+    },
+    "billing": { "billing_mode": "actual", "currency": "USD", "status": "pending" },
+    "created_at": 1798637239,
+    "completed_at": 1798637339
+  },
+  "audioNotice": {
+    "name": "generate_audio",
+    "disposition": "exceeded",
+    "reason": "audio_included",
+    "message": "string"
+  },
+  "insufficientBalance": {
+    "error": {
+      "code": "YIR_INSUFFICIENT_BALANCE",
+      "message": "The wallet balance is insufficient.",
+      "retryable": false,
+      "action": "add_funds",
+      "doc_url": "https://yir.ai/docs/production/error-codes#yir_insufficient_balance"
+    },
+    "request_id": "example-request-id"
+  }
+}
