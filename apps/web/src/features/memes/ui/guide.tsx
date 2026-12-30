@@ -103,15 +103,20 @@ export function TipLists({ good, avoid }: { good: readonly string[]; avoid: read
   )
 }
 
-/** 带小标题的说明卡片（用途、流程说明），与梗卡片同一卡片样式 */
+/**
+ * 带小标题的说明卡片（用途、流程说明），与梗卡片同一卡片样式。四张时平板两列、宽桌面一行四张；
+ * 五张时平板与窄桌面 3+2、宽桌面（1280 起）一行五张，不留单独一张的空行（设计师看图意见）。
+ */
 export function InfoCards({
   items,
 }: {
   items: readonly { readonly title: string; readonly text: string }[]
 }) {
+  const columns =
+    items.length === 5 ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-2 xl:grid-cols-4'
   return (
     // biome-ignore lint/a11y/noRedundantRoles: list-none 会让 Safari 读屏丢失列表语义，需显式声明
-    <ul role="list" className="m-0 grid list-none gap-6 p-0 md:grid-cols-2 xl:grid-cols-4">
+    <ul role="list" className={`m-0 grid list-none gap-6 p-0 ${columns}`}>
       {items.map((item) => (
         <li
           key={item.title}
