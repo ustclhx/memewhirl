@@ -1,4 +1,4 @@
-import { Button, Input, Label } from '@memewhirl/ui'
+import { Button, firstFrameSrc, Input, Label } from '@memewhirl/ui'
 import { Link } from '@tanstack/react-router'
 import { trackEvent } from '@web/features/analytics/track.ts'
 import { TopbarPageTitle } from '@web/features/app-shell/bar.tsx'
@@ -426,7 +426,7 @@ function TaskResult({
         <video
           controls
           preload="metadata"
-          src={file.downloadUrl}
+          src={firstFrameSrc(file.downloadUrl)}
           className="max-h-[32rem] max-w-full rounded-md"
           aria-label={m.media_tasks_output({ index })}
           onError={() => setPreviewError(true)}

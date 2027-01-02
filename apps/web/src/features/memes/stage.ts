@@ -18,7 +18,6 @@ export interface MemeTaskView {
   readonly video: {
     readonly fileId: string
     readonly downloadUrl: string
-    readonly posterUrl?: string | undefined
   } | null
   readonly error: { readonly code: string; readonly refunded: boolean } | null
 }
@@ -36,7 +35,7 @@ export type StageState =
   | { readonly kind: 'queued'; readonly ahead: number }
   | { readonly kind: 'priority' }
   | { readonly kind: 'generating'; readonly etaSeconds: number | null }
-  | { readonly kind: 'result'; readonly downloadUrl: string; readonly posterUrl: string | null }
+  | { readonly kind: 'result'; readonly downloadUrl: string }
   | { readonly kind: 'failed'; readonly code: string; readonly refunded: boolean }
 
 export function stageFromTask(task: MemeTaskView | null): StageState {
@@ -51,11 +50,7 @@ export function stageFromTask(task: MemeTaskView | null): StageState {
     case 'succeeded':
       // 成功却没有视频文件（转存失败等）按失败显示，不留在空白结果页
       return task.video
-        ? {
-            kind: 'result',
-            downloadUrl: task.video.downloadUrl,
-            posterUrl: task.video.posterUrl ?? null,
-          }
+        ? { kind: 'result', downloadUrl: task.video.downloadUrl }
         : { kind: 'failed', code: 'MEDIA_FAILED', refunded: false }
     default:
       return {

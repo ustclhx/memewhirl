@@ -9,6 +9,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  firstFrameSrc,
   Input,
   Label,
   Select,
@@ -514,7 +515,7 @@ function Thumbnail({ row, onOpen }: { row: StudioReviewRow; onOpen: () => void }
       {src && !failed ? (
         row.kind === 'video' ? (
           <video
-            src={src}
+            src={firstFrameSrc(src)}
             muted
             playsInline
             preload="metadata"
@@ -576,7 +577,12 @@ function PreviewMedia({ row }: { row: StudioReviewRow }) {
     <div className="flex min-h-48 items-center justify-center overflow-hidden rounded-lg bg-muted">
       {media.state === 'ready' ? (
         row.kind === 'video' ? (
-          <video src={media.url} controls muted className="max-h-96 w-full object-contain" />
+          <video
+            src={firstFrameSrc(media.url)}
+            controls
+            muted
+            className="max-h-96 w-full object-contain"
+          />
         ) : (
           <img src={media.url} alt={row.title} className="max-h-96 w-full object-contain" />
         )

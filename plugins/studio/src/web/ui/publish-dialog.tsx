@@ -5,6 +5,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  firstFrameSrc,
   Input,
   Label,
   Sheet,
@@ -169,7 +170,7 @@ function PublishForm({
         {desktop ? (
           target.kind === 'video' ? (
             <video
-              src={target.url}
+              src={firstFrameSrc(target.url)}
               preload="metadata"
               muted
               className="size-24 shrink-0 rounded-lg bg-secondary object-cover"

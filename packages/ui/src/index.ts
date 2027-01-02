@@ -406,4 +406,5 @@ export {
   wideTypeStyles,
 } from './lib/type-scale.ts'
 export { cn } from './lib/utils.ts'
+export { firstFrameSrc } from './lib/video.ts'
 export { type ShareCardTheme, shareCardThemes } from './share-card-theme.ts'

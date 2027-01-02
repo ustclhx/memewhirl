@@ -14,6 +14,7 @@ import {
   DropdownContent,
   DropdownMenu,
   DropdownTrigger,
+  firstFrameSrc,
   MenuItem,
   Select,
   SelectContent,
@@ -405,19 +406,16 @@ export function WorkMedia({
   url,
   label,
   className,
-  showFirstFrame = false,
 }: {
   kind: StudioKind
   url: string
   label: string
   className?: string
-  showFirstFrame?: boolean
 }) {
   if (kind === 'video')
     return (
-      // 媒体片段让 iOS Safari 在暂停时也取得开头的画面，且不需要预取整个视频。
       <video
-        src={showFirstFrame ? `${url}#t=0.001` : url}
+        src={firstFrameSrc(url)}
         preload="metadata"
         muted
         playsInline
@@ -493,7 +491,6 @@ function WorkCard({
             url={preview}
             label={title}
             {...(isVideo && { className: 'object-top' })}
-            showFirstFrame={isVideo}
           />
         ) : (
           <ImageIcon aria-hidden="true" className="m-auto text-muted-foreground" />
