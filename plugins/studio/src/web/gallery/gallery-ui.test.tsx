@@ -220,7 +220,7 @@ describe('作品页', () => {
       />,
     )
     const video = container.querySelector('video[controls]')
-    expect(video?.getAttribute('src')).toBe(`/media/w/${ID}/3`)
+    expect(video?.getAttribute('src')).toBe(`/media/w/${ID}/3#t=0.001`)
     expect(screen.getByText(m.studio_work_duration())).toBeTruthy()
     expect(screen.getByText(m.studio_work_pending_notice())).toBeTruthy()
   })

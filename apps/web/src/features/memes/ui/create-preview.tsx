@@ -63,7 +63,6 @@ export function CreatePreview({ state }: { state: CreatePreviewState }) {
             ? {
                 kind: 'result',
                 downloadUrl: `${current.example.video}?preview=1`,
-                posterUrl: current.example.poster,
               }
             : state === 'failed'
               ? { kind: 'failed', code: 'MEDIA_FAILED', refunded: true }

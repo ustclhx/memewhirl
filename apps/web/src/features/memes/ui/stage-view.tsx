@@ -10,6 +10,8 @@ import type { MemePublic } from '../types.ts'
 import { AiBadge, ExampleTile } from './media.tsx'
 
 export interface StageActions {
+  /** 结果视频的播放地址（useResultShare）；未给时用下载地址 */
+  readonly videoSrc?: string | null
   readonly shareMode: ShareMode
   readonly shareFeedback: ShareFeedback
   readonly onShare: () => void
@@ -104,7 +106,9 @@ export function StageView({
           etaSeconds={stage.etaSeconds}
         />
       )}
-      {stage.kind === 'result' && <Result stage={stage} actions={actions} />}
+      {stage.kind === 'result' && (
+        <Result key={stage.downloadUrl} stage={stage} actions={actions} />
+      )}
       {stage.kind === 'failed' && (
         <div className="grid max-w-md justify-items-center gap-4 text-center">
           <h2 className={stageTitle}>{m.memes_failed_title()}</h2>
@@ -192,6 +196,14 @@ function Result({
   actions: StageActions
 }) {
   const video = useRef<HTMLVideoElement>(null)
+  const started = useRef(false)
+  const wanted = actions.videoSrc ?? stage.downloadUrl
+  const [videoSrc, setVideoSrc] = useState(wanted)
+  // 已经有画面或已点播放时不换地址，避免闪一下或打断播放
+  useEffect(() => {
+    const element = video.current
+    if (element && !started.current && element.readyState < 2) setVideoSrc(wanted)
+  }, [wanted])
   const [playing, setPlaying] = useState(false)
   const [duration, setDuration] = useState<number | null>(null)
   // 元数据可能在水合前就已读到，事件已错过：挂载时补读一次
@@ -214,8 +226,7 @@ function Result({
           {/* biome-ignore lint/a11y/useMediaCaption: 生成的视频没有声音，也没有字幕 */}
           <video
             ref={video}
-            src={stage.downloadUrl}
-            poster={stage.posterUrl ?? undefined}
+            src={videoSrc}
             playsInline
             loop
             controls={playing}
@@ -230,7 +241,10 @@ function Result({
               <button
                 type="button"
                 aria-label={m.memes_play()}
-                onClick={() => void video.current?.play().catch(() => {})}
+                onClick={() => {
+                  started.current = true
+                  void video.current?.play().catch(() => {})
+                }}
                 className="absolute inset-0 m-auto flex size-16 items-center justify-center rounded-full bg-lime text-lime-foreground"
               >
                 <Play aria-hidden="true" className="size-6 fill-current" />

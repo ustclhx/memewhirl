@@ -1,6 +1,6 @@
 // 作品页 /gallery/$slug（设计稿 media-studio/Work.dc.html、WorkMobile.dc.html）：媒体、标题、模型显示名、尺寸或时长、
 // 发布日期、提示词或未公开说明、做同款、复制链接、举报、相关作品；未找到与错误态。
-import { Alert, AlertDescription, Breadcrumb, Button, cn } from '@memewhirl/ui'
+import { Alert, AlertDescription, Breadcrumb, Button, cn, firstFrameSrc } from '@memewhirl/ui'
 import { Copy, Link2 } from '@memewhirl/ui/icons'
 import { Link } from '@tanstack/react-router'
 import { m } from '@web/paraglide/messages.js'
@@ -48,7 +48,7 @@ function WorkMedia({ work }: { work: PublicWork }) {
   if (work.kind === 'video')
     return (
       <video
-        src={studioMediaPath(work.id, work.version)}
+        src={firstFrameSrc(studioMediaPath(work.id, work.version))}
         controls
         playsInline
         preload="metadata"

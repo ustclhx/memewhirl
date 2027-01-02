@@ -32,7 +32,7 @@ import { generateAction, type MemeTaskView, selectedFormMeme, stageFromTask } fr
 import { MEME_TERMS_VERSION } from './terms.ts'
 import type { HostedMeme } from './types.ts'
 import { CreateForm, type CreateFormProps } from './ui/create-view.tsx'
-import { generationClosedNotice, HomeHero, homeFaq } from './ui/home.tsx'
+import { generationClosedNotice, HomeHero, homeFaq, MemeCards } from './ui/home.tsx'
 import { HomeGuide, pictureTips } from './ui/home-guide.tsx'
 import { MemeLanding } from './ui/landing.tsx'
 import { type StageActions, StageView } from './ui/stage-view.tsx'
@@ -137,7 +137,7 @@ describe('舞台状态由 getMemeTask 推出', () => {
           video: { fileId: 'f', downloadUrl: '/api/files/f?workspaceId=w' },
         }),
       ),
-    ).toEqual({ kind: 'result', downloadUrl: '/api/files/f?workspaceId=w', posterUrl: null })
+    ).toEqual({ kind: 'result', downloadUrl: '/api/files/f?workspaceId=w' })
     expect(stageFromTask(task({ status: 'succeeded' }))).toMatchObject({ kind: 'failed' })
   })
 
@@ -302,7 +302,7 @@ describe('结果页分享', () => {
     const render = (actions: Partial<StageActions>) =>
       renderToString(
         <StageView
-          stage={{ kind: 'result', downloadUrl: '/v.mp4?x=1', posterUrl: null }}
+          stage={{ kind: 'result', downloadUrl: '/v.mp4?x=1' }}
           meme={meme}
           picture={null}
           queueRule={null}
@@ -452,6 +452,21 @@ describe('首页首屏以下的说明', () => {
     expect(html.match(/<details/g)).toHaveLength(faq.length)
     for (const item of faq) expect(html).toContain(renderToString(<p>{item.q}</p>).slice(3, -4))
     expect(html).not.toMatch(/<h1[\s>]/)
+  })
+})
+
+describe('梗卡片图', () => {
+  it('每张都有描述画面的替代文字，互不相同', () => {
+    const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
+    const html = renderToString(
+      <RouterContextProvider router={router}>
+        <MemeCards />
+      </RouterContextProvider>,
+    )
+    const alts = [...html.matchAll(/<img[^>]*\balt="([^"]*)"/g)].map((match) => match[1])
+    expect(alts).toHaveLength(memes.length)
+    expect(alts, '在 ui/home.tsx 的 cardAlts 与 messages 里给新梗补替代文字').not.toContain('')
+    expect(new Set(alts).size).toBe(memes.length)
   })
 })
 

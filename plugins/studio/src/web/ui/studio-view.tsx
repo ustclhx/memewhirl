@@ -33,6 +33,7 @@ import {
   CollapsibleTrigger,
   cn,
   FieldErrors,
+  firstFrameSrc,
   Label,
   Select,
   SelectContent,
@@ -926,7 +927,7 @@ function Results({
                   // 原生播放器：键盘可操作、支持 Range 拖动；首帧预加载
                   // biome-ignore lint/a11y/useMediaCaption: 生成接口没有字幕产出，不能提供虚构字幕。
                   <video
-                    src={file.downloadUrl}
+                    src={firstFrameSrc(file.downloadUrl)}
                     controls
                     preload="metadata"
                     playsInline

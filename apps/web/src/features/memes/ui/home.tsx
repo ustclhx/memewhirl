@@ -97,6 +97,15 @@ export function HomeHero() {
   )
 }
 
+/** 卡片图的替代文字：描述画面，梗名在标题里；新梗在这里补一条（pages.test 检查每个梗都有） */
+const cardAlts: Readonly<Record<string, () => string>> = {
+  dance: m.memes_card_alt_dance,
+  hug: m.memes_card_alt_hug,
+  sway: m.memes_card_alt_sway,
+  headbop: m.memes_card_alt_headbop,
+  'fashion-show': m.memes_card_alt_fashion_show,
+}
+
 /** 梗卡片：卡片数决定列数与图片比例（layout.ts），整张卡片链到梗页（预置动作链到宿主页里的区块） */
 export function MemeCards({ items = memes }: { items?: readonly MemePublic[] }) {
   const layout = memeGridLayout(items.length)
@@ -115,7 +124,7 @@ export function MemeCards({ items = memes }: { items?: readonly MemePublic[] }) 
             >
               <img
                 src={meme.card.image}
-                alt=""
+                alt={cardAlts[meme.id]?.() ?? ''}
                 loading="lazy"
                 // 竖图裁成横幅时保留靠上的脸和耳朵；横图保持水平居中。
                 style={{ objectPosition: '50% 25%' }}
